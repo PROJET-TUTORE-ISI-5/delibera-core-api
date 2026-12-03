@@ -294,7 +294,7 @@ public interface ReclamationService {
 
 | Verbe | Route | Permission |
 | --- | --- | --- |
-| GET, POST | `/api/v1/deliberations?statut=&anneeId=&cycleId=&niveauId=&presidentId=` | Lecture : `DOSSIER_CONSULTER` ; création : `PREDELIB_LANCER` |
+| GET, POST | `/api/v1/deliberations?statut=&anneeId=&anneeStatut=&cycleId=&niveauId=&presidentId=` | Lecture : `DOSSIER_CONSULTER` ; création : `PREDELIB_LANCER` |
 | GET | `/api/v1/deliberations/{id}` | `DOSSIER_CONSULTER` |
 | PUT | `/api/v1/deliberations/{id}/jury` | `JURY_CONSTITUER` |
 | POST | `/api/v1/deliberations/{id}/pre-deliberation` | `PREDELIB_LANCER` |
@@ -318,6 +318,12 @@ public interface ReclamationService {
 - Un utilisateur qui n'a que des droits de jury ne voit que les délibérations de ses jurys (A8).
 - `GET /api/v1/deliberations/{id}` ajoute, pour une délibération clôturée, le nombre de dossiers par décision du jury et la date de la dernière réouverture.
 - `versions` de `GET /api/v1/situations/{id}` : numéro, date, cause (pré-délibération, notes de rattrapage, relèvement, réouverture), crédits annuels et proposition. `GET .../versions/{numero}` renvoie le détail d'une version antérieure. Toutes sont en lecture seule.
+
+**Sélecteur de délibération [Proposition]** (Figma, section « Sélecteur de délibération ») :
+- Le sélecteur de la barre latérale lit `GET /api/v1/deliberations?anneeStatut=OUVERTE,CLOTUREE` : les délibérations des années ouvertes et clôturées. Celles des années archivées restent dans « Délibérations précédentes ».
+- Chaque ligne donne l'année (identifiant, libellé, statut), le niveau et son cycle, le statut de la délibération, la date de clôture et la qualité de l'utilisateur dans le jury (`PRESIDENT`, `MEMBRE`, ou rien). Tri : année la plus récente d'abord, puis ordre des niveaux.
+- Même filtrage que la liste : délibérations du périmètre de l'utilisateur et de ses jurys (A8).
+- Une délibération couvre la session normale et le rattrapage : pas de regroupement par session.
 
 Codes d'erreur à prévoir :
 
@@ -390,4 +396,4 @@ Les noms `PRE_DELIBERATION` et `REFUS_ACCES` viennent du cahier ; les autres son
 2. Qui publie les résultats, et avec quelle permission ? Proposition : le gestionnaire (`PV_GENERER`).
 3. Décision en lot (BF12) : sur quels critères (toutes les propositions `ADMIS` confirmées d'un coup) ?
 4. Dépendances circulaires M7 ↔ M8 (PV) et M7 ↔ M1 (jury) : M7 transmet-il à M8 un `record` avec les données du PV, plutôt que l'identifiant de la délibération ?
-5. Plusieurs délibérations pour le même niveau et la même année (par filière) sont-elles possibles ?
+5. Plusieurs délibérations pour le même niveau et la même année (par filière) sont-elles possibles ? Si oui, le sélecteur de délibération et le fil d'Ariane du client devront afficher la filière.
