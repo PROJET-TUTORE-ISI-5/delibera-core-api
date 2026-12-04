@@ -14,6 +14,8 @@ Décrire l'organisation académique propre à chaque école :
 
 Paquetage : `com.delibera.referentiel`.
 
+**Livraison en deux temps** *(décidé le 04/12/2026, `docs/decisions/0002-referentiel-partiel-avant-cu12.md`)* : les affectations de rôles de M1 (CU12) visent un cycle ou un niveau. Une première branche, `feature/referentiel-cycles-niveaux`, livre donc seulement les cycles et les niveaux (tables, gestion de CU01 pour eux, routes `/api/v1/cycles` et `/api/v1/niveaux`, méthodes `cycle` et `niveau` de `ReferentielService`), avant la gestion des utilisateurs. Le reste du module suit.
+
 ## 2. Exigences couvertes
 
 | Code | Exigence |
@@ -209,8 +211,18 @@ public interface ReferentielService {                       // [Proposition]
     List<MaquetteUE> maquettes(Long anneeId, Long niveauId);   // avec enseignements et types d'évaluation
     boolean filiereCouvre(Long filiereId, Long niveauId);
     SessionEvaluation session(Long anneeId, TypeSession type);
+
+    // Pour M1 : périmètres des affectations de rôles (décidé le 04/12/2026)
+    Optional<CycleResume> cycle(Long cycleId);
+    Optional<NiveauResume> niveau(Long niveauId);
 }
+
+record CycleResume(Long id, String code, String libelle) {}
+record NiveauResume(Long id, String code, String libelle, Long cycleId, String libelleCycle) {}
 ```
+
+- `cycle` et `niveau` renvoient vide quand l'objet n'existe pas **ou n'appartient pas à l'école courante** : le filtre d'isolation s'applique, puisque `Cycle` et `Niveau` héritent de `EntiteEcole`.
+- Elles renvoient des `record`, et non des entités, et ne reçoivent pas de `TypePerimetre` : M3 ne dépend pas de M1.
 
 S'y ajoutent les services de gestion pour CU01 : création, modification et transitions de chaque entité.
 
@@ -233,7 +245,7 @@ S'y ajoutent les services de gestion pour CU01 : création, modification et tran
 | --- | --- |
 | M9 Audit | Toute modification du référentiel |
 
-Appelé par : M5 (contrôles d'import), M6 (maquettes, niveaux), M4 (portée des règles et des paramètres), M7 (année, niveau d'une délibération), M8 (libellés des documents).
+Appelé par : M1 (périmètres des affectations de rôles et leurs libellés, *décidé le 04/12/2026*), M5 (contrôles d'import), M6 (maquettes, niveaux), M4 (portée des règles et des paramètres), M7 (année, niveau d'une délibération), M8 (libellés des documents).
 
 ## 10. Journal d'audit
 

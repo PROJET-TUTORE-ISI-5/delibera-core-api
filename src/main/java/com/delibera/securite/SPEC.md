@@ -175,7 +175,7 @@ Associations : personnaliser (`Ecole` 0..1) ; accorder (`Permission` 1..*) ; att
 | Attribut | Type | Règle |
 | --- | --- | --- |
 | `typePerimetre` | `TypePerimetre` | `ECOLE`, `CYCLE` ou `NIVEAU` |
-| `perimetreId` | `Long` | Identifiant du cycle ou du niveau ; nul pour `ECOLE` |
+| `perimetreId` | `Long` | Identifiant du cycle ou du niveau ; nul pour `ECOLE`. Pas de clé étrangère, puisque la colonne vise l'une ou l'autre table : le service vérifie, par M3, que le cycle ou le niveau existe dans l'école de l'administrateur *(décidé le 04/12/2026)* |
 | `dateDebut` | `LocalDate` | |
 | `dateFin` | `LocalDate` | Facultative |
 
@@ -332,6 +332,7 @@ Codes d'erreur ajoutés **[Proposition]** : `MOT_DE_PASSE_ACTUEL_INCORRECT` (422
 | Vers | Pour |
 | --- | --- |
 | M2 Écoles | État de l'école (active ou suspendue), double authentification exigée |
+| M3 Référentiel | Existence d'un cycle ou d'un niveau visé par une affectation de rôle, et libellés des périmètres (« Ing 3 · Cycle Ingénieur ») pour les comptes, « Vos accès » et « Mon compte ». Par `ReferentielService.cycle` et `ReferentielService.niveau` *(décidé le 04/12/2026, `docs/decisions/0002-referentiel-partiel-avant-cu12.md`)* |
 | M7 Délibération | Appartenance au jury d'une délibération et qualité (A8) |
 | M10 Notifications | Liens d'activation et de réinitialisation |
 | M9 Audit | Connexions, refus d'accès, gestion des comptes et des rôles |
