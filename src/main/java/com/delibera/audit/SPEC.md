@@ -10,6 +10,8 @@ Tenir un **journal non effaçable** de toutes les modifications, connexions et r
 
 Paquetage : `com.delibera.audit`.
 
+**Livraison en deux temps** *(décidé le 04/12/2026, `docs/decisions/0005-socle-audit-et-notifications.md`)* : tous les modules journalisent dès l'itération 1, alors que CU11 est prévu à l'itération 4. Une première branche, `feature/audit-journalisation`, livre donc seulement l'**écriture** : la table `journal_audit` complète (toutes les colonnes de la section 5), son déclencheur de non-effaçabilité et `AuditService` (`journaliser`, sa surcharge et `journaliserHorsTransaction`). La consultation (CU11 : `rechercher`, `exporter`, routes de la section 9) suit à l'itération 4.
+
 ## 2. Exigences couvertes
 
 | Code | Exigence |
@@ -65,7 +67,7 @@ Association : déclenché par un `Utilisateur` (0..1, M1).
 
 ## 6. Règles techniques
 
-- **Non effaçable** : aucune méthode de modification ou de suppression dans le dépôt. Au niveau de la base, le rôle PostgreSQL de l'application n'a que `INSERT` et `SELECT` sur la table `journal_audit`, ou un déclencheur refuse `UPDATE` et `DELETE` **[Proposition]**.
+- **Non effaçable** : aucune méthode de modification ou de suppression dans le dépôt. Au niveau de la base, **un déclencheur PostgreSQL refuse tout `UPDATE` et tout `DELETE`** sur `journal_audit` (et `TRUNCATE`, par un déclencheur d'instruction), quel que soit l'utilisateur *(décidé le 04/12/2026)*. Les droits du rôle PostgreSQL ne suffiraient pas : l'API se connecte avec un seul utilisateur, propriétaire des tables. Le déclencheur est créé par la migration de la table.
 - **Même transaction pour les modifications** : l'entrée est écrite dans la transaction de la modification. Si celle-ci est annulée, l'entrée l'est aussi.
 - **Transaction séparée (`REQUIRES_NEW`) pour les refus d'accès et les échecs de connexion**, qui doivent rester tracés même si la requête échoue **[Proposition]**.
 - **Contenu** : jamais de mot de passe, de jeton, de secret TOTP ni d'empreinte de mot de passe dans `ancienneValeur` ou `nouvelleValeur`. Les notes peuvent y figurer : BNF03 l'exige.
@@ -83,9 +85,11 @@ public interface AuditService {
 - Les modules l'appellent depuis leurs services : l'interface `IJournal` du diagramme de composants.
 - L'utilisateur, l'école et l'adresse IP sont pris dans le contexte de la requête (Spring Security et `ContexteEcole`), jamais passés par l'appelant.
 
-**[Proposition]** À ajouter :
-- `journaliserHorsTransaction(...)` : pour A8 et les connexions ;
-- une surcharge `journaliser(String action, String entite, Long entiteId, Long deliberationId, String resume, String motif, Object avant, Object apres)`, utilisée dès que l'action porte sur une délibération ou a un motif ;
+À ajouter, **décidé le 04/12/2026** (livrés avec la première branche) :
+- `journaliserHorsTransaction(...)` : mêmes paramètres que la surcharge ci-dessous, dans une transaction séparée (`REQUIRES_NEW`) ; pour A8, les connexions et l'amorçage ;
+- une surcharge `journaliser(String action, String entite, Long entiteId, Long deliberationId, String resume, String motif, Object avant, Object apres)`, utilisée dès que l'action porte sur une délibération ou a un motif.
+
+**[Proposition]** À ajouter avec CU11 (itération 4) :
 - `rechercher(FiltreAudit filtre, Pageable page) : Page<EntreeAudit>` : pour CU11 ;
 - `exporter(FiltreAudit filtre) : byte[]` : le classeur XLSX du résultat filtré.
 
@@ -156,7 +160,8 @@ Appelé par : tous les modules.
 - Une connexion échouée est journalisée.
 - **T08** : une décision du jury différente de la proposition laisse une entrée avec l'ancienne proposition et la nouvelle décision.
 - Une modification annulée (exception) ne laisse pas d'entrée de modification.
-- Tentative de mise à jour ou de suppression d'une entrée : impossible, au niveau du dépôt comme de la base.
+- Tentative de mise à jour ou de suppression d'une entrée : impossible, au niveau du dépôt comme de la base. En SQL direct, `UPDATE`, `DELETE` et `TRUNCATE` sur `journal_audit` échouent à cause du déclencheur, même avec l'utilisateur propriétaire de la table.
+- `journaliserHorsTransaction` : l'entrée reste après l'annulation de la transaction appelante.
 - Isolation : l'auditeur de SJI ne voit aucune entrée de SJM.
 - Aucun mot de passe ni jeton dans les entrées.
 - Filtre par délibération : seules les entrées de cette délibération sont renvoyées (décisions, relèvements, notes remplacées, réouvertures, réclamations, PV).
@@ -167,4 +172,4 @@ Appelé par : tous les modules.
 
 1. Durée de conservation du journal, au regard de la loi n° 2024/017.
 2. Un auditeur externe (tutelle, inspection) reçoit-il un compte auditeur, ou seulement l'export XLSX ?
-3. Mise en œuvre de la non-effaçabilité en base (droits du rôle PostgreSQL ou déclencheur).
+3. ~~Mise en œuvre de la non-effaçabilité en base (droits du rôle PostgreSQL ou déclencheur).~~ Tranchée le 04/12/2026 : déclencheur (section 6).
