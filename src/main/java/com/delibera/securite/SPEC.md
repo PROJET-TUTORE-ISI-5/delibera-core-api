@@ -80,7 +80,7 @@ Paquetage : `com.delibera.securite`.
 - L'utilisateur demande la réinitialisation avec son e-mail. Le système envoie un **lien à usage unique valable 30 min** (module M10).
 - La réponse est la même que l'adresse existe ou non, pour ne pas révéler les comptes.
 - Compte non activé : la demande envoie un nouveau lien d'activation (72 h) au lieu d'un lien de réinitialisation, avec la même réponse *(validé le 04/12/2026, reporté dans le cahier)*.
-- L'utilisateur choisit un nouveau mot de passe (10 caractères au minimum). Le jeton est consommé, et les sessions ouvertes sont révoquées. **[Proposition]**
+- L'utilisateur choisit un nouveau mot de passe, conforme à la politique de mot de passe (section 6). Le jeton est consommé, et les sessions ouvertes sont révoquées. **[Proposition]**
 - La réinitialisation ne lève pas un verrouillage en cours : le compte reste verrouillé jusqu'à la fin des 15 minutes. Seul l'administrateur peut le déverrouiller plus tôt (CU12) *(validé le 04/12/2026, reporté dans le cahier)*.
 
 ### CU12 – Gérer les utilisateurs
@@ -220,7 +220,26 @@ Le jeton d'accès JWT (15 min) n'est pas stocké. La session dure tant que le je
 
 ## 6. Règles techniques
 
-- **Mots de passe** : BCrypt, 10 caractères au minimum. Message d'erreur de connexion neutre (ne pas dire si l'e-mail existe).
+- **Mots de passe** : BCrypt. Message d'erreur de connexion neutre (ne pas dire si l'e-mail existe).
+- **Politique de mot de passe** *(décidé le 04/12/2026, d'après les maquettes Figma « Nouveau mot de passe » et « Première connexion – mot de passe »)* :
+  - Elle s'applique partout où un mot de passe est choisi : activation (CU12), changement imposé (`/auth/mot-de-passe-initial`), réinitialisation (CU18) et « Mon compte ».
+  - Règles, toutes vérifiées par le serveur :
+
+    | Règle | Code | Valeur par défaut |
+    | --- | --- | --- |
+    | Longueur minimale | `LONGUEUR_MIN` | 10 caractères |
+    | Longueur maximale | `LONGUEUR_MAX` | 64 caractères et 72 octets en UTF-8 (BCrypt ignore ce qui dépasse 72 octets) |
+    | Au moins une majuscule | `MAJUSCULE` | |
+    | Au moins une minuscule | `MINUSCULE` | |
+    | Au moins un chiffre | `CHIFFRE` | |
+    | Différent du mot de passe actuel | `IDENTIQUE_ACTUEL` | Comparé à l'empreinte BCrypt actuelle ; sans objet à l'activation |
+    | Ne contient ni le nom, ni le prénom, ni un morceau de l'e-mail | `CONTIENT_IDENTITE` | Morceaux de l'e-mail : la partie avant « @ », coupée sur `.`, `_`, `-` et `+` (`p.mbida` donne `p` et `mbida`). Sans tenir compte de la casse ni des accents ; seuls les noms et morceaux d'au moins 3 caractères sont recherchés |
+
+  - Les valeurs sont configurables (BNF05) : `delibera.securite.mot-de-passe.longueur-min`, `longueur-max`, `majuscule`, `minuscule`, `chiffre`.
+  - Pas d'historique des anciens mots de passe : seul le mot de passe actuel est interdit.
+  - Refus : 422 `MOT_DE_PASSE_NON_CONFORME`, avec la liste `reglesNonRespectees` (codes ci-dessus), pour que le client coche les règles comme sur les maquettes.
+  - L'indicateur de robustesse (« Faible », « Moyen », « Robuste ») est calculé **par le client seulement** : c'est une aide visuelle, l'API ne vérifie que les règles ci-dessus.
+  - La confirmation du mot de passe (deuxième saisie) est vérifiée par le client ; l'API ne reçoit qu'un mot de passe.
 - **Jeton d'accès JWT** (HS256, secret `DELIBERA_JWT_SECRET`), valable 15 min. Revendications :
   - `sub` : identifiant de l'utilisateur ;
   - `ecole` : identifiant de l'école, absent pour l'administrateur de la plateforme. Déjà lue par `ContexteEcoleFilter` ;
@@ -355,6 +374,13 @@ Ce catalogue d'actions est une **[Proposition]**. Ne journalisez jamais un mot d
 - Session inactive depuis plus de 30 min, ou révoquée : 401.
 - Jeton de réinitialisation expiré (plus de 30 min) ou déjà utilisé : refus.
 - Mot de passe réinitialisé pendant un verrouillage : connexion refusée jusqu'à la fin des 15 minutes.
+- Politique de mot de passe, à l'activation, au changement imposé, à la réinitialisation et dans « Mon compte » :
+  - 9 caractères, sans majuscule, sans minuscule ou sans chiffre : 422 `MOT_DE_PASSE_NON_CONFORME`, avec chaque règle non respectée dans `reglesNonRespectees` ;
+  - exactement 10 caractères avec une majuscule, une minuscule et un chiffre : accepté ;
+  - plus de 64 caractères, ou plus de 72 octets en UTF-8 : `LONGUEUR_MAX` ;
+  - même mot de passe que l'actuel : `IDENTIQUE_ACTUEL` ;
+  - « Mbida2026Xy » pour Paul Mbida, ou « Pmbida2026A » pour p.mbida@sji.test : `CONTIENT_IDENTITE`, quelle que soit la casse ou l'accentuation ;
+  - aucun mot de passe, accepté ou refusé, n'apparaît dans les journaux.
 - Adresse inconnue, mot de passe faux, compte non activé, compte verrouillé avec le bon mot de passe : réponses identiques (statut, corps et temps de réponse comparable).
 - Mot de passe oublié sur un compte non activé : un e-mail d'activation part, et la réponse est celle d'un compte actif.
 - 5e échec : un e-mail « Compte verrouillé » part vers le titulaire, un seul par verrouillage.
@@ -376,4 +402,4 @@ Ce catalogue d'actions est une **[Proposition]**. Ne journalisez jamais un mot d
 1. Les rôles prédéfinis « Membre du jury » et « Président du jury » servent-ils seulement de modèles de permissions pour `permissionsJury`, sans jamais être affectés ? (Interprétation retenue ci-dessus.)
 2. L'e-mail est-il unique sur toute la plateforme, ou seulement dans une école ?
 3. Durée de vie du jeton de renouvellement (en plus de la règle d'inactivité de 30 min).
-4. Politique de mot de passe au-delà des 10 caractères (complexité, réutilisation).
+4. ~~Politique de mot de passe au-delà des 10 caractères (complexité, réutilisation).~~ Tranchée le 04/12/2026 : voir « Politique de mot de passe », section 6.
