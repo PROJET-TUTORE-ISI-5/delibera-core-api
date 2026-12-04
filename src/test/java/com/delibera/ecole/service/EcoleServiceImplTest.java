@@ -6,8 +6,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.delibera.commun.erreur.RessourceIntrouvableException;
-import com.delibera.ecole.depot.EcoleRepository;
 import com.delibera.ecole.domaine.Ecole;
+import com.delibera.ecole.repository.EcoleRepository;
+
 import java.time.LocalDate;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;

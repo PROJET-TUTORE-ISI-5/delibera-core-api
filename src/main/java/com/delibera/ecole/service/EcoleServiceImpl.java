@@ -1,8 +1,9 @@
 package com.delibera.ecole.service;
 
 import com.delibera.commun.erreur.RessourceIntrouvableException;
-import com.delibera.ecole.depot.EcoleRepository;
 import com.delibera.ecole.domaine.Ecole;
+import com.delibera.ecole.repository.EcoleRepository;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
