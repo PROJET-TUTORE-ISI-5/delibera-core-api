@@ -64,6 +64,15 @@ Paquetage : `com.delibera.securite`.
   4. Il ouvre la session (jeton d'accès de 15 min, renouvelé tant que l'utilisateur est actif) et remet à zéro le compteur d'échecs. Quand la double authentification est exigée, cette remise à zéro n'a lieu qu'après un code TOTP valide : un mot de passe correct ne l'efface pas *(validé le 04/12/2026, reporté dans le cahier)*.
   5. Il journalise la connexion réussie.
   6. À la première connexion, il impose le changement du mot de passe.
+- **Étapes intermédiaires et jeton d'étape** *(décidé le 04/12/2026, écart avec le cahier de conception : `docs/decisions/0001-jeton-etape-connexion.md`)* :
+  - Quand le mot de passe est correct mais qu'une étape reste à franchir, le système n'ouvre pas la session. Il renvoie l'étape attendue et un **jeton d'étape** (voir section 6), avec l'identité de la personne (prénom, nom, e-mail, nom et sigle de l'école) et, pour `CODE_TOTP`, le nombre de tentatives restantes. Ces informations ne sont données qu'après la vérification du mot de passe.
+  - L'étape suivante est recalculée à chaque appel à partir de l'état du compte, dans cet ordre :
+    1. `CODE_TOTP` : l'école exige la double authentification et le compte a un secret TOTP ;
+    2. `CHANGEMENT_MOT_DE_PASSE` : `doitChangerMotDePasse` est vrai ;
+    3. `ENROLEMENT_TOTP` : l'école exige la double authentification et le compte n'a pas encore de secret ;
+    4. sinon, la session s'ouvre.
+  - Le code TOTP passe avant le changement de mot de passe : un compte qui a déjà un secret ne change jamais son mot de passe sans avoir prouvé la possession de son application.
+  - L'activation d'un compte (CU12) suit le même parcours : le lien d'activation définit le mot de passe, puis renvoie l'étape suivante (en général `ENROLEMENT_TOTP`) ou ouvre la session. C'est l'assistant « Première connexion » des maquettes (mot de passe, vérification, vos accès) ; « Vos accès » affiche `GET /api/v1/moi` une fois la session ouverte.
 - **Scénarios alternatifs** :
   - Identifiants invalides : message **neutre**, échec compté ; au 5e échec consécutif, compte verrouillé 15 min. La tentative est journalisée.
   - Code TOTP faux : échec compté **dans le même compteur** que les mots de passe faux. Un mot de passe faux puis quatre codes faux verrouillent donc le compte *(validé le 04/12/2026, reporté dans le cahier)*.
@@ -71,7 +80,7 @@ Paquetage : `com.delibera.securite`.
   - **Aucune réponse ne révèle un compte avant la vérification du mot de passe** (décidé le 04/12/2026) : adresse inconnue, mot de passe faux, compte non activé et compte verrouillé reçoivent la même réponse neutre, sans nombre de tentatives restantes. Pendant un verrouillage, le mot de passe n'est pas vérifié et la réponse reste neutre, même avec le bon mot de passe : sinon on pourrait continuer à tester des mots de passe. E-mail et mot de passe sont envoyés ensemble ; aucune route ne dit si une adresse a un compte.
   - Au 5e échec, le titulaire du compte reçoit un e-mail « Compte verrouillé » (heure de fin du verrouillage, lien vers « Mot de passe oublié ») *(validé le 04/12/2026, reporté dans le cahier)*.
   - Une fois le mot de passe vérifié, `/auth/code` peut être explicite : `CODE_INVALIDE` (422) avec `tentativesRestantes`, puis `COMPTE_VERROUILLE` (423) avec `verrouilleJusqua` au 5e échec **[Proposition]**.
-  - Double authentification exigée par l'école : un code TOTP à 6 chiffres est demandé avant l'ouverture de la session. Application perdue : réinitialisation par l'administrateur de l'école (CU12).
+  - Double authentification exigée par l'école : un code TOTP à 6 chiffres est demandé avant l'ouverture de la session, avec le jeton d'étape. Application perdue : réinitialisation par l'administrateur de l'école (CU12).
   - Mot de passe oublié : CU18.
 - **Postcondition** : session ouverte ; le client n'affiche que les cas permis ; connexion journalisée.
 
@@ -137,6 +146,7 @@ Toutes ces entités héritent de `EntiteBase` (et non de `EntiteEcole`), car leu
 | `verrouilleJusqua` | `LocalDateTime` | Nul si non verrouillé |
 | `derniereConnexion` | `LocalDateTime` | |
 | `secretTotpChiffre` | `String` | Chiffré en AES-256-GCM, avec une clé hors de la base |
+| `secretTotpEnAttenteChiffre` | `String` | Secret généré pendant un enrôlement ou un changement d'application, chiffré de la même façon. Il ne remplace `secretTotpChiffre` qu'après la confirmation par un code valide ; d'ici là, l'ancien secret reste seul accepté à la connexion *(décidé le 04/12/2026)* |
 | `totpEnregistreLe` | `LocalDateTime` | Date d'enregistrement de l'application d'authentification ; nulle sans secret **[Proposition]** |
 | `motDePasseModifieLe` | `LocalDateTime` | Affichée dans « Mon compte » **[Proposition]** |
 
@@ -185,7 +195,7 @@ Méthodes : `estValide(LocalDate jour) : boolean`, `couvre(Cible cible) : boolea
 
 | Attribut | Type | Règle |
 | --- | --- | --- |
-| `type` | `TypeJeton` | `ACTIVATION` (72 h) ou `REINITIALISATION` (30 min) |
+| `type` | `TypeJeton` | `ACTIVATION` (72 h), `REINITIALISATION` (30 min) ou `ETAPE_CONNEXION` (5 min, *décidé le 04/12/2026*) |
 | `empreinte` | `String` | SHA-256 du jeton ; le jeton en clair n'est jamais stocké |
 | `expireLe` | `LocalDateTime` | |
 | `utilise` | `boolean` | Usage unique |
@@ -216,7 +226,8 @@ Le jeton d'accès JWT (15 min) n'est pas stocké. La session dure tant que le je
 | Énumération | Valeurs |
 | --- | --- |
 | `TypePerimetre` | `ECOLE`, `CYCLE`, `NIVEAU` |
-| `TypeJeton` | `ACTIVATION`, `REINITIALISATION` |
+| `TypeJeton` | `ACTIVATION`, `REINITIALISATION`, `ETAPE_CONNEXION` |
+| `EtapeConnexion` | `CODE_TOTP`, `CHANGEMENT_MOT_DE_PASSE`, `ENROLEMENT_TOTP` *(décidé le 04/12/2026)* |
 
 ## 6. Règles techniques
 
@@ -226,6 +237,15 @@ Le jeton d'accès JWT (15 min) n'est pas stocké. La session dure tant que le je
   - `ecole` : identifiant de l'école, absent pour l'administrateur de la plateforme. Déjà lue par `ContexteEcoleFilter` ;
   - `sid` : identifiant de la session, pour vérifier la révocation et l'inactivité **[Proposition]**.
 - **Jeton de renouvellement** : aléatoire (256 bits), stocké sous forme d'empreinte SHA-256. Un nouveau est émis à chaque renouvellement **[Proposition : rotation]**.
+- **Jeton d'étape** *(décidé le 04/12/2026)* : prouve qu'une personne a franchi la première étape (mot de passe vérifié, ou lien d'activation utilisé) sans lui ouvrir de session.
+  - Jeton **opaque**, et non JWT : aléa de 256 bits ; seule son empreinte SHA-256 est stockée, dans `JetonUtilisateur` (type `ETAPE_CONNEXION`). Il ne peut donc pas servir de jeton d'accès.
+  - Valable **5 min**, configurable (`delibera.securite.duree-jeton-etape`).
+  - **Un seul jeton d'étape actif par compte** : une nouvelle connexion ou une nouvelle activation annule le précédent.
+  - **Consommé à l'ouverture de la session**, **révoqué** quand le compte se verrouille.
+  - Envoyé dans le corps de la requête (`jetonEtape`), jamais dans l'en-tête `Authorization`.
+  - Le client ne désigne jamais le compte visé : il est retrouvé à partir du jeton.
+  - Jeton absent, inconnu, expiré, consommé ou révoqué : 401 `JETON_ETAPE_INVALIDE` ; le client revient à l'écran de connexion.
+  - Les codes TOTP faux restent comptés dans `nbEchecs` (CU00).
 - **Verrouillage** : `nbEchecs` atteint 5 → `verrouilleJusqua` = maintenant + 15 min. Valeurs lues depuis la configuration (`delibera.securite.*`).
 - **Double authentification** : TOTP selon la RFC 6238, 6 chiffres, enrôlement par QR code. Exigée quand `Ecole.doubleAuthentification` est vrai. Quand l'école l'active, les sessions en cours ne sont pas révoquées ; à sa connexion suivante, un compte sans secret TOTP passe d'abord par l'enrôlement **[Proposition]**.
 - **Révocation immédiate** : désactiver un compte, ou retirer un rôle, révoque ses sessions.
@@ -237,7 +257,10 @@ Le jeton d'accès JWT (15 min) n'est pas stocké. La session dure tant que le je
 ```java
 public interface AuthService {
     ResultatConnexion connecter(String email, String motDePasse, String adresseIP);
-    JetonsSession verifierCode(Long utilisateurId, String codeTotp);
+    ResultatConnexion verifierCode(String jetonEtape, String codeTotp);
+    ResultatConnexion changerMotDePasseInitial(String jetonEtape, String nouveauMotDePasse);
+    EnrolementTotp demarrerEnrolement(String jetonEtape);
+    ResultatConnexion confirmerEnrolement(String jetonEtape, String codeTotp);
     JetonsSession renouveler(String jetonRenouvellement);
     void deconnecter(Long sessionId);
     void demanderReinitialisation(String email);
@@ -249,7 +272,14 @@ public interface ControleAccesService {
 }
 ```
 
-`ResultatConnexion` et `JetonsSession` sont des `record`. `ResultatConnexion` indique si un code TOTP est attendu ou si le mot de passe doit être changé.
+`ResultatConnexion`, `JetonsSession` et `EnrolementTotp` sont des `record`. `ResultatConnexion` indique si un code TOTP est attendu ou si le mot de passe doit être changé.
+
+**Écart avec le cahier de conception** *(décidé le 04/12/2026, `docs/decisions/0001-jeton-etape-connexion.md`)* :
+- Le cahier prévoit `verifierCode(Long utilisateurId, String codeTotp)`. Avec cette signature, le client désignerait lui-même le compte visé. `verifierCode` reçoit donc le **jeton d'étape** à la place de l'identifiant.
+- `changerMotDePasseInitial`, `demarrerEnrolement` et `confirmerEnrolement` sont ajoutées pour les étapes `CHANGEMENT_MOT_DE_PASSE` et `ENROLEMENT_TOTP`.
+- `ResultatConnexion` contient soit les jetons de la session ouverte (`JetonsSession`), soit l'étape attendue (`EtapeConnexion`), le jeton d'étape, sa durée de validité, l'identité de la personne et, pour `CODE_TOTP`, `tentativesRestantes`.
+- `EnrolementTotp` contient le secret en base32 (pour la saisie manuelle) et l'URI `otpauth://` : le client dessine lui-même le QR code. Le secret est rangé dans `secretTotpEnAttenteChiffre` jusqu'à la confirmation.
+- `UtilisateurService.activer(jeton, motDePasse)` renvoie aussi un `ResultatConnexion`.
 
 **[Proposition]** Services à ajouter pour CU12 et CU16 (signatures à valider) :
 - `UtilisateurService` : `creer`, `modifier`, `desactiver`, `reactiver`, `affecterRole`, `retirerAffectation`, `activer(jeton, motDePasse)`, `changerMotDePasse`, `deverrouiller`, `reinitialiserDoubleAuthentification`, `renvoyerLienActivation`, `fiche` ;
@@ -296,10 +326,13 @@ FIN
 | Verbe | Route | Permission | Cas |
 | --- | --- | --- | --- |
 | POST | `/api/v1/auth/connexion` | publique | CU00 |
-| POST | `/api/v1/auth/code` | publique (après connexion) | CU00, double authentification |
+| POST | `/api/v1/auth/code` | publique (jeton d'étape) | CU00, étape `CODE_TOTP` |
+| POST | `/api/v1/auth/mot-de-passe-initial` | publique (jeton d'étape) | CU00, étape `CHANGEMENT_MOT_DE_PASSE` *(décidé le 04/12/2026)* |
+| POST | `/api/v1/auth/enrolement` | publique (jeton d'étape) | CU00, étape `ENROLEMENT_TOTP` : renvoie le secret et l'URI `otpauth://` *(décidé le 04/12/2026)* |
+| POST | `/api/v1/auth/enrolement/confirmation` | publique (jeton d'étape) | CU00, étape `ENROLEMENT_TOTP` : code de la nouvelle application *(décidé le 04/12/2026)* |
 | POST | `/api/v1/auth/renouvellement` | publique (jeton de renouvellement) | CU00 |
 | POST | `/api/v1/auth/deconnexion` | authentifié | CU00 |
-| POST | `/api/v1/auth/activation` | publique (jeton d'activation) | CU12 |
+| POST | `/api/v1/auth/activation` | publique (jeton d'activation) | CU12 ; renvoie l'étape suivante et un jeton d'étape, ou la session |
 | POST | `/api/v1/auth/mot-de-passe-oublie` | publique | CU18 |
 | POST | `/api/v1/auth/reinitialisation` | publique (jeton) | CU18 |
 | PUT | `/api/v1/moi/mot-de-passe` | authentifié | CU00 (premier changement), Mon compte : révoque les autres sessions **[Proposition]** |
@@ -326,6 +359,8 @@ Les routes `/api/v1/auth/**` sont déjà publiques dans `SecuriteConfig`.
 **[Proposition]** `GET /api/v1/utilisateurs/{id}` renvoie aussi, pour la fiche : dernière connexion, échecs depuis, `verrouilleJusqua`, nombre de sessions ouvertes, date d'enregistrement de l'application d'authentification et jurys de l'utilisateur (M7).
 
 Codes d'erreur ajoutés **[Proposition]** : `MOT_DE_PASSE_ACTUEL_INCORRECT` (422), `CODE_INVALIDE` (422, avec `tentativesRestantes` sur `/auth/code`), `COMPTE_VERROUILLE` (423 sur `/auth/code` seulement, avec `verrouilleJusqua`), `COMPTE_NON_VERROUILLE` (409, déverrouillage d'un compte qui ne l'est pas), `COMPTE_DEJA_ACTIVE` (409, renvoi du lien d'un compte activé).
+
+Code d'erreur décidé le 04/12/2026 : `JETON_ETAPE_INVALIDE` (401, jeton d'étape absent, inconnu, expiré, consommé ou révoqué).
 
 ## 10. Dépendances
 
@@ -370,6 +405,13 @@ Ce catalogue d'actions est une **[Proposition]**. Ne journalisez jamais un mot d
 - Changement de mot de passe depuis « Mon compte » : la session courante reste valide, les autres reçoivent 401. Mot de passe actuel faux : `MOT_DE_PASSE_ACTUEL_INCORRECT`, échec compté.
 - Changement d'application : sans code valide de l'application actuelle, refus ; jusqu'à la confirmation, l'ancienne application reste acceptée.
 - `DELETE /api/v1/moi/sessions/{id}` sur la session d'un autre utilisateur : 404.
+- Jeton d'étape :
+  - mot de passe correct, double authentification exigée : réponse `CODE_TOTP` avec un jeton d'étape, sans jeton d'accès ;
+  - jeton d'étape utilisé comme jeton d'accès (`Authorization: Bearer`) : 401 ;
+  - jeton d'étape de plus de 5 minutes, déjà consommé, ou d'une connexion remplacée par une nouvelle : 401 `JETON_ETAPE_INVALIDE` ;
+  - compte verrouillé au 5e code faux : le jeton d'étape est révoqué ; même un code juste reçoit ensuite 401 `JETON_ETAPE_INVALIDE` ;
+  - compte avec un secret TOTP et `doitChangerMotDePasse` vrai : le code TOTP est demandé avant le changement de mot de passe ;
+  - enrôlement : tant que le code de la nouvelle application n'est pas confirmé, aucune session ne s'ouvre et `secretTotpChiffre` ne change pas.
 
 ## 13. Questions ouvertes
 
