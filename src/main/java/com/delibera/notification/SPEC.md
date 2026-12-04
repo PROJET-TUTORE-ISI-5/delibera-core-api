@@ -1,6 +1,7 @@
 # M10 – Notifications : spécifications
 
 > **Sources** : cahier d'analyse v2.3 (§3.4 CU00, CU12, CU17 ; §5.2), cahier de conception (version en ligne de fin novembre 2026 : §2.2 « Serveur SMTP », §5.1, §5.2, §6.1.8), cahier des charges technique (BF16, BF20, BF22).
+> **Maquettes Figma** : [Modèles des e-mails (HTML et texte brut)](https://www.figma.com/design/XkXJyz4XoZqoxzj0nhNqJz/Delibera?node-id=234-43459).
 > Ce fichier est la référence pour développer le module. Les éléments marqués **[Proposition]** ne figurent pas dans les cahiers : faites-les valider par l'équipe avant de les implémenter.
 
 ## 1. Rôle

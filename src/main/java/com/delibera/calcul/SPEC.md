@@ -1,6 +1,7 @@
 # M6 – Moteur de calcul : spécifications
 
 > **Sources** : cahier d'analyse v2.3 (§3.4 CU04 à CU06, §4.1, §4.2.4, §4.2.7, §4.3), cahier de conception (version en ligne de fin novembre 2026 : §4.2.2, §6.1.5, §6.1.8, algorithmes A3 à A7), cahier des charges technique (BF06 à BF10, BNF01, BNF04, BNF06), Project Scope (§12, §18, T01 à T10).
+> **Maquettes Figma** : pas d'écran propre ; les résultats du calcul s'affichent dans [Écrans – Suivi de la délibération](https://www.figma.com/design/XkXJyz4XoZqoxzj0nhNqJz/Delibera?node-id=26-2) et [Écrans – Dossiers étudiants](https://www.figma.com/design/XkXJyz4XoZqoxzj0nhNqJz/Delibera?node-id=116-9665).
 > Ce fichier est la référence pour développer le module. Les éléments marqués **[Proposition]** ne figurent pas dans les cahiers : faites-les valider par l'équipe avant de les implémenter.
 
 ## 1. Rôle

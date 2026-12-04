@@ -1,6 +1,7 @@
 # M2 – Écoles clientes : spécifications
 
 > **Sources** : cahier d'analyse v2.3 (§3.2.2, §3.4 CU15, §4.2.1, §4.2.7), cahier de conception (version en ligne de fin novembre 2026 : §2.1, §2.3, §6.1.1, §6.1.2), cahier des charges technique (BF19, BNF12, BNF13).
+> **Maquettes Figma** : [Écrans – Paramètres de l’école](https://www.figma.com/design/XkXJyz4XoZqoxzj0nhNqJz/Delibera?node-id=185-32015) · [Écrans – Console de la plateforme (CU15)](https://www.figma.com/design/XkXJyz4XoZqoxzj0nhNqJz/Delibera?node-id=202-35899) · [Écrans – Barre supérieure et Mon compte](https://www.figma.com/design/XkXJyz4XoZqoxzj0nhNqJz/Delibera?node-id=213-40275).
 > Ce fichier est la référence pour développer le module. Les éléments marqués **[Proposition]** ne figurent pas dans les cahiers : faites-les valider par l'équipe avant de les implémenter.
 
 ## 1. Rôle
