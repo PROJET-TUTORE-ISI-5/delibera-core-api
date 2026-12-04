@@ -1,6 +1,7 @@
 # M4 – Règles et paramètres : spécifications
 
 > **Sources** : cahier d'analyse v2.3 (§3.4 CU02 et CU13, §4.1, §4.2.3, §4.2.7, §4.3), cahier de conception (version en ligne de fin novembre 2026 : §4.2.2, §6.1.1, §6.1.4, algorithmes A2 et A5), cahier des charges technique (BF04, BF17, BNF02), Project Scope (§5, §18, T01 à T10).
+> **Maquettes Figma** : [Règles de passage (section « Procès-verbaux, réclamations et règles de passage »)](https://www.figma.com/design/XkXJyz4XoZqoxzj0nhNqJz/Delibera?node-id=142-25515) · [Écrans – Paramètres de délibération (CU13)](https://www.figma.com/design/XkXJyz4XoZqoxzj0nhNqJz/Delibera?node-id=163-28354).
 > Ce fichier est la référence pour développer le module. Les éléments marqués **[Proposition]** ne figurent pas dans les cahiers : faites-les valider par l'équipe avant de les implémenter.
 
 ## 1. Rôle

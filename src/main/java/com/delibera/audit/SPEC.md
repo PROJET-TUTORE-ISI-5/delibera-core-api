@@ -1,6 +1,7 @@
 # M9 – Audit : spécifications
 
 > **Sources** : cahier d'analyse v2.3 (§3.1 BF15, BNF03, BNF13 ; §4.2.5 ; §4.2.6), cahier de conception (version en ligne de fin novembre 2026 : §2.1, §5.2, §6.1.7, §6.1.8, algorithmes A1 et A8), cahier des charges technique (BF15, BNF03, BNF13), Project Scope (§15, T08).
+> **Maquettes Figma** : [Écrans – Journal d’audit (CU11)](https://www.figma.com/design/XkXJyz4XoZqoxzj0nhNqJz/Delibera?node-id=186-32660).
 > Ce fichier est la référence pour développer le module. Les éléments marqués **[Proposition]** ne figurent pas dans les cahiers : faites-les valider par l'équipe avant de les implémenter.
 
 ## 1. Rôle
