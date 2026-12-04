@@ -46,6 +46,7 @@ Paquetage : `com.delibera.securite`.
 - Les droits de jury (membre, président) ne valent **que pour la délibération** où l'utilisateur est désigné (CU17, module M7). Ils ne s'obtiennent pas par une affectation permanente.
 - Les rôles prédéfinis n'appartiennent à aucune école et sont en lecture seule. Ils peuvent être dupliqués pour créer une variante.
 - Une école peut créer des rôles personnalisés en combinant les permissions, **sauf `ECOLE_GERER`**, qui n'est jamais proposée à une école.
+- `PARAM_GERER` couvre aussi les réglages de **son** école : nom, sigle, logo, fuseau horaire, double authentification (M2) **[Proposition]**. Le code et le statut de l'école restent à `ECOLE_GERER`.
 - Un compte sans école est un administrateur de la plateforme : il n'accède à aucune note ni décision.
 - Les permissions et les rôles prédéfinis sont créés par une migration Flyway de données.
 
@@ -56,15 +57,19 @@ Paquetage : `com.delibera.securite`.
 - **Préconditions** : le compte existe et est actif ; son école n'est pas suspendue.
 - **Scénario principal** :
   1. L'utilisateur saisit son e-mail et son mot de passe.
-  2. Le système vérifie le compte et l'empreinte du mot de passe, puis remet à zéro le compteur d'échecs.
+  2. Le système vérifie le compte et l'empreinte du mot de passe.
   3. Il charge les rôles avec leurs périmètres, et les jurys où l'utilisateur est désigné.
-  4. Il ouvre la session (jeton d'accès de 15 min, renouvelé tant que l'utilisateur est actif).
+  4. Il ouvre la session (jeton d'accès de 15 min, renouvelé tant que l'utilisateur est actif) et remet à zéro le compteur d'échecs. Quand la double authentification est exigée, cette remise à zéro n'a lieu qu'après un code TOTP valide : un mot de passe correct ne l'efface pas *(validé le 04/12/2026, reporté dans le cahier)*.
   5. Il journalise la connexion réussie.
   6. À la première connexion, il impose le changement du mot de passe.
 - **Scénarios alternatifs** :
   - Identifiants invalides : message **neutre**, échec compté ; au 5e échec consécutif, compte verrouillé 15 min. La tentative est journalisée.
-  - Compte verrouillé, désactivé ou école suspendue : connexion refusée.
-  - Double authentification exigée par l'école : un code TOTP à 6 chiffres est demandé avant l'ouverture de la session.
+  - Code TOTP faux : échec compté **dans le même compteur** que les mots de passe faux. Un mot de passe faux puis quatre codes faux verrouillent donc le compte *(validé le 04/12/2026, reporté dans le cahier)*.
+  - Compte verrouillé, désactivé ou école suspendue : connexion refusée. Pour un compte désactivé ou une école suspendue, la raison n'est donnée **qu'après vérification du mot de passe** (ou de l'identité Google) : 403 `COMPTE_DESACTIVE` ou `ECOLE_SUSPENDUE`, sans le motif de la suspension. Avec un mot de passe faux, la réponse reste neutre : personne ne peut connaître l'état d'un compte ou d'une école en tapant une adresse **[Proposition]**.
+  - **Aucune réponse ne révèle un compte avant la vérification du mot de passe** (décidé le 04/12/2026) : adresse inconnue, mot de passe faux, compte non activé et compte verrouillé reçoivent la même réponse neutre, sans nombre de tentatives restantes. Pendant un verrouillage, le mot de passe n'est pas vérifié et la réponse reste neutre, même avec le bon mot de passe : sinon on pourrait continuer à tester des mots de passe. E-mail et mot de passe sont envoyés ensemble ; aucune route ne dit si une adresse a un compte.
+  - Au 5e échec, le titulaire du compte reçoit un e-mail « Compte verrouillé » (heure de fin du verrouillage, lien vers « Mot de passe oublié ») *(validé le 04/12/2026, reporté dans le cahier)*.
+  - Une fois le mot de passe vérifié, `/auth/code` peut être explicite : `CODE_INVALIDE` (422) avec `tentativesRestantes`, puis `COMPTE_VERROUILLE` (423) avec `verrouilleJusqua` au 5e échec **[Proposition]**.
+  - Double authentification exigée par l'école : un code TOTP à 6 chiffres est demandé avant l'ouverture de la session. Application perdue : réinitialisation par l'administrateur de l'école (CU12).
   - Mot de passe oublié : CU18.
 - **Postcondition** : session ouverte ; le client n'affiche que les cas permis ; connexion journalisée.
 
@@ -72,7 +77,9 @@ Paquetage : `com.delibera.securite`.
 
 - L'utilisateur demande la réinitialisation avec son e-mail. Le système envoie un **lien à usage unique valable 30 min** (module M10).
 - La réponse est la même que l'adresse existe ou non, pour ne pas révéler les comptes.
+- Compte non activé : la demande envoie un nouveau lien d'activation (72 h) au lieu d'un lien de réinitialisation, avec la même réponse *(validé le 04/12/2026, reporté dans le cahier)*.
 - L'utilisateur choisit un nouveau mot de passe (10 caractères au minimum). Le jeton est consommé, et les sessions ouvertes sont révoquées. **[Proposition]**
+- La réinitialisation ne lève pas un verrouillage en cours : le compte reste verrouillé jusqu'à la fin des 15 minutes. Seul l'administrateur peut le déverrouiller plus tôt (CU12) *(validé le 04/12/2026, reporté dans le cahier)*.
 
 ### CU12 – Gérer les utilisateurs
 
@@ -85,6 +92,22 @@ Paquetage : `com.delibera.securite`.
   - E-mail déjà utilisé : refus (`EMAIL_DEJA_UTILISE`).
   - Retrait d'un rôle ou désactivation du compte : effet **immédiat**. Les sessions ouvertes sont révoquées, et l'historique des actions du compte est conservé.
   - Le périmètre doit appartenir à l'école de l'administrateur.
+  - Compte verrouillé : l'administrateur peut le déverrouiller avant la fin des 15 minutes. `nbEchecs` est remis à 0, `verrouilleJusqua` est effacé **[Proposition]**.
+  - Perte de l'application d'authentification : après avoir vérifié l'identité de la personne (en personne ou par téléphone), l'administrateur réinitialise sa double authentification. Le secret TOTP est effacé et les sessions ouvertes sont révoquées ; à la connexion suivante, l'utilisateur enregistre une nouvelle application (QR code) *(validé le 04/12/2026, reporté dans le cahier)*.
+  - Compte en attente d'activation : l'administrateur renvoie le lien. Un nouveau jeton de 72 h est émis et les jetons d'activation précédents ne sont plus valides **[Proposition]**.
+  - Écrans : Figma, section « Écrans – Gestion des utilisateurs » (menu d'actions, fiche, confirmations).
+
+### Gérer son compte [Proposition]
+
+Écran « Mon compte », ouvert depuis le menu de l'utilisateur dans la barre supérieure (Figma, section « Écrans – Barre supérieure et Mon compte »).
+
+- **Préconditions** : l'utilisateur est connecté.
+- **Scénario principal** : il consulte ses informations (nom, e-mail, école, date de création du compte), ses rôles avec leur périmètre et ses jurys en cours. Ces informations sont en lecture seule : nom et e-mail se corrigent par l'administrateur (CU12).
+- **Actions** :
+  - Changer son mot de passe : mot de passe actuel, puis nouveau (mêmes règles qu'à l'activation). Les **autres** sessions sont révoquées ; la session courante reste ouverte.
+  - Changer d'application d'authentification (nouveau téléphone) : saisir un code de l'application actuelle, scanner un nouveau QR code, puis confirmer avec un code de la nouvelle application. L'ancien secret reste valable jusqu'à la confirmation. Sans accès à l'application, c'est la réinitialisation par l'administrateur (CU12).
+  - Voir ses sessions ouvertes (appareil, adresse IP, ouverture, dernière activité) et en fermer une, ou fermer toutes les autres.
+- **Scénarios alternatifs** : mot de passe actuel faux (`MOT_DE_PASSE_ACTUEL_INCORRECT`, l'échec compte dans les 5 échecs du verrouillage) ; code TOTP faux (`CODE_INVALIDE`).
 
 ### CU16 – Gérer les rôles et les permissions
 
@@ -112,12 +135,16 @@ Toutes ces entités héritent de `EntiteBase` (et non de `EntiteEcole`), car leu
 | `verrouilleJusqua` | `LocalDateTime` | Nul si non verrouillé |
 | `derniereConnexion` | `LocalDateTime` | |
 | `secretTotpChiffre` | `String` | Chiffré en AES-256-GCM, avec une clé hors de la base |
+| `totpEnregistreLe` | `LocalDateTime` | Date d'enregistrement de l'application d'authentification ; nulle sans secret **[Proposition]** |
+| `motDePasseModifieLe` | `LocalDateTime` | Affichée dans « Mon compte » **[Proposition]** |
 
 Méthodes :
 - `estVerrouille(LocalDateTime maintenant) : boolean`
 - `enregistrerEchec(int maxEchecs, Duration duree) : void`
 - `reinitialiserEchecs() : void`
 - `changerMotDePasse(String empreinte) : void`
+- `deverrouiller() : void` **[Proposition]**
+- `reinitialiserDoubleAuthentification() : void` (efface le secret TOTP) **[Proposition]**
 
 Associations : appartenir à une `Ecole` (0..1) ; bénéficier de `AffectationRole` (composition, 0..*) ; recevoir des `JetonUtilisateur` (composition) ; ouvrir des `SessionUtilisateur` (composition) ; être désigné dans des `MembreJury` (M7) ; déclencher des `JournalAudit` (M9).
 
@@ -171,6 +198,7 @@ Méthodes : `estValide(LocalDateTime maintenant) : boolean`, `consommer() : void
 | `ouverteLe` | `LocalDateTime` | |
 | `derniereActivite` | `LocalDateTime` | |
 | `adresseIP` | `String` | |
+| `appareil` | `String` | Navigateur et système, lus dans l'en-tête `User-Agent`, pour « Mon compte » **[Proposition]** |
 | `revoquee` | `boolean` | |
 
 Méthodes : `estActive(LocalDateTime maintenant, Duration inactiviteMax) : boolean`, `revoquer() : void`.
@@ -197,7 +225,7 @@ Le jeton d'accès JWT (15 min) n'est pas stocké. La session dure tant que le je
   - `sid` : identifiant de la session, pour vérifier la révocation et l'inactivité **[Proposition]**.
 - **Jeton de renouvellement** : aléatoire (256 bits), stocké sous forme d'empreinte SHA-256. Un nouveau est émis à chaque renouvellement **[Proposition : rotation]**.
 - **Verrouillage** : `nbEchecs` atteint 5 → `verrouilleJusqua` = maintenant + 15 min. Valeurs lues depuis la configuration (`delibera.securite.*`).
-- **Double authentification** : TOTP selon la RFC 6238, 6 chiffres, enrôlement par QR code. Exigée quand `Ecole.doubleAuthentification` est vrai.
+- **Double authentification** : TOTP selon la RFC 6238, 6 chiffres, enrôlement par QR code. Exigée quand `Ecole.doubleAuthentification` est vrai. Quand l'école l'active, les sessions en cours ne sont pas révoquées ; à sa connexion suivante, un compte sans secret TOTP passe d'abord par l'enrôlement **[Proposition]**.
 - **Révocation immédiate** : désactiver un compte, ou retirer un rôle, révoque ses sessions.
 - **Permissions relues à chaque requête** : un changement de rôle s'applique dès la requête suivante.
 - **Méthodes de service** : chaque méthode exposée porte `@PreAuthorize` avec son code de permission, et `ControleAccesService.verifier` applique A8 quand un périmètre ou un jury est en jeu.
@@ -222,7 +250,8 @@ public interface ControleAccesService {
 `ResultatConnexion` et `JetonsSession` sont des `record`. `ResultatConnexion` indique si un code TOTP est attendu ou si le mot de passe doit être changé.
 
 **[Proposition]** Services à ajouter pour CU12 et CU16 (signatures à valider) :
-- `UtilisateurService` : `creer`, `modifier`, `desactiver`, `reactiver`, `affecterRole`, `retirerAffectation`, `activer(jeton, motDePasse)`, `changerMotDePasse` ;
+- `UtilisateurService` : `creer`, `modifier`, `desactiver`, `reactiver`, `affecterRole`, `retirerAffectation`, `activer(jeton, motDePasse)`, `changerMotDePasse`, `deverrouiller`, `reinitialiserDoubleAuthentification`, `renvoyerLienActivation`, `fiche` ;
+- `MonCompteService` : `lire`, `changerMotDePasse(ancien, nouveau)` (révoque les autres sessions), `demarrerChangementApplication(codeActuel) : EnrolementTotp`, `confirmerChangementApplication(code)`, `listerSessions`, `fermerSession(sessionId)`, `fermerAutresSessions` ;
 - `RoleService` : `creer`, `modifier`, `dupliquer`, `supprimer`, `listerPermissions`.
 
 ## 8. Algorithme A8 – Contrôle d'accès d'une requête
@@ -271,11 +300,19 @@ FIN
 | POST | `/api/v1/auth/activation` | publique (jeton d'activation) | CU12 |
 | POST | `/api/v1/auth/mot-de-passe-oublie` | publique | CU18 |
 | POST | `/api/v1/auth/reinitialisation` | publique (jeton) | CU18 |
-| PUT | `/api/v1/moi/mot-de-passe` | authentifié | CU00 (premier changement) |
-| GET | `/api/v1/moi` | authentifié | Profil, permissions et jurys, pour le menu du client |
+| PUT | `/api/v1/moi/mot-de-passe` | authentifié | CU00 (premier changement), Mon compte : révoque les autres sessions **[Proposition]** |
+| GET | `/api/v1/moi` | authentifié | Profil, permissions et jurys, pour le menu du client ; aussi `motDePasseModifieLe` et `doubleAuthentification { exigee, enregistreeLe }` pour « Mon compte » **[Proposition]** |
+| GET | `/api/v1/moi/sessions` | authentifié | Mon compte : sessions actives, la session courante marquée **[Proposition]** |
+| DELETE | `/api/v1/moi/sessions/{id}` | authentifié (ses sessions seulement) | Mon compte **[Proposition]** |
+| POST | `/api/v1/moi/sessions/fermeture-des-autres` | authentifié | Mon compte **[Proposition]** |
+| POST | `/api/v1/moi/application-authentification` (code actuel) | authentifié | Mon compte : renvoie le QR code et la clé de la nouvelle application **[Proposition]** |
+| POST | `/api/v1/moi/application-authentification/confirmation` (code) | authentifié | Mon compte **[Proposition]** |
 | GET, POST | `/api/v1/utilisateurs` | `UTILISATEUR_GERER` | CU12 |
 | GET, PATCH | `/api/v1/utilisateurs/{id}` | `UTILISATEUR_GERER` | CU12 |
 | POST | `/api/v1/utilisateurs/{id}/desactivation`, `/reactivation` | `UTILISATEUR_GERER` | CU12 |
+| POST | `/api/v1/utilisateurs/{id}/deverrouillage` | `UTILISATEUR_GERER` | CU12 **[Proposition]** |
+| POST | `/api/v1/utilisateurs/{id}/reinitialisation-double-authentification` | `UTILISATEUR_GERER` | CU12 **[Proposition]** |
+| POST | `/api/v1/utilisateurs/{id}/lien-activation` | `UTILISATEUR_GERER` | CU12, compte en attente d'activation **[Proposition]** |
 | POST, DELETE | `/api/v1/utilisateurs/{id}/affectations[/{affectationId}]` | `UTILISATEUR_GERER` | CU12 |
 | GET, POST | `/api/v1/roles` | `ROLE_GERER` | CU16 |
 | PUT, DELETE | `/api/v1/roles/{id}` | `ROLE_GERER` | CU16 |
@@ -283,6 +320,10 @@ FIN
 | GET | `/api/v1/permissions` | `ROLE_GERER` | CU16 |
 
 Les routes `/api/v1/auth/**` sont déjà publiques dans `SecuriteConfig`.
+
+**[Proposition]** `GET /api/v1/utilisateurs/{id}` renvoie aussi, pour la fiche : dernière connexion, échecs depuis, `verrouilleJusqua`, nombre de sessions ouvertes, date d'enregistrement de l'application d'authentification et jurys de l'utilisateur (M7).
+
+Codes d'erreur ajoutés **[Proposition]** : `MOT_DE_PASSE_ACTUEL_INCORRECT` (422), `CODE_INVALIDE` (422, avec `tentativesRestantes` sur `/auth/code`), `COMPTE_VERROUILLE` (423 sur `/auth/code` seulement, avec `verrouilleJusqua`), `COMPTE_NON_VERROUILLE` (409, déverrouillage d'un compte qui ne l'est pas), `COMPTE_DEJA_ACTIVE` (409, renvoi du lien d'un compte activé).
 
 ## 10. Dépendances
 
@@ -297,7 +338,7 @@ Appelé par : le filtre de sécurité (toutes les requêtes), M2 (création du p
 
 ## 11. Journal d'audit
 
-`CONNEXION_REUSSIE`, `CONNEXION_ECHOUEE`, `COMPTE_VERROUILLE`, `DECONNEXION`, `REFUS_ACCES`, `COMPTE_CREE`, `COMPTE_MODIFIE`, `COMPTE_DESACTIVE`, `COMPTE_REACTIVE`, `ROLE_AFFECTE`, `ROLE_RETIRE`, `ROLE_CREE`, `ROLE_MODIFIE`, `ROLE_SUPPRIME`, `MOT_DE_PASSE_CHANGE`, `MOT_DE_PASSE_REINITIALISE`.
+`CONNEXION_REUSSIE`, `CONNEXION_ECHOUEE`, `COMPTE_VERROUILLE`, `DECONNEXION`, `REFUS_ACCES`, `COMPTE_CREE`, `COMPTE_MODIFIE`, `COMPTE_DESACTIVE`, `COMPTE_REACTIVE`, `ROLE_AFFECTE`, `ROLE_RETIRE`, `ROLE_CREE`, `ROLE_MODIFIE`, `ROLE_SUPPRIME`, `MOT_DE_PASSE_CHANGE`, `MOT_DE_PASSE_REINITIALISE`, `COMPTE_DEVERROUILLE`, `DOUBLE_AUTHENTIFICATION_REINITIALISEE`, `APPLICATION_AUTHENTIFICATION_CHANGEE`, `LIEN_ACTIVATION_RENVOYE`, `SESSION_FERMEE`.
 
 Ce catalogue d'actions est une **[Proposition]**. Ne journalisez jamais un mot de passe, un jeton ou un secret.
 
@@ -305,16 +346,28 @@ Ce catalogue d'actions est une **[Proposition]**. Ne journalisez jamais un mot d
 
 - Connexion réussie : jeton émis, `nbEchecs` remis à 0, connexion journalisée.
 - Cinq échecs consécutifs : compte verrouillé 15 min. Une connexion correcte pendant le verrouillage est refusée.
+- Un mot de passe faux puis quatre codes TOTP faux : compte verrouillé. Un mot de passe correct suivi d'un code faux ne remet pas le compteur à zéro.
 - Compte désactivé, ou école suspendue : connexion refusée.
 - Double authentification exigée : pas de jeton sans code TOTP valide.
+- École suspendue : mot de passe correct → 403 `ECOLE_SUSPENDUE`, sans jeton ; mot de passe faux → réponse neutre, échec compté. Même règle pour un compte désactivé (`COMPTE_DESACTIVE`).
 - Session inactive depuis plus de 30 min, ou révoquée : 401.
 - Jeton de réinitialisation expiré (plus de 30 min) ou déjà utilisé : refus.
+- Mot de passe réinitialisé pendant un verrouillage : connexion refusée jusqu'à la fin des 15 minutes.
+- Adresse inconnue, mot de passe faux, compte non activé, compte verrouillé avec le bon mot de passe : réponses identiques (statut, corps et temps de réponse comparable).
+- Mot de passe oublié sur un compte non activé : un e-mail d'activation part, et la réponse est celle d'un compte actif.
+- 5e échec : un e-mail « Compte verrouillé » part vers le titulaire, un seul par verrouillage.
 - Un administrateur d'école ne voit ni ne modifie les comptes d'une autre école.
 - Un gestionnaire limité au cycle Licence reçoit 403 sur une cible du cycle Master, et le refus est journalisé.
 - Un membre du jury n'a `DOSSIER_STATUER` que sur la délibération de son jury.
 - L'administrateur de la plateforme reçoit 403 sur toute route académique.
 - Un rôle personnalisé ne peut pas contenir `ECOLE_GERER`. Un rôle encore attribué ne peut pas être supprimé.
 - Le retrait d'un rôle s'applique dès la requête suivante.
+- Déverrouillage par l'administrateur : connexion possible aussitôt ; sur un compte non verrouillé, `COMPTE_NON_VERROUILLE`.
+- Réinitialisation de la double authentification : sessions révoquées ; à la connexion suivante, l'enrôlement est demandé avant tout jeton.
+- Renvoi du lien d'activation : le nouveau lien fonctionne, l'ancien est refusé.
+- Changement de mot de passe depuis « Mon compte » : la session courante reste valide, les autres reçoivent 401. Mot de passe actuel faux : `MOT_DE_PASSE_ACTUEL_INCORRECT`, échec compté.
+- Changement d'application : sans code valide de l'application actuelle, refus ; jusqu'à la confirmation, l'ancienne application reste acceptée.
+- `DELETE /api/v1/moi/sessions/{id}` sur la session d'un autre utilisateur : 404.
 
 ## 13. Questions ouvertes
 

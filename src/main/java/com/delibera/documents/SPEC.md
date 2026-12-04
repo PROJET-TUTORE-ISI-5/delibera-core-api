@@ -1,6 +1,6 @@
 # M8 – Documents et statistiques : spécifications
 
-> **Sources** : cahier d'analyse v2.3 (§3.1 BF13 et BF14, §3.4 CU08, §4.2.5, §5.10), cahier de conception (version en ligne de fin novembre 2026 : §2.2, §2.3, §4.2.1, §5.2, §6.1.6, §6.1.8), cahier des charges technique (BF13, BF14, BNF06).
+> **Sources** : cahier d'analyse v2.3 (§3.1 BF13 et BF14, §3.4 CU08, §4.2.5, §5.10), cahier de conception (version en ligne de fin novembre 2026 : §2.2, §2.3, §4.2.1, §5.2, §6.1.6, §6.1.8), cahier des charges technique (BF13, BF14, BNF06), maquettes Figma (section « Modèles des documents générés (PDF A4 et XLSX) »).
 > Ce fichier est la référence pour développer le module. Les éléments marqués **[Proposition]** ne figurent pas dans les cahiers : faites-les valider par l'équipe avant de les implémenter.
 
 ## 1. Rôle
@@ -42,16 +42,33 @@ Le cahier d'analyse ne détaille ni CU09 ni CU10. Déroulés déduits de BF13, B
    - pour chaque étudiant, le résultat retenu et, pour chaque décision du jury, son motif ;
    - les relèvements de note ;
    - la version des règles appliquées.
-3. Le PV reçoit un numéro unique dans l'école et son empreinte SHA-256.
+3. Le PV reçoit un numéro unique dans l'école et son empreinte SHA-256. **[Proposition]** Le numéro est partagé par les versions successives du PV d'une délibération ; une seconde empreinte, celle du contenu, est imprimée en pied de page (section 6).
 4. Le président signe sur place. Le système enregistre le signataire et la date de signature. Un PV signé ne se modifie plus : son empreinte le prouve.
-5. Listes par décision (`ADMIS`, `ADMIS_APRES_RATTRAPAGE`, `SOUS_CONDITION`, `AJOURNE`, `BLOQUE_POUR_DETTE`) en PDF et XLSX, dès la clôture.
-6. Après une réouverture (CU14), un nouveau PV est généré ; **l'ancien reste conservé**.
+5. Listes par décision (`ADMIS`, `ADMIS_APRES_RATTRAPAGE`, `SOUS_CONDITION`, `AJOURNE`, `BLOQUE_POUR_DETTE`) en PDF et XLSX, dès la clôture. La liste des admis réunit `ADMIS` et `ADMIS_APRES_RATTRAPAGE` **[Proposition]**.
+6. Après une réouverture (CU14), un nouveau PV est généré ; **l'ancien reste conservé**. Le nouveau PV garde le numéro et prend la version suivante (« PV n° SJI-PV-2026-0042, version 2 ») **[Proposition]**.
 
 ### CU10 – Consulter les statistiques
 
 - Taux d'admission et répartition des résultats retenus, par niveau, filière et année, avec des filtres.
-- Export XLSX.
+- Taux d'admission : (`ADMIS` + `ADMIS_APRES_RATTRAPAGE`) / délibérés. Les admis sous condition, les ajournés et les bloqués pour dette n'y entrent pas **[Proposition]**.
+- Export XLSX (structure : section « Modèles des documents » ci-dessous).
 - Sur une délibération en cours, les statistiques sont **provisoires** et signalées comme telles (séquence de CU04).
+
+### Modèles des documents [Proposition]
+
+Maquettes : Figma, section « Modèles des documents générés (PDF A4 et XLSX) ». Elles servent de modèle par défaut tant que le modèle officiel de l'école (R7) n'est pas fourni ; le modèle `.jrxml` de chaque école reprend ensuite sa propre mise en page.
+
+Règles communes aux PDF :
+- A4 portrait, corps de texte de 9,5 à 11 pt, lisible imprimé en noir et blanc ;
+- en-tête : logo et nom de l'école (M2 ; à défaut de logo, le sigle sur fond de couleur), cycle, niveau et année, référence du document à droite ;
+- pied de page : école, référence et version, « généré par Délibéra », date de génération, « Page n / N ».
+
+| Document | Contenu |
+| --- | --- |
+| PV de délibération | Numéro et version ; règle de passage appliquée (code, version, seuil, seuil limite) ; séances (clôture, réouvertures) ; composition du jury ; synthèse par décision ; résultats retenus par matricule (n°, matricule, nom, crédits, décision), un astérisque signalant une décision du jury ou un relèvement. **Annexe** : décisions du jury avec la proposition d'origine et le motif ; relèvements (EC, note avant et après, date) ; réouvertures (date, auteur de l'autorisation, réclamation, version précédente conservée). Zones de signature du président et des membres. Empreinte du contenu, abrégée, en pied de page. |
+| Liste par décision | Titre et effectif ; délibération et date de clôture ; ordre alphabétique (nom, puis prénom) ; n°, matricule, nom et prénom, crédits validés, observation. La **liste des admis** réunit `ADMIS` et `ADMIS_APRES_RATTRAPAGE`, avec l'observation « Après rattrapage ». Pied de page : « Liste arrêtée à la clôture du … (PV version n) ». |
+| Relevé de situation | Identité de l'étudiant (nom, matricule, niveau, filière, année) ; délibération et PV ; version de la situation et sa date ; synthèse (crédits de l'année, crédits cumulés, crédits en dette, moyenne annuelle, décision du jury et sa date) ; UE par semestre (code, intitulé, crédits obtenus sur crédits de l'UE, moyenne, résultat : validée, validée après rattrapage, non validée, partielle avec EC capitalisés), sous-totaux par semestre et total de l'année ; motif quand la décision fait suite à une réclamation ; détail des crédits en dette. Mention : « Document d'information · seul le PV signé fait foi ». |
+| Export des statistiques (XLSX) | Une feuille par vue de l'écran Statistiques : « Synthèse », « Par niveau », « Par filière », « Décisions du jury ». Titre et source en lignes 1 et 2, en-têtes figés, nombres enregistrés comme nombres, taux calculés par formule. Aucune donnée nominative, sauf dans « Décisions du jury » (matricule, décision, motif), incluse seulement si l'utilisateur a aussi `DOSSIER_CONSULTER`. |
 
 ## 5. Modèle de données
 
@@ -59,11 +76,13 @@ Le cahier d'analyse ne détaille ni CU09 ni CU10. Déroulés déduits de BF13, B
 
 | Attribut | Type | Règle |
 | --- | --- | --- |
-| `numero` | `String` | Unique dans l'école |
+| `numero` | `String` | Unique dans l'école, partagé par les versions du PV d'une même délibération. Format : `<sigle>-PV-<année de clôture>-<compteur sur 4 chiffres>`, par exemple `SJI-PV-2026-0042` **[Proposition]** |
+| `version` | `int` | 1 au premier PV, puis + 1 à chaque régénération ; (`numero`, `version`) unique dans l'école **[Proposition]** |
 | `dateGeneration` | `LocalDateTime` | |
 | `dateSignature` | `LocalDateTime` | Nulle tant que non signé |
 | `cheminFichier` | `String` | Emplacement du PDF dans le stockage des documents |
 | `empreinteSha256` | `String` | Empreinte du PDF : preuve qu'un PV signé n'a pas été modifié |
+| `empreinteContenu` | `String` | Empreinte des données du PV, imprimée en pied de page (section 6) **[Proposition]** |
 
 Méthodes : `signer(MembreJury signataire, LocalDateTime date)`, `estSigne() : boolean`.
 
@@ -77,7 +96,9 @@ Associations : consigne une `Deliberation` (M7, 0..* PV par délibération) ; si
 
 - **JasperReports**, avec **un modèle (`.jrxml`) par école**, versionné dans Git (gestion de configuration). Les modèles reproduisent la mise en page officielle de chaque école (référence R7). Exports XLSX avec Apache POI. Ces dépendances sont à ajouter au `pom.xml` avec l'accord de l'équipe.
 - **Stockage des PDF** hors de la base, dans un volume sauvegardé chaque nuit avec la base. Chemin relatif à l'école et à la délibération **[Proposition]**.
-- **Un PV signé est immuable.** Une correction produit un nouveau PV.
+- **Un PV signé est immuable.** Une correction produit un nouveau PV (même numéro, version suivante **[Proposition]**).
+- **Empreintes [Proposition]** : un PDF ne peut pas contenir sa propre empreinte. `empreinteContenu` se calcule avant la mise en page, sur les données du PV sous une forme canonique (jury, résultats, décisions, motifs, relèvements, version des règles) ; imprimée, abrégée, en pied de page, elle relie le papier signé aux données. `empreinteSha256` est celle du fichier PDF : enregistrée en base, elle s'affiche dans l'application.
+- **Relevé de situation** : il se génère pour une version donnée de la situation (par défaut, celle en vigueur). Les sous-totaux par semestre sont agrégés à la mise en page à partir des résultats d'UE (sommes des crédits, moyenne pondérée par les crédits), sans recalcul des notes **[Proposition]**.
 - **Contenu** : aucune donnée inutile. Pas de mot de passe ni de jeton ; les documents ne contiennent que les identités et résultats nécessaires.
 - **Performance** : le PV se génère en moins de 5 s, à partir des données déjà calculées. Aucun recalcul dans M8.
 
@@ -91,7 +112,7 @@ public interface DocumentService {
 }
 ```
 
-**[Proposition]** À ajouter : `signerPV(Long pvId, LocalDateTime date)`, `telechargerPV(Long pvId)`, `releveSituation(Long situationId)`, `exporterStatistiques(FiltreStatistiques filtre)`.
+**[Proposition]** À ajouter : `signerPV(Long pvId, LocalDateTime date)`, `telechargerPV(Long pvId)`, `releveSituation(Long situationId, Integer version)`, `exporterStatistiques(FiltreStatistiques filtre)`.
 
 ## 8. API REST [Proposition]
 
@@ -102,9 +123,9 @@ public interface DocumentService {
 | GET | `/api/v1/proces-verbaux/{id}/fichier` (PDF) | Idem |
 | POST | `/api/v1/proces-verbaux/{id}/signature` | `PV_GENERER` (président de la délibération) |
 | GET | `/api/v1/deliberations/{id}/listes?etat=&format=pdf\|xlsx` | `PV_GENERER` |
-| GET | `/api/v1/situations/{id}/releve` (PDF) | `DOSSIER_CONSULTER` |
+| GET | `/api/v1/situations/{id}/releve?version=` (PDF ; sans `version`, celle en vigueur) | `DOSSIER_CONSULTER` |
 | GET | `/api/v1/statistiques?anneeId=&niveauId=&filiereId=` | `STATS_CONSULTER` |
-| GET | `/api/v1/statistiques/export` (XLSX) | `STATS_CONSULTER` |
+| GET | `/api/v1/statistiques/export?anneeId=&niveauId=&filiereId=` (XLSX) | `STATS_CONSULTER` ; feuille « Décisions du jury » seulement avec `DOSSIER_CONSULTER` |
 
 ## 9. Dépendances
 
@@ -123,16 +144,20 @@ Appelé par : M7 (à la validation et après une réouverture).
 ## 11. Tests d'acceptation
 
 - Le PV contient la composition du jury et le motif de chaque décision du jury.
-- Régénération : un nouveau numéro, et l'ancien PV reste disponible.
+- Régénération : un nouveau PV, avec le même numéro et la version suivante **[Proposition]**, et l'ancien PV reste disponible.
 - Signature : signataire et date enregistrés. Un PV signé ne peut plus être modifié, et son empreinte correspond au fichier.
+- L'empreinte du contenu imprimée sur le PV se recalcule à l'identique à partir des données de la délibération **[Proposition]**.
 - Génération en moins de 5 s pour une délibération de 500 étudiants.
-- Les listes par décision correspondent aux résultats retenus de la version en vigueur.
+- Les listes par décision correspondent aux résultats retenus de la version en vigueur. La liste des admis contient les `ADMIS` et les `ADMIS_APRES_RATTRAPAGE`, par ordre alphabétique.
+- Le relevé d'une version antérieure de la situation affiche les données de cette version.
+- Export XLSX : les taux sont des formules ; sans `DOSSIER_CONSULTER`, pas de feuille « Décisions du jury ».
 - Statistiques : taux d'admission juste sur un jeu de données connu ; filtres par niveau, filière et année.
 - Isolation : PV et statistiques d'une autre école inaccessibles.
 
 ## 12. Questions ouvertes
 
-1. **Modèles officiels de PV de SJI et SJM** (référence R7) : à obtenir auprès des scolarités. Ils sont indispensables pour les modèles JasperReports.
-2. Format du numéro de PV : par exemple `SJI-2026-ING1-001` ?
+1. **Modèles officiels de PV de SJI et SJM** (référence R7) : à obtenir auprès des scolarités. Ils sont indispensables pour les modèles JasperReports. En attendant, les maquettes Figma servent de modèle par défaut.
+2. Format du numéro de PV : la maquette propose `SJI-PV-2026-0042` (sigle, année de clôture, compteur de l'école), avec une version par régénération. À valider avec les scolarités.
 3. Pour éviter la dépendance circulaire avec M7 : M7 transmet-il un `record` avec toutes les données du PV, au lieu de l'identifiant de la délibération ?
 4. Liste exacte des indicateurs statistiques attendus par les écoles, au-delà du taux d'admission et de la répartition des décisions.
+5. La liste des admis doit-elle signaler une admission par décision du jury (observation « Décision du jury », comme dans la maquette) ? Affichée publiquement, elle rendrait cette information visible de tous.

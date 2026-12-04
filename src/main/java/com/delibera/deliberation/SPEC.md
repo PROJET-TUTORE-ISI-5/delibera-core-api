@@ -133,7 +133,7 @@ stateDiagram-v2
 - **Préconditions** : la délibération est clôturée **et publiée**.
 - **Scénario** :
   1. Le gestionnaire enregistre la réclamation (étudiant, EC ou décision contestée, objet, motif). Le système vérifie le délai : date de dépôt ≤ date de publication + `delaiReclamationJours`.
-  2. Si l'erreur est confirmée, le gestionnaire demande la réouverture et le **président l'autorise**. La réouverture est journalisée (motif, date, auteur), et la délibération passe à `ROUVERTE`.
+  2. Si l'erreur est confirmée, le gestionnaire demande la réouverture (`REOUVERTURE_DEMANDEE`) et le **président l'autorise** (`REOUVERTURE`). Les deux sont journalisées (motif, date, auteur), et la délibération passe à `ROUVERTE`.
   3. La correction est saisie (nouvelle note importée, ou relèvement). Le système recalcule une nouvelle version de la situation, sur laquelle le jury statue de nouveau.
   4. Le système génère un nouveau PV et de nouvelles listes, puis clôt la réclamation.
 - **Hors délai** : réclamation enregistrée puis close avec le statut `HORS_DELAI`. **Non fondée** : close avec le statut `REJETEE`.
@@ -282,6 +282,7 @@ public interface DeliberationService {
 public interface ReclamationService {
     Reclamation enregistrer(Long deliberationId, Long etudiantId, Long resultatEcId, String objet, String motif);
     void cloturer(Long reclamationId, StatutReclamation statut, String issue);
+    void demanderReouverture(Long reclamationId, String motif);   // [Proposition] réclamation EN_INSTRUCTION ; demande visible du président
 }
 ```
 
@@ -293,7 +294,7 @@ public interface ReclamationService {
 
 | Verbe | Route | Permission |
 | --- | --- | --- |
-| GET, POST | `/api/v1/deliberations` | Lecture : `DOSSIER_CONSULTER` ; création : `PREDELIB_LANCER` |
+| GET, POST | `/api/v1/deliberations?statut=&anneeId=&anneeStatut=&cycleId=&niveauId=&presidentId=` | Lecture : `DOSSIER_CONSULTER` ; création : `PREDELIB_LANCER` |
 | GET | `/api/v1/deliberations/{id}` | `DOSSIER_CONSULTER` |
 | PUT | `/api/v1/deliberations/{id}/jury` | `JURY_CONSTITUER` |
 | POST | `/api/v1/deliberations/{id}/pre-deliberation` | `PREDELIB_LANCER` |
@@ -301,13 +302,28 @@ public interface ReclamationService {
 | GET | `/api/v1/deliberations/{id}/situations?etat=&filiere=&ecart=` | `DOSSIER_CONSULTER` |
 | GET | `/api/v1/deliberations/{id}/cas-critiques` | `DOSSIER_CONSULTER` |
 | GET | `/api/v1/situations/{id}` (dossier, versions, options, UE prioritaires) | `DOSSIER_CONSULTER` |
+| GET | `/api/v1/situations/{id}/versions/{numero}` | `DOSSIER_CONSULTER` |
 | POST | `/api/v1/propositions/{id}/decision` (avec le `verrou`) | `DOSSIER_STATUER` |
 | POST | `/api/v1/resultats-ec/{id}/relevement` (avec le `verrou` de la situation) | `DOSSIER_STATUER` |
 | POST | `/api/v1/deliberations/{id}/validation` | `DELIB_VALIDER` |
 | POST | `/api/v1/deliberations/{id}/publication` | À préciser (question 2) |
 | GET, POST | `/api/v1/deliberations/{id}/reclamations` | `RECLAMATION_TRAITER` |
 | POST | `/api/v1/reclamations/{id}/cloture` | `RECLAMATION_TRAITER` |
+| POST | `/api/v1/reclamations/{id}/demande-reouverture` (motif) | `RECLAMATION_TRAITER` |
 | POST | `/api/v1/deliberations/{id}/reouverture` (réclamation, motif) | `REOUVERTURE_AUTORISER` |
+
+**Délibérations précédentes [Proposition]** (Figma, section « Écrans – Délibérations précédentes ») :
+- La liste lit `GET /api/v1/deliberations?statut=CLOTUREE` sur toutes les années. Chaque ligne donne aussi la date de clôture, le président, le nombre de délibérés et d'admis, et la version du PV en vigueur. Le client groupe par année et indique si l'année est ouverte, clôturée ou archivée (M3).
+- Une délibération couvre la session normale et le rattrapage : il n'y a pas de filtre par session.
+- Un utilisateur qui n'a que des droits de jury ne voit que les délibérations de ses jurys (A8).
+- `GET /api/v1/deliberations/{id}` ajoute, pour une délibération clôturée, le nombre de dossiers par décision du jury et la date de la dernière réouverture.
+- `versions` de `GET /api/v1/situations/{id}` : numéro, date, cause (pré-délibération, notes de rattrapage, relèvement, réouverture), crédits annuels et proposition. `GET .../versions/{numero}` renvoie le détail d'une version antérieure. Toutes sont en lecture seule.
+
+**Sélecteur de délibération [Proposition]** (Figma, section « Sélecteur de délibération ») :
+- Le sélecteur de la barre latérale lit `GET /api/v1/deliberations?anneeStatut=OUVERTE,CLOTUREE` : les délibérations des années ouvertes et clôturées. Celles des années archivées restent dans « Délibérations précédentes ».
+- Chaque ligne donne l'année (identifiant, libellé, statut), le niveau et son cycle, le statut de la délibération, la date de clôture et la qualité de l'utilisateur dans le jury (`PRESIDENT`, `MEMBRE`, ou rien). Tri : année la plus récente d'abord, puis ordre des niveaux.
+- Même filtrage que la liste : délibérations du périmètre de l'utilisateur et de ses jurys (A8).
+- Une délibération couvre la session normale et le rattrapage : pas de regroupement par session.
 
 Codes d'erreur à prévoir :
 
@@ -339,7 +355,9 @@ Appelé par : M1 (appartenance au jury, A8), M5 (statut de la délibération, CU
 
 ## 12. Journal d'audit
 
-`DELIBERATION_CREEE`, `JURY_CONSTITUE`, `PRE_DELIBERATION`, `SEANCE_OUVERTE`, `DECISION_JURY` (ancienne proposition et nouvelle décision, T08), `RELEVEMENT_NOTE` (ancienne et nouvelle valeur, motif), `DELIBERATION_CLOTUREE`, `ACQUIS_ENREGISTRES`, `RESULTATS_PUBLIES`, `RECLAMATION_ENREGISTREE`, `REOUVERTURE` (motif, président), `RECLAMATION_CLOTUREE`.
+`DELIBERATION_CREEE`, `JURY_CONSTITUE`, `PRE_DELIBERATION`, `SEANCE_OUVERTE`, `DECISION_JURY` (ancienne proposition et nouvelle décision, T08), `RELEVEMENT_NOTE` (ancienne et nouvelle valeur, motif), `DELIBERATION_CLOTUREE`, `ACQUIS_ENREGISTRES`, `RESULTATS_PUBLIES`, `RECLAMATION_ENREGISTREE`, `REOUVERTURE_DEMANDEE` (réclamation, motif, gestionnaire), `REOUVERTURE` (motif, président), `RECLAMATION_CLOTUREE`.
+
+Chaque entrée de ce module renseigne `deliberationId`, `resume` (matricule et nom de l'étudiant, objet) et, s'il y en a un, `motif` (M9) **[Proposition]**.
 
 Les noms `PRE_DELIBERATION` et `REFUS_ACCES` viennent du cahier ; les autres sont une **[Proposition]**.
 
@@ -378,4 +396,4 @@ Les noms `PRE_DELIBERATION` et `REFUS_ACCES` viennent du cahier ; les autres son
 2. Qui publie les résultats, et avec quelle permission ? Proposition : le gestionnaire (`PV_GENERER`).
 3. Décision en lot (BF12) : sur quels critères (toutes les propositions `ADMIS` confirmées d'un coup) ?
 4. Dépendances circulaires M7 ↔ M8 (PV) et M7 ↔ M1 (jury) : M7 transmet-il à M8 un `record` avec les données du PV, plutôt que l'identifiant de la délibération ?
-5. Plusieurs délibérations pour le même niveau et la même année (par filière) sont-elles possibles ?
+5. Plusieurs délibérations pour le même niveau et la même année (par filière) sont-elles possibles ? Si oui, le sélecteur de délibération et le fil d'Ariane du client devront afficher la filière.
