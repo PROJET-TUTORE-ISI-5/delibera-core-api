@@ -17,7 +17,7 @@ Paquetage : `com.delibera.securite`.
 | --- | --- |
 | BF16 | Créer, désactiver et réactiver les comptes d'une école ; attribuer un ou plusieurs rôles, chacun avec un périmètre (école, cycle ou niveau) et une période. Un compte appartient à une seule école. |
 | BF20 | Connexion par e-mail et mot de passe ; changement imposé à la première connexion ; réinitialisation par lien à usage unique ; déconnexion ; verrouillage après plusieurs échecs ; refus si compte désactivé ou école suspendue ; double authentification activable par école. |
-| BF21 | Six rôles prédéfinis ; rôles personnalisés construits en combinant des permissions élémentaires. |
+| BF21 | Six rôles prédéfinis ; rôles personnalisés construits en combinant des permissions élémentaires. Membre et président du jury sont traités comme des qualités de jury, pas comme des rôles : il reste quatre rôles prédéfinis (section 3, *décidé le 04/12/2026*). |
 | BNF05 | BCrypt ; mot de passe de 10 caractères au minimum ; verrouillage 15 min après 5 échecs consécutifs ; jeton JWT de 15 min, renouvelé tant que l'utilisateur est actif ; session fermée après 30 min d'inactivité ; HTTPS. **Toutes ces valeurs sont configurables.** |
 | BNF13 | Session, école, permission et périmètre vérifiés côté serveur à chaque requête ; refus en 403 journalisé ; connexions réussies et échouées journalisées ; moindre privilège. |
 
@@ -34,18 +34,27 @@ Paquetage : `com.delibera.securite`.
 
 `ECOLE_GERER`, `REFERENTIEL_GERER`, `REGLE_GERER`, `PARAM_GERER`, `UTILISATEUR_GERER`, `ROLE_GERER`, `JURY_CONSTITUER`, `DONNEES_IMPORTER`, `PREDELIB_LANCER`, `RATTRAPAGE_SAISIR`, `DOSSIER_CONSULTER`, `DOSSIER_STATUER`, `DELIB_VALIDER`, `PV_GENERER`, `RECLAMATION_TRAITER`, `REOUVERTURE_AUTORISER`, `STATS_CONSULTER`, `AUDIT_CONSULTER`.
 
-### Les six rôles prédéfinis et leurs permissions
+### Les quatre rôles prédéfinis et leurs permissions
 
 | Rôle | Permissions |
 | --- | --- |
 | Administrateur de la plateforme | `ECOLE_GERER` |
 | Administrateur d'école | `REFERENTIEL_GERER`, `PARAM_GERER`, `UTILISATEUR_GERER`, `ROLE_GERER`, `JURY_CONSTITUER`, `STATS_CONSULTER`, `AUDIT_CONSULTER` |
 | Gestionnaire académique | `REGLE_GERER`, `DONNEES_IMPORTER`, `PREDELIB_LANCER`, `RATTRAPAGE_SAISIR`, `DOSSIER_CONSULTER`, `PV_GENERER`, `RECLAMATION_TRAITER`, `STATS_CONSULTER` |
-| Membre du jury | `DOSSIER_CONSULTER`, `DOSSIER_STATUER` |
-| Président du jury | `DOSSIER_CONSULTER`, `DOSSIER_STATUER`, `DELIB_VALIDER`, `PV_GENERER`, `REOUVERTURE_AUTORISER`, `STATS_CONSULTER` |
 | Auditeur | `DOSSIER_CONSULTER`, `STATS_CONSULTER`, `AUDIT_CONSULTER` |
 
-- Les droits de jury (membre, président) ne valent **que pour la délibération** où l'utilisateur est désigné (CU17, module M7). Ils ne s'obtiennent pas par une affectation permanente.
+### Les qualités de jury (ce ne sont pas des rôles)
+
+*(Décidé le 04/12/2026, `docs/decisions/0006-qualites-jury-et-email-unique.md`.)* Le cahier d'analyse (§3.5) range « Membre du jury » et « Président du jury » parmi six rôles prédéfinis. **Ce ne sont pas des rôles** : ni prédéfinis, ni affectables, ni duplicables. Ce sont les deux qualités d'un `MembreJury` (`QualiteJury`, M7), données par la composition du jury d'une délibération (CU17), comme le disent les maquettes Figma (« Membre et président du jury ne sont pas des rôles »).
+
+| Qualité | Permissions, sur la seule délibération du jury |
+| --- | --- |
+| `MEMBRE` | `DOSSIER_CONSULTER`, `DOSSIER_STATUER` |
+| `PRESIDENT` | `DOSSIER_CONSULTER`, `DOSSIER_STATUER`, `DELIB_VALIDER`, `PV_GENERER`, `REOUVERTURE_AUTORISER`, `STATS_CONSULTER` |
+
+- Ces deux listes sont celles de la matrice du cahier d'analyse (§3.5). Elles sont fixes : elles ne se paramètrent pas et ne figurent pas dans la table des rôles. A8 les applique par `permissionsJury` (section 8).
+- Les droits de jury ne valent **que pour la délibération** où l'utilisateur est désigné (CU17, module M7). Ils ne s'obtiennent jamais par une affectation de rôle.
+- Un compte sans rôle peut être désigné dans un jury : il n'a alors de droits que sur cette délibération.
 - Les rôles prédéfinis n'appartiennent à aucune école et sont en lecture seule. Ils peuvent être dupliqués pour créer une variante.
 - Une école peut créer des rôles personnalisés en combinant les permissions, **sauf `ECOLE_GERER`**, qui n'est jamais proposée à une école.
 - `PARAM_GERER` couvre aussi les réglages de **son** école : nom, sigle, logo, fuseau horaire, double authentification (M2) **[Proposition]**. Le code et le statut de l'école restent à `ECOLE_GERER`.
@@ -154,7 +163,7 @@ Toutes ces entités héritent de `EntiteBase` (et non de `EntiteEcole`), car leu
 
 | Attribut | Type | Règle |
 | --- | --- | --- |
-| `email` | `String` | Unique sur toute la plateforme **[Proposition]**, car l'e-mail sert d'identifiant de connexion |
+| `email` | `String` | **Unique sur toute la plateforme**, toutes écoles confondues, car l'e-mail sert d'identifiant de connexion *(décidé le 04/12/2026)*. Comparé sans tenir compte de la casse : enregistré en minuscules, contrainte `unique (lower(email))` |
 | `nom`, `prenom` | `String` | Obligatoires |
 | `motDePasseHache` | `String` | Empreinte BCrypt ; nul tant que le compte n'est pas activé |
 | `actif` | `boolean` | |
@@ -364,7 +373,7 @@ FIN
 ```
 
 - `permissionsJury(MEMBRE)` = `DOSSIER_CONSULTER`, `DOSSIER_STATUER`.
-- `permissionsJury(PRESIDENT)` = celles du membre, plus `DELIB_VALIDER`, `PV_GENERER`, `REOUVERTURE_AUTORISER`.
+- `permissionsJury(PRESIDENT)` = celles du membre, plus `DELIB_VALIDER`, `PV_GENERER`, `REOUVERTURE_AUTORISER` et `STATS_CONSULTER` (matrice du cahier d'analyse, §3.5 ; *décidé le 04/12/2026*, voir section 3).
 - Ces droits ne valent que pour la délibération du jury.
 - Le refus est journalisé **même si la transaction est annulée** : journal dans une transaction séparée (`REQUIRES_NEW`) **[Proposition]**.
 
@@ -463,6 +472,8 @@ Ce catalogue d'actions est une **[Proposition]**. Ne journalisez jamais un mot d
 - Mot de passe oublié sur un compte non activé : un e-mail d'activation part, et la réponse est celle d'un compte actif.
 - 5e échec : un e-mail « Compte verrouillé » part vers le titulaire, un seul par verrouillage.
 - Un administrateur d'école ne voit ni ne modifie les comptes d'une autre école.
+- Création d'un compte avec une adresse déjà utilisée dans une autre école, même avec d'autres majuscules : `EMAIL_DEJA_UTILISE`.
+- Les rôles prédéfinis sont au nombre de quatre ; « Membre du jury » et « Président du jury » ne peuvent être ni affectés, ni dupliqués. Un compte sans rôle désigné président d'un jury obtient `DELIB_VALIDER` et `STATS_CONSULTER` sur cette seule délibération.
 - Un gestionnaire limité au cycle Licence reçoit 403 sur une cible du cycle Master, et le refus est journalisé.
 - Un membre du jury n'a `DOSSIER_STATUER` que sur la délibération de son jury.
 - L'administrateur de la plateforme reçoit 403 sur toute route académique.
@@ -484,7 +495,7 @@ Ce catalogue d'actions est une **[Proposition]**. Ne journalisez jamais un mot d
 
 ## 13. Questions ouvertes
 
-1. Les rôles prédéfinis « Membre du jury » et « Président du jury » servent-ils seulement de modèles de permissions pour `permissionsJury`, sans jamais être affectés ? (Interprétation retenue ci-dessus.)
-2. L'e-mail est-il unique sur toute la plateforme, ou seulement dans une école ?
+1. ~~Les rôles prédéfinis « Membre du jury » et « Président du jury » servent-ils seulement de modèles de permissions pour `permissionsJury`, sans jamais être affectés ?~~ Tranchée le 04/12/2026 : ce ne sont pas des rôles, mais des qualités de jury (section 3).
+2. ~~L'e-mail est-il unique sur toute la plateforme, ou seulement dans une école ?~~ Tranchée le 04/12/2026 : unique sur toute la plateforme (section 5).
 3. Durée de vie du jeton de renouvellement (en plus de la règle d'inactivité de 30 min).
 4. ~~Politique de mot de passe au-delà des 10 caractères (complexité, réutilisation).~~ Tranchée le 04/12/2026 : voir « Politique de mot de passe », section 6.
