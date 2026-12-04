@@ -1,6 +1,8 @@
 # M1 – Sécurité et accès : spécifications
 
 > **Sources** : cahier d'analyse v2.3 (§3.4 CU00, CU12, CU16 ; §3.5 ; §4.2.6 ; §5.1 à 5.3), cahier de conception (version en ligne de fin novembre 2026 : §2.2, §6.1.7, §6.1.8, algorithme A8), cahier des charges technique (BF16, BF20, BF21, BNF05, BNF13).
+> **Maquettes Figma** : [Écrans – Authentification](https://www.figma.com/design/XkXJyz4XoZqoxzj0nhNqJz/Delibera?node-id=92-5100) · [Connexion – règles de confidentialité](https://www.figma.com/design/XkXJyz4XoZqoxzj0nhNqJz/Delibera?node-id=243-42698) · [Écrans – Gestion des utilisateurs](https://www.figma.com/design/XkXJyz4XoZqoxzj0nhNqJz/Delibera?node-id=34-1155) · [Écrans – Barre supérieure et Mon compte](https://www.figma.com/design/XkXJyz4XoZqoxzj0nhNqJz/Delibera?node-id=213-40275).
+> **Prototype Figma** : [connexion et double authentification](https://www.figma.com/proto/XkXJyz4XoZqoxzj0nhNqJz/Delibera?node-id=92-5107&starting-point-node-id=92%3A5107).
 > Ce fichier est la référence pour développer le module. Les éléments marqués **[Proposition]** ne figurent pas dans les cahiers : faites-les valider par l'équipe avant de les implémenter.
 
 ## 1. Rôle

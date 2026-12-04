@@ -1,6 +1,8 @@
 # M7 – Délibération et jury : spécifications
 
 > **Sources** : cahier d'analyse v2.3 (§3.4 CU04 à CU08, CU14, CU17 ; §3.5 ; §4.2.4 ; §4.2.5 ; §4.2.7 ; §5.4, §5.6 à §5.8, §5.10, §5.11), cahier de conception (version en ligne de fin novembre 2026 : §4.2.2, §6.1.5, §6.1.6, §6.1.8, cycle de vie, algorithme A1), cahier des charges technique (BF09 à BF13, BF18, BF22, BNF03, BNF04, BNF06), Project Scope (T08, T09).
+> **Maquettes Figma** : [Écrans – Suivi de la délibération](https://www.figma.com/design/XkXJyz4XoZqoxzj0nhNqJz/Delibera?node-id=26-2) · [Écrans – Dossiers étudiants](https://www.figma.com/design/XkXJyz4XoZqoxzj0nhNqJz/Delibera?node-id=116-9665) · [Écrans – Préparation et clôture de la délibération](https://www.figma.com/design/XkXJyz4XoZqoxzj0nhNqJz/Delibera?node-id=131-17412) · [Écrans – Composition des jurys (CU17)](https://www.figma.com/design/XkXJyz4XoZqoxzj0nhNqJz/Delibera?node-id=163-29647) · [Réclamations (section « Procès-verbaux, réclamations et règles de passage »)](https://www.figma.com/design/XkXJyz4XoZqoxzj0nhNqJz/Delibera?node-id=138-24000) · [Écrans – Délibérations précédentes](https://www.figma.com/design/XkXJyz4XoZqoxzj0nhNqJz/Delibera?node-id=200-33948) · [Écrans – Sélecteur de délibération](https://www.figma.com/design/XkXJyz4XoZqoxzj0nhNqJz/Delibera?node-id=215-40903).
+> **Prototype Figma** : [suivi → dossier → décision → clôture → PV](https://www.figma.com/proto/XkXJyz4XoZqoxzj0nhNqJz/Delibera?node-id=26-3&starting-point-node-id=26%3A3).
 > Ce fichier est la référence pour développer le module. Les éléments marqués **[Proposition]** ne figurent pas dans les cahiers : faites-les valider par l'équipe avant de les implémenter.
 
 ## 1. Rôle

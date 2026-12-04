@@ -1,6 +1,8 @@
 # M5 – Import : spécifications
 
 > **Sources** : cahier d'analyse v2.3 (§3.4 CU03 et CU07, §4.1, §4.2.2, §4.2.4, §4.2.7, §5.5, §5.9), cahier de conception (version en ligne de fin novembre 2026 : §2.2, §2.3, §6.1.3, §6.1.5, §6.1.8), cahier des charges technique (BF05, BF11, BNF04, BNF11).
+> **Maquettes Figma** : [Écrans – Import des données](https://www.figma.com/design/XkXJyz4XoZqoxzj0nhNqJz/Delibera?node-id=122-14419) · [Rattrapage – saisie des notes (section « Préparation et clôture »)](https://www.figma.com/design/XkXJyz4XoZqoxzj0nhNqJz/Delibera?node-id=133-18472).
+> **Prototype Figma** : [import des notes → pré-délibération](https://www.figma.com/proto/XkXJyz4XoZqoxzj0nhNqJz/Delibera?node-id=122-14421&starting-point-node-id=122%3A14421).
 > Ce fichier est la référence pour développer le module. Les éléments marqués **[Proposition]** ne figurent pas dans les cahiers : faites-les valider par l'équipe avant de les implémenter.
 
 ## 1. Rôle

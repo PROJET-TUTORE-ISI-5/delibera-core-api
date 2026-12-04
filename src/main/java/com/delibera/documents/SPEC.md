@@ -1,6 +1,7 @@
 # M8 – Documents et statistiques : spécifications
 
 > **Sources** : cahier d'analyse v2.3 (§3.1 BF13 et BF14, §3.4 CU08, §4.2.5, §5.10), cahier de conception (version en ligne de fin novembre 2026 : §2.2, §2.3, §4.2.1, §5.2, §6.1.6, §6.1.8), cahier des charges technique (BF13, BF14, BNF06), maquettes Figma (section « Modèles des documents générés (PDF A4 et XLSX) »).
+> **Maquettes Figma** : [Procès-verbaux (section « Procès-verbaux, réclamations et règles de passage »)](https://www.figma.com/design/XkXJyz4XoZqoxzj0nhNqJz/Delibera?node-id=137-23086) · [Écrans – Statistiques](https://www.figma.com/design/XkXJyz4XoZqoxzj0nhNqJz/Delibera?node-id=75-2798) · [Modèles des documents générés (PDF A4 et XLSX)](https://www.figma.com/design/XkXJyz4XoZqoxzj0nhNqJz/Delibera?node-id=222-43459).
 > Ce fichier est la référence pour développer le module. Les éléments marqués **[Proposition]** ne figurent pas dans les cahiers : faites-les valider par l'équipe avant de les implémenter.
 
 ## 1. Rôle

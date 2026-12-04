@@ -1,6 +1,7 @@
 # M3 – Référentiel et maquettes : spécifications
 
 > **Sources** : cahier d'analyse v2.3 (§3.1 BF01 à BF03, §4.1, §4.2.1, §4.2.2, §4.2.7), cahier de conception (version en ligne de fin novembre 2026 : §5.1, §6.1.1, §6.1.2, §6.1.3), cahier des charges technique (BF01 à BF03).
+> **Maquettes Figma** : [Écrans – Référentiel académique (CU01)](https://www.figma.com/design/XkXJyz4XoZqoxzj0nhNqJz/Delibera?node-id=163-31094).
 > Ce fichier est la référence pour développer le module. Les éléments marqués **[Proposition]** ne figurent pas dans les cahiers : faites-les valider par l'équipe avant de les implémenter.
 
 ## 1. Rôle
