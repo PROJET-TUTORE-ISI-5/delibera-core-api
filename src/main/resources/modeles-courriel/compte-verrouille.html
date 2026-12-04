@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="fr" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width"><title>Délibéra</title></head>
+<body style="margin:0;padding:24px 0;background:#f4f5f7;font-family:Arial,Helvetica,sans-serif;color:#1f2933;">
+<table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" style="width:600px;max-width:100%;background:#ffffff;border-radius:8px;">
+<tr><td style="padding:24px 32px;border-bottom:1px solid #e4e7eb;font-size:20px;font-weight:bold;color:#1d4ed8;">Délibéra</td></tr>
+<tr><td style="padding:32px;font-size:15px;line-height:1.6;">
+<p>Bonjour <span th:text="${prenom}">prénom</span>,</p>
+<p>Après cinq tentatives de connexion échouées, votre compte Délibéra a été verrouillé le <strong th:text="${verrouilleLe}">date</strong>. Il sera de nouveau accessible le <strong th:text="${finVerrouillage}">date</strong>.</p>
+<p>Si vous avez oublié votre mot de passe, vous pouvez le réinitialiser :</p>
+<p style="margin:28px 0;"><a th:href="${lienMotDePasseOublie}" style="display:inline-block;padding:12px 24px;background:#1d4ed8;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:bold;">Mot de passe oublié</a></p>
+<p style="font-size:13px;color:#52606d;">Si le bouton ne fonctionne pas, copiez ce lien dans votre navigateur :<br><span th:text="${lienMotDePasseOublie}" style="word-break:break-all;">lien</span></p>
+<p style="font-size:13px;color:#52606d;">Si ce n'était pas vous, quelqu'un essaie peut-être d'accéder à votre compte : réinitialisez votre mot de passe et prévenez l'administrateur de votre école.</p>
+</td></tr>
+<tr><td style="padding:16px 32px;border-top:1px solid #e4e7eb;font-size:12px;color:#7b8794;">Courriel automatique envoyé par Délibéra : merci de ne pas y répondre.</td></tr>
+</table>
+</body>
+</html>

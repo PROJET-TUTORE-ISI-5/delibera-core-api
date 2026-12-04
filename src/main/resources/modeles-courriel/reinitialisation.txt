@@ -1,0 +1,9 @@
+Bonjour [[${prenom}]],
+
+Vous avez demandé à réinitialiser votre mot de passe Délibéra. Ouvrez ce lien, valable [[${validite}]] et à usage unique :
+[[${lien}]]
+
+Si vous n'êtes pas à l'origine de cette demande, ignorez ce courriel : votre mot de passe reste inchangé.
+
+--
+Courriel automatique envoyé par Délibéra : merci de ne pas y répondre.

@@ -1,0 +1,11 @@
+Bonjour [[${prenom}]],
+
+Après cinq tentatives de connexion échouées, votre compte Délibéra a été verrouillé le [[${verrouilleLe}]]. Il sera de nouveau accessible le [[${finVerrouillage}]].
+
+Si vous avez oublié votre mot de passe, vous pouvez le réinitialiser :
+[[${lienMotDePasseOublie}]]
+
+Si ce n'était pas vous, quelqu'un essaie peut-être d'accéder à votre compte : réinitialisez votre mot de passe et prévenez l'administrateur de votre école.
+
+--
+Courriel automatique envoyé par Délibéra : merci de ne pas y répondre.

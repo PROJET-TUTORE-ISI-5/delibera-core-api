@@ -1,0 +1,131 @@
+package com.delibera.notification.service;
+
+import com.delibera.audit.service.AuditService;
+import com.delibera.commun.chiffrement.ChiffrementAes;
+import com.delibera.commun.isolation.ContexteEcole;
+import com.delibera.notification.config.NotificationProprietes;
+import com.delibera.notification.domaine.Courriel;
+import com.delibera.notification.repository.CourrielRepository;
+import jakarta.mail.internet.MimeMessage;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.MimeMessageHelper;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Tâche planifiée qui envoie les courriels dus de la file (décision 0005).
+ *
+ * <p>Chaque passage réserve un lot avec {@code FOR UPDATE SKIP LOCKED}, envoie chaque courriel,
+ * puis enregistre le succès ou l'échec dans la même transaction. Les journaux applicatifs ne
+ * contiennent ni l'adresse, ni le lien, ni le jeton : seulement le type et l'identifiant.
+ */
+@Component
+class EnvoiCourriels {
+
+  private static final Logger LOG = LoggerFactory.getLogger(EnvoiCourriels.class);
+
+  private final CourrielRepository courriels;
+  private final ChiffrementAes chiffrement;
+  private final JsonMapper json;
+  private final RenduCourriel rendu;
+  private final JavaMailSender serveurSmtp;
+  private final AuditService audit;
+  private final NotificationProprietes proprietes;
+  private final TransactionTemplate transactions;
+  private final Clock horloge;
+
+  @Autowired
+  EnvoiCourriels(CourrielRepository courriels, ChiffrementAes chiffrement, JsonMapper json,
+      RenduCourriel rendu, JavaMailSender serveurSmtp, AuditService audit,
+      NotificationProprietes proprietes, PlatformTransactionManager gestionnaireTransactions) {
+    this(courriels, chiffrement, json, rendu, serveurSmtp, audit, proprietes,
+        new TransactionTemplate(gestionnaireTransactions), Clock.systemUTC());
+  }
+
+  EnvoiCourriels(CourrielRepository courriels, ChiffrementAes chiffrement, JsonMapper json,
+      RenduCourriel rendu, JavaMailSender serveurSmtp, AuditService audit,
+      NotificationProprietes proprietes, TransactionTemplate transactions, Clock horloge) {
+    this.courriels = courriels;
+    this.chiffrement = chiffrement;
+    this.json = json;
+    this.rendu = rendu;
+    this.serveurSmtp = serveurSmtp;
+    this.audit = audit;
+    this.proprietes = proprietes;
+    this.transactions = transactions;
+    this.horloge = horloge;
+  }
+
+  @Scheduled(fixedDelayString = "${delibera.notification.intervalle:30s}",
+      initialDelayString = "${delibera.notification.intervalle:30s}")
+  void passagePlanifie() {
+    if (proprietes.envoiActif()) {
+      envoyerDus();
+    }
+  }
+
+  /** Envoie un lot de courriels dus ; renvoie le nombre de courriels traités. */
+  int envoyerDus() {
+    Integer traites = transactions.execute(statut -> {
+      List<Courriel> lot = courriels.reserverAEnvoyer(LocalDateTime.now(horloge),
+          proprietes.tailleLot());
+      lot.forEach(this::traiter);
+      return lot.size();
+    });
+    return traites == null ? 0 : traites;
+  }
+
+  /** Envoie un courriel réservé et enregistre le résultat. Appelé dans une transaction. */
+  void traiter(Courriel courriel) {
+    try {
+      Map<?, ?> variables = json.readValue(
+          chiffrement.dechiffrer(courriel.getVariablesChiffrees()), Map.class);
+      @SuppressWarnings("unchecked")
+      RenduCourriel.Corps corps =
+          rendu.rendre(courriel.getType(), (Map<String, Object>) variables);
+      MimeMessage message = serveurSmtp.createMimeMessage();
+      MimeMessageHelper aide = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
+      aide.setFrom(proprietes.expediteur());
+      aide.setTo(courriel.getDestinataire());
+      aide.setSubject(courriel.getType().objet());
+      aide.setText(corps.texte(), corps.html());
+      serveurSmtp.send(message);
+      courriel.marquerEnvoye(LocalDateTime.now(horloge));
+      LOG.info("Courriel {} n° {} envoyé", courriel.getType(), courriel.getId());
+    } catch (Exception e) {
+      enregistrerEchec(courriel, e);
+    }
+  }
+
+  private void enregistrerEchec(Courriel courriel, Exception erreur) {
+    String typeErreur = erreur.getClass().getSimpleName();
+    boolean abandonne = courriel.enregistrerEchec(LocalDateTime.now(horloge), typeErreur,
+        proprietes.delaisNouvelleTentative());
+    if (!abandonne) {
+      LOG.warn("Courriel {} n° {} : échec de la tentative {} ({}), nouvelle tentative à {}",
+          courriel.getType(), courriel.getId(), courriel.getNbTentatives(), typeErreur,
+          courriel.getProchaineTentative());
+      return;
+    }
+    LOG.error("Courriel {} n° {} abandonné après {} tentatives ({})", courriel.getType(),
+        courriel.getId(), courriel.getNbTentatives(), typeErreur);
+    ContexteEcole.executerPour(courriel.getEcoleId(), () -> {
+      audit.journaliser("COURRIEL_ECHEC", "Courriel", courriel.getId(), null,
+          Map.of("type", courriel.getType().name(),
+              "tentatives", courriel.getNbTentatives(),
+              "erreur", typeErreur));
+      return null;
+    });
+  }
+}

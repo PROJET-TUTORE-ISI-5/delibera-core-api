@@ -1,0 +1,11 @@
+Bonjour [[${prenom}]],
+
+[# th:if="${nomEcole}"]Un compte Délibéra vient d'être créé pour vous à [[${nomEcole}]].[/][# th:unless="${nomEcole}"]Un compte Délibéra vient d'être créé pour vous.[/]
+
+Pour l'activer, définissez votre mot de passe en ouvrant ce lien, valable [[${validite}]] et à usage unique :
+[[${lien}]]
+
+Si vous n'attendiez pas ce courriel, ignorez-le : aucun compte ne sera activé.
+
+--
+Courriel automatique envoyé par Délibéra : merci de ne pas y répondre.

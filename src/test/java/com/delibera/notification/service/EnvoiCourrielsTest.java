@@ -1,0 +1,147 @@
+package com.delibera.notification.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import com.delibera.audit.service.AuditService;
+import com.delibera.commun.chiffrement.ChiffrementAes;
+import com.delibera.commun.chiffrement.ChiffrementProprietes;
+import com.delibera.commun.isolation.ContexteEcole;
+import com.delibera.notification.config.NotificationProprietes;
+import com.delibera.notification.domaine.Courriel;
+import com.delibera.notification.domaine.StatutCourriel;
+import com.delibera.notification.domaine.TypeCourriel;
+import com.delibera.notification.repository.CourrielRepository;
+import jakarta.mail.Message;
+import jakarta.mail.Session;
+import jakarta.mail.internet.MimeMessage;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.mail.MailSendException;
+import org.springframework.mail.javamail.JavaMailSender;
+import tools.jackson.databind.json.JsonMapper;
+
+class EnvoiCourrielsTest {
+
+  private static final LocalDateTime MAINTENANT = LocalDateTime.of(2026, 12, 4, 10, 0);
+
+  private final ChiffrementAes chiffrement = new ChiffrementAes(new ChiffrementProprietes(
+      Base64.getEncoder().encodeToString("cle-aes-256-reservee-aux-tests!!".getBytes())));
+  private final JsonMapper json = JsonMapper.builder().build();
+  private JavaMailSender serveurSmtp;
+  private AuditService audit;
+  private EnvoiCourriels envoi;
+
+  @BeforeEach
+  void preparer() {
+    serveurSmtp = mock(JavaMailSender.class);
+    when(serveurSmtp.createMimeMessage())
+        .thenAnswer(invocation -> new MimeMessage(Session.getInstance(new Properties())));
+    audit = mock(AuditService.class);
+    NotificationProprietes proprietes = new NotificationProprietes("no-reply@delibera.test",
+        Duration.ofSeconds(30),
+        List.of(Duration.ofMinutes(1), Duration.ofMinutes(5), Duration.ofMinutes(15)), 20, false);
+    envoi = new EnvoiCourriels(mock(CourrielRepository.class), chiffrement, json,
+        new RenduCourriel(), serveurSmtp, audit, proprietes, null,
+        Clock.fixed(MAINTENANT.toInstant(ZoneOffset.UTC), ZoneOffset.UTC));
+  }
+
+  private Courriel courriel(Long ecoleId) {
+    String variables = chiffrement.chiffrer(json.writeValueAsString(Map.of(
+        "prenom", "Paul", "lien", "https://delibera.cm/reinitialisation?jeton=abc123",
+        "validite", "30 minutes")));
+    return new Courriel(TypeCourriel.REINITIALISATION, "paul@sji.cm", variables, ecoleId,
+        MAINTENANT);
+  }
+
+  @Test
+  void unEnvoiReussiPartEtEffaceLesVariables() throws Exception {
+    Courriel courriel = courriel(7L);
+
+    envoi.traiter(courriel);
+
+    ArgumentCaptor<MimeMessage> capture = ArgumentCaptor.forClass(MimeMessage.class);
+    verify(serveurSmtp).send(capture.capture());
+    MimeMessage message = capture.getValue();
+    assertThat(message.getSubject()).isEqualTo(TypeCourriel.REINITIALISATION.objet());
+    assertThat(message.getRecipients(Message.RecipientType.TO)[0].toString())
+        .isEqualTo("paul@sji.cm");
+    assertThat(message.getFrom()[0].toString()).isEqualTo("no-reply@delibera.test");
+    assertThat(courriel.getStatut()).isEqualTo(StatutCourriel.ENVOYE);
+    assertThat(courriel.getEnvoyeLe()).isEqualTo(MAINTENANT);
+    assertThat(courriel.getVariablesChiffrees()).isNull();
+    verifyNoInteractions(audit);
+  }
+
+  @Test
+  void unEchecProgrammeUneNouvelleTentativeSansJournaliser() {
+    doThrow(new MailSendException("SMTP indisponible")).when(serveurSmtp)
+        .send(any(MimeMessage.class));
+    Courriel courriel = courriel(7L);
+
+    envoi.traiter(courriel);
+
+    assertThat(courriel.getStatut()).isEqualTo(StatutCourriel.EN_ATTENTE);
+    assertThat(courriel.getProchaineTentative()).isEqualTo(MAINTENANT.plusMinutes(1));
+    assertThat(courriel.getDerniereErreur()).isEqualTo("MailSendException");
+    assertThat(courriel.getVariablesChiffrees()).isNotNull();
+    verifyNoInteractions(audit);
+  }
+
+  @Test
+  void leDernierEchecAbandonneLeCourrielEtLeJournaliseSansAdresse() {
+    doThrow(new MailSendException("SMTP indisponible")).when(serveurSmtp)
+        .send(any(MimeMessage.class));
+    AtomicReference<Long> ecoleAuMomentDuJournal = new AtomicReference<>();
+    doAnswer(invocation -> {
+      ecoleAuMomentDuJournal.set(ContexteEcole.ecoleCourante().orElse(null));
+      return null;
+    }).when(audit).journaliser(any(), any(), any(), any(), any());
+    Courriel courriel = courriel(7L);
+
+    for (int i = 0; i < 4; i++) {
+      envoi.traiter(courriel);
+    }
+
+    assertThat(courriel.getStatut()).isEqualTo(StatutCourriel.ABANDONNE);
+    assertThat(courriel.getVariablesChiffrees()).isNull();
+    ArgumentCaptor<Object> apres = ArgumentCaptor.forClass(Object.class);
+    verify(audit).journaliser(eq("COURRIEL_ECHEC"), eq("Courriel"), isNull(), isNull(),
+        apres.capture());
+    assertThat(apres.getValue().toString()).doesNotContain("paul@sji.cm")
+        .doesNotContain("abc123").contains("REINITIALISATION");
+    assertThat(ecoleAuMomentDuJournal.get()).isEqualTo(7L);
+    assertThat(ContexteEcole.ecoleCourante()).isEmpty();
+  }
+
+  @Test
+  void desVariablesIndechiffrablesComptentCommeUnEchec() {
+    Courriel courriel = new Courriel(TypeCourriel.ACTIVATION, "paul@sji.cm", "illisible", null,
+        MAINTENANT);
+
+    envoi.traiter(courriel);
+
+    assertThat(courriel.getNbTentatives()).isEqualTo(1);
+    assertThat(courriel.getDerniereErreur()).isEqualTo("IllegalStateException");
+    verify(serveurSmtp, never()).send(any(MimeMessage.class));
+  }
+}

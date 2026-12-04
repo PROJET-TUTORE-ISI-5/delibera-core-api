@@ -15,6 +15,11 @@ delibera:
     # Secret réservé au développement : ne jamais le réutiliser ailleurs.
     jwt-secret: secret-de-developpement-a-ne-jamais-utiliser-en-production
     origines-autorisees: http://localhost:5173
+  chiffrement:
+    # Clé réservée au développement : ne jamais la réutiliser ailleurs.
+    cle: ZGV2LWNsZS1hZXMtMjU2LWEtbmUtamFtYWlzLXJldXQ=
+  notification:
+    expediteur: no-reply@delibera.local
 
 logging:
   level:
