@@ -1,9 +1,15 @@
-Bonjour [[${prenom}]],
+Bonjour [[${nomComplet}]],
 
-Vous avez demandé à réinitialiser votre mot de passe Délibéra. Ouvrez ce lien, valable [[${validite}]] et à usage unique :
+Une réinitialisation du mot de passe a été demandée pour votre compte Délibéra ([[${email}]]) le [[${demandeLe}]].
+
+Pour choisir un nouveau mot de passe, ouvrez ce lien :
 [[${lien}]]
 
-Si vous n'êtes pas à l'origine de cette demande, ignorez ce courriel : votre mot de passe reste inchangé.
+Ce lien est valable 30 minutes, jusqu’à [[${heureLimite}]], et ne sert qu’une fois. Votre mot de passe actuel reste valable tant que vous n’en avez pas choisi un nouveau. À l’enregistrement, vos sessions ouvertes sont fermées.
+
+Si votre compte est verrouillé après 5 échecs, il le reste jusqu’à la fin des 15 minutes, même avec un nouveau mot de passe.
+
+Vous n’êtes pas à l’origine de cette demande ? Ignorez ce message : rien ne change. Si cela se répète, prévenez l’administrateur de votre école.
 
 --
-Courriel automatique envoyé par Délibéra : merci de ne pas y répondre.
+[# th:if="${nomEcole}"]Message automatique envoyé par Délibéra pour [[${nomEcole}]]. Ne répondez pas : cette adresse n’est pas lue. Une question ? Contactez l’administrateur de votre école.[/][# th:unless="${nomEcole}"]Message automatique envoyé par Délibéra. Ne répondez pas : cette adresse n’est pas lue.[/]

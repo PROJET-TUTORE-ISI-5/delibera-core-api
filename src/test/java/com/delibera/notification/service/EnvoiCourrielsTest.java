@@ -67,8 +67,9 @@ class EnvoiCourrielsTest {
 
   private Courriel courriel(Long ecoleId) {
     String variables = chiffrement.chiffrer(json.writeValueAsString(Map.of(
-        "prenom", "Paul", "lien", "https://delibera.cm/reinitialisation?jeton=abc123",
-        "validite", "30 minutes")));
+        "nomComplet", "Paul Mbida", "email", "paul@sji.cm", "nomEcole", "Saint Jean Ingénieur",
+        "sigleEcole", "SJI", "lien", "https://delibera.cm/app/reinitialisation?jeton=abc123",
+        "demandeLe", "4 décembre 2026 à 10 h 12", "heureLimite", "10 h 42")));
     return new Courriel(TypeCourriel.REINITIALISATION, "paul@sji.cm", variables, ecoleId,
         MAINTENANT);
   }
@@ -82,10 +83,13 @@ class EnvoiCourrielsTest {
     ArgumentCaptor<MimeMessage> capture = ArgumentCaptor.forClass(MimeMessage.class);
     verify(serveurSmtp).send(capture.capture());
     MimeMessage message = capture.getValue();
-    assertThat(message.getSubject()).isEqualTo(TypeCourriel.REINITIALISATION.objet());
+    assertThat(message.getSubject()).isEqualTo("Réinitialisation de votre mot de passe Délibéra");
     assertThat(message.getRecipients(Message.RecipientType.TO)[0].toString())
         .isEqualTo("paul@sji.cm");
-    assertThat(message.getFrom()[0].toString()).isEqualTo("no-reply@delibera.test");
+    assertThat(((jakarta.mail.internet.InternetAddress) message.getFrom()[0]).getAddress())
+        .isEqualTo("no-reply@delibera.test");
+    assertThat(((jakarta.mail.internet.InternetAddress) message.getFrom()[0]).getPersonal())
+        .isEqualTo("Délibéra pour Saint Jean Ingénieur");
     assertThat(courriel.getStatut()).isEqualTo(StatutCourriel.ENVOYE);
     assertThat(courriel.getEnvoyeLe()).isEqualTo(MAINTENANT);
     assertThat(courriel.getVariablesChiffrees()).isNull();

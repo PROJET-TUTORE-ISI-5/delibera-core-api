@@ -89,16 +89,15 @@ class EnvoiCourriels {
   /** Envoie un courriel réservé et enregistre le résultat. Appelé dans une transaction. */
   void traiter(Courriel courriel) {
     try {
-      Map<?, ?> variables = json.readValue(
-          chiffrement.dechiffrer(courriel.getVariablesChiffrees()), Map.class);
       @SuppressWarnings("unchecked")
-      RenduCourriel.Corps corps =
-          rendu.rendre(courriel.getType(), (Map<String, Object>) variables);
+      Map<String, Object> variables = json.readValue(
+          chiffrement.dechiffrer(courriel.getVariablesChiffrees()), Map.class);
+      RenduCourriel.Corps corps = rendu.rendre(courriel.getType(), variables);
       MimeMessage message = serveurSmtp.createMimeMessage();
       MimeMessageHelper aide = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
-      aide.setFrom(proprietes.expediteur());
+      aide.setFrom(proprietes.expediteur(), RenduCourriel.nomExpediteur(variables));
       aide.setTo(courriel.getDestinataire());
-      aide.setSubject(courriel.getType().objet());
+      aide.setSubject(corps.objet());
       aide.setText(corps.texte(), corps.html());
       serveurSmtp.send(message);
       courriel.marquerEnvoye(LocalDateTime.now(horloge));

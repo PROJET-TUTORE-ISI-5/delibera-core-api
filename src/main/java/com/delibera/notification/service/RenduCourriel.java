@@ -21,8 +21,8 @@ import org.thymeleaf.templateresolver.ClassLoaderTemplateResolver;
 @Component
 class RenduCourriel {
 
-  /** Corps d'un courriel, envoyés ensemble en {@code multipart/alternative}. */
-  record Corps(String texte, String html) {}
+  /** Objet et corps d'un courriel ; texte et HTML sont envoyés ensemble. */
+  record Corps(String objet, String texte, String html) {}
 
   private final SpringTemplateEngine moteur = new SpringTemplateEngine();
 
@@ -31,11 +31,19 @@ class RenduCourriel {
     moteur.addTemplateResolver(resolveur(TemplateMode.TEXT, "*.txt", 2));
   }
 
+  /** Les variables absentes valent {@code null} : les modèles prévoient les cas sans école. */
   Corps rendre(TypeCourriel type, Map<String, Object> variables) {
     Context contexte = new Context(Locale.FRENCH, variables);
     return new Corps(
+        moteur.process(type.modele() + ".objet.txt", contexte).strip(),
         moteur.process(type.modele() + ".txt", contexte),
         moteur.process(type.modele() + ".html", contexte));
+  }
+
+  /** Nom d'expéditeur affiché : « Délibéra pour <école> », ou « Délibéra » sans école. */
+  static String nomExpediteur(Map<String, Object> variables) {
+    Object nomEcole = variables.get("nomEcole");
+    return nomEcole == null ? "Délibéra" : "Délibéra pour " + nomEcole;
   }
 
   private static ClassLoaderTemplateResolver resolveur(TemplateMode mode, String motif,
