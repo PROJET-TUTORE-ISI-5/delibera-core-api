@@ -34,6 +34,9 @@ spring:
     multipart:
       max-file-size: 10MB
       max-request-size: 10MB
+  thymeleaf:
+    # Thymeleaf ne sert qu'aux modèles des courriels (M10, modeles-courriel/) : pas de pages web.
+    check-template-location: false
 
 management:
   endpoints:
@@ -56,3 +59,12 @@ delibera:
     duree-jeton-acces: 15m
     inactivite-max: 30m
     origines-autorisees: ${DELIBERA_CORS_ORIGINES:}
+  # Clé AES-256 (32 octets en base64) : variables des courriels en attente (M10), secrets TOTP (M1).
+  chiffrement:
+    cle: ${DELIBERA_CLE_CHIFFREMENT:}
+  notification:
+    expediteur: ${DELIBERA_MAIL_EXPEDITEUR:no-reply@localhost}
+    # Période de la tâche d'envoi, et délais avant chaque nouvelle tentative après un échec.
+    intervalle: 30s
+    delais-nouvelle-tentative: 1m, 5m, 15m
+    taille-lot: 20

@@ -1,0 +1,13 @@
+Bonjour [[${nomComplet}]],
+
+[# th:if="${nomEcole}"]L’administrateur de [[${nomEcole}]] a créé votre compte Délibéra ([[${email}]]).[/][# th:unless="${nomEcole}"]Votre compte Délibéra ([[${email}]]) a été créé.[/] Pour l’activer, choisissez votre mot de passe en ouvrant ce lien :
+[[${lien}]]
+
+Ce lien est valable 72 heures, jusqu’au [[${dateLimite}]], et ne sert qu’une fois. Passé ce délai, cliquez sur « Mot de passe oublié ? » sur la page de connexion : vous recevrez un nouveau lien d’activation. Vous pouvez aussi le demander à l’administrateur de votre école.
+[# th:if="${doubleAuthentification}"]
+[[${nomEcole}]] exige la double authentification : à votre première connexion, vous enregistrerez une application d’authentification (Google Authenticator, Microsoft Authenticator…).
+[/]
+Vous n’attendiez pas ce message ? Ignorez-le : sans activation, le compte reste inutilisable.
+
+--
+[# th:if="${nomEcole}"]Message automatique envoyé par Délibéra pour [[${nomEcole}]]. Ne répondez pas : cette adresse n’est pas lue. Une question ? Contactez l’administrateur de votre école.[/][# th:unless="${nomEcole}"]Message automatique envoyé par Délibéra. Ne répondez pas : cette adresse n’est pas lue.[/]
