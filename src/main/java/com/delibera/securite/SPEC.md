@@ -57,15 +57,19 @@ Paquetage : `com.delibera.securite`.
 - **Préconditions** : le compte existe et est actif ; son école n'est pas suspendue.
 - **Scénario principal** :
   1. L'utilisateur saisit son e-mail et son mot de passe.
-  2. Le système vérifie le compte et l'empreinte du mot de passe, puis remet à zéro le compteur d'échecs.
+  2. Le système vérifie le compte et l'empreinte du mot de passe.
   3. Il charge les rôles avec leurs périmètres, et les jurys où l'utilisateur est désigné.
-  4. Il ouvre la session (jeton d'accès de 15 min, renouvelé tant que l'utilisateur est actif).
+  4. Il ouvre la session (jeton d'accès de 15 min, renouvelé tant que l'utilisateur est actif) et remet à zéro le compteur d'échecs. Quand la double authentification est exigée, cette remise à zéro n'a lieu qu'après un code TOTP valide : un mot de passe correct ne l'efface pas *(validé le 04/12/2026, à reporter dans le cahier)*.
   5. Il journalise la connexion réussie.
   6. À la première connexion, il impose le changement du mot de passe.
 - **Scénarios alternatifs** :
   - Identifiants invalides : message **neutre**, échec compté ; au 5e échec consécutif, compte verrouillé 15 min. La tentative est journalisée.
+  - Code TOTP faux : échec compté **dans le même compteur** que les mots de passe faux. Un mot de passe faux puis quatre codes faux verrouillent donc le compte *(validé le 04/12/2026, à reporter dans le cahier)*.
   - Compte verrouillé, désactivé ou école suspendue : connexion refusée. Pour un compte désactivé ou une école suspendue, la raison n'est donnée **qu'après vérification du mot de passe** (ou de l'identité Google) : 403 `COMPTE_DESACTIVE` ou `ECOLE_SUSPENDUE`, sans le motif de la suspension. Avec un mot de passe faux, la réponse reste neutre : personne ne peut connaître l'état d'un compte ou d'une école en tapant une adresse **[Proposition]**.
-  - Double authentification exigée par l'école : un code TOTP à 6 chiffres est demandé avant l'ouverture de la session.
+  - **Aucune réponse ne révèle un compte avant la vérification du mot de passe** (décidé le 04/12/2026) : adresse inconnue, mot de passe faux, compte non activé et compte verrouillé reçoivent la même réponse neutre, sans nombre de tentatives restantes. Pendant un verrouillage, le mot de passe n'est pas vérifié et la réponse reste neutre, même avec le bon mot de passe : sinon on pourrait continuer à tester des mots de passe. E-mail et mot de passe sont envoyés ensemble ; aucune route ne dit si une adresse a un compte.
+  - Au 5e échec, le titulaire du compte reçoit un e-mail « Compte verrouillé » (heure de fin du verrouillage, lien vers « Mot de passe oublié ») *(validé le 04/12/2026, à reporter dans le cahier)*.
+  - Une fois le mot de passe vérifié, `/auth/code` peut être explicite : `CODE_INVALIDE` (422) avec `tentativesRestantes`, puis `COMPTE_VERROUILLE` (423) avec `verrouilleJusqua` au 5e échec **[Proposition]**.
+  - Double authentification exigée par l'école : un code TOTP à 6 chiffres est demandé avant l'ouverture de la session. Application perdue : réinitialisation par l'administrateur de l'école (CU12).
   - Mot de passe oublié : CU18.
 - **Postcondition** : session ouverte ; le client n'affiche que les cas permis ; connexion journalisée.
 
@@ -73,7 +77,9 @@ Paquetage : `com.delibera.securite`.
 
 - L'utilisateur demande la réinitialisation avec son e-mail. Le système envoie un **lien à usage unique valable 30 min** (module M10).
 - La réponse est la même que l'adresse existe ou non, pour ne pas révéler les comptes.
+- Compte non activé : la demande envoie un nouveau lien d'activation (72 h) au lieu d'un lien de réinitialisation, avec la même réponse *(validé le 04/12/2026, à reporter dans le cahier)*.
 - L'utilisateur choisit un nouveau mot de passe (10 caractères au minimum). Le jeton est consommé, et les sessions ouvertes sont révoquées. **[Proposition]**
+- La réinitialisation ne lève pas un verrouillage en cours : le compte reste verrouillé jusqu'à la fin des 15 minutes. Seul l'administrateur peut le déverrouiller plus tôt (CU12) *(validé le 04/12/2026, à reporter dans le cahier)*.
 
 ### CU12 – Gérer les utilisateurs
 
@@ -87,7 +93,7 @@ Paquetage : `com.delibera.securite`.
   - Retrait d'un rôle ou désactivation du compte : effet **immédiat**. Les sessions ouvertes sont révoquées, et l'historique des actions du compte est conservé.
   - Le périmètre doit appartenir à l'école de l'administrateur.
   - Compte verrouillé : l'administrateur peut le déverrouiller avant la fin des 15 minutes. `nbEchecs` est remis à 0, `verrouilleJusqua` est effacé **[Proposition]**.
-  - Perte de l'application d'authentification : après avoir vérifié l'identité de la personne (en personne ou par téléphone), l'administrateur réinitialise sa double authentification. Le secret TOTP est effacé et les sessions ouvertes sont révoquées ; à la connexion suivante, l'utilisateur enregistre une nouvelle application (QR code) **[Proposition, à reporter dans le cahier]**.
+  - Perte de l'application d'authentification : après avoir vérifié l'identité de la personne (en personne ou par téléphone), l'administrateur réinitialise sa double authentification. Le secret TOTP est effacé et les sessions ouvertes sont révoquées ; à la connexion suivante, l'utilisateur enregistre une nouvelle application (QR code) *(validé le 04/12/2026, à reporter dans le cahier)*.
   - Compte en attente d'activation : l'administrateur renvoie le lien. Un nouveau jeton de 72 h est émis et les jetons d'activation précédents ne sont plus valides **[Proposition]**.
   - Écrans : Figma, section « Écrans – Gestion des utilisateurs » (menu d'actions, fiche, confirmations).
 
@@ -317,7 +323,7 @@ Les routes `/api/v1/auth/**` sont déjà publiques dans `SecuriteConfig`.
 
 **[Proposition]** `GET /api/v1/utilisateurs/{id}` renvoie aussi, pour la fiche : dernière connexion, échecs depuis, `verrouilleJusqua`, nombre de sessions ouvertes, date d'enregistrement de l'application d'authentification et jurys de l'utilisateur (M7).
 
-Codes d'erreur ajoutés **[Proposition]** : `MOT_DE_PASSE_ACTUEL_INCORRECT` (422), `CODE_INVALIDE` (422), `COMPTE_NON_VERROUILLE` (409, déverrouillage d'un compte qui ne l'est pas), `COMPTE_DEJA_ACTIVE` (409, renvoi du lien d'un compte activé).
+Codes d'erreur ajoutés **[Proposition]** : `MOT_DE_PASSE_ACTUEL_INCORRECT` (422), `CODE_INVALIDE` (422, avec `tentativesRestantes` sur `/auth/code`), `COMPTE_VERROUILLE` (423 sur `/auth/code` seulement, avec `verrouilleJusqua`), `COMPTE_NON_VERROUILLE` (409, déverrouillage d'un compte qui ne l'est pas), `COMPTE_DEJA_ACTIVE` (409, renvoi du lien d'un compte activé).
 
 ## 10. Dépendances
 
@@ -340,11 +346,16 @@ Ce catalogue d'actions est une **[Proposition]**. Ne journalisez jamais un mot d
 
 - Connexion réussie : jeton émis, `nbEchecs` remis à 0, connexion journalisée.
 - Cinq échecs consécutifs : compte verrouillé 15 min. Une connexion correcte pendant le verrouillage est refusée.
+- Un mot de passe faux puis quatre codes TOTP faux : compte verrouillé. Un mot de passe correct suivi d'un code faux ne remet pas le compteur à zéro.
 - Compte désactivé, ou école suspendue : connexion refusée.
 - Double authentification exigée : pas de jeton sans code TOTP valide.
 - École suspendue : mot de passe correct → 403 `ECOLE_SUSPENDUE`, sans jeton ; mot de passe faux → réponse neutre, échec compté. Même règle pour un compte désactivé (`COMPTE_DESACTIVE`).
 - Session inactive depuis plus de 30 min, ou révoquée : 401.
 - Jeton de réinitialisation expiré (plus de 30 min) ou déjà utilisé : refus.
+- Mot de passe réinitialisé pendant un verrouillage : connexion refusée jusqu'à la fin des 15 minutes.
+- Adresse inconnue, mot de passe faux, compte non activé, compte verrouillé avec le bon mot de passe : réponses identiques (statut, corps et temps de réponse comparable).
+- Mot de passe oublié sur un compte non activé : un e-mail d'activation part, et la réponse est celle d'un compte actif.
+- 5e échec : un e-mail « Compte verrouillé » part vers le titulaire, un seul par verrouillage.
 - Un administrateur d'école ne voit ni ne modifie les comptes d'une autre école.
 - Un gestionnaire limité au cycle Licence reçoit 403 sur une cible du cycle Master, et le refus est journalisé.
 - Un membre du jury n'a `DOSSIER_STATUER` que sur la délibération de son jury.
