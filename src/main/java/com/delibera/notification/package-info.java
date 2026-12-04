@@ -3,7 +3,8 @@
  *
  * <p>Envoi asynchrone des courriels, nouvelle tentative en cas d'échec.
  *
- * <p>Ce module n'a pas d'entité. Cas d'utilisation couverts : CU12, CU17, CU18.
+ * <p>Classe principale : Courriel, la file d'envoi (décision 0005). Cas d'utilisation couverts :
+ * CU12, CU17, CU18.
  *
  * <p>Organisation interne : {@code web} (contrôleurs REST et DTO), {@code service} (transactions
  * et règles métier), {@code domaine} (entités JPA), {@code depot} (dépôts Spring Data). Les
