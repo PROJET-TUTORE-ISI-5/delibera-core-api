@@ -14,12 +14,14 @@ Paquetage : `com.delibera.notification`.
 | Courriel | Déclencheur | Contenu | Validité |
 | --- | --- | --- | --- |
 | Activation du compte | CU12 (création d'un compte), CU15 (premier administrateur d'une école) | Lien d'activation pour définir son mot de passe | **72 h** |
-| Réinitialisation du mot de passe | CU18 | Lien de réinitialisation à usage unique | **30 min** |
+| Réinitialisation du mot de passe | CU18 | Lien de réinitialisation à usage unique. Pour un compte non activé : lien d'activation à la place (validé le 04/12/2026) | **30 min** (activation : 72 h) |
+| Compte verrouillé (validé le 04/12/2026) | CU00, 5e échec consécutif | Heure du verrouillage et de la fin du verrouillage, lien vers « Mot de passe oublié », conduite à tenir si ce n'était pas la personne. Un seul e-mail par verrouillage | — |
 | Désignation dans un jury | CU17 | Délibération (année, niveau), qualité (président ou membre) | — |
 
 - Les jetons des liens sont créés par M1 (`JetonUtilisateur`). M10 ne fait que les transmettre dans le corps du message ; il ne les stocke ni ne les journalise.
 - Langue : français.
 - Contenu minimal : **aucune note, aucune décision** dans un courriel.
+- Maquettes : Figma, section « Modèles des e-mails (HTML et texte brut) » : un modèle HTML de 600 px et sa version texte brut par courriel, envoyés ensemble (multipart/alternative) **[Proposition]**.
 
 ## 3. Interface de service (cahier de conception, §6.1.8)
 
