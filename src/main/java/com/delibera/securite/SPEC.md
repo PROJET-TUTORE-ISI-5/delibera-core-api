@@ -120,6 +120,23 @@ Paquetage : `com.delibera.securite`.
   - Code déjà utilisé, ou permission `ECOLE_GERER` : refus.
 - **Postcondition** : les comptes qui portent le rôle en bénéficient **dès leur requête suivante**. Les permissions se relisent donc à chaque requête, et non depuis le jeton.
 
+### Amorçage : premier administrateur de la plateforme
+
+*(Décidé le 04/12/2026, `docs/decisions/0003-amorcage-administrateur-plateforme.md`.)* Aucun cas d'utilisation ne crée l'administrateur de la plateforme : CU15 crée les administrateurs d'école, et il faut déjà être administrateur de la plateforme pour y accéder. L'API le crée donc elle-même au démarrage.
+
+- **Variables** (propriétés `delibera.amorcage.*`) : `DELIBERA_ADMIN_EMAIL`, `DELIBERA_ADMIN_PRENOM`, `DELIBERA_ADMIN_NOM`. Aucun mot de passe dans l'environnement.
+- **Au démarrage**, après les migrations Flyway :
+  1. S'il existe déjà un administrateur de la plateforme (compte sans école qui porte le rôle prédéfini « Administrateur de la plateforme »), les variables sont ignorées, même si l'e-mail diffère.
+  2. Sinon, si `DELIBERA_ADMIN_EMAIL` est définie, l'API crée le compte : sans école, en attente d'activation, avec le rôle prédéfini « Administrateur de la plateforme » (périmètre `ECOLE`, `perimetreId` nul, à partir du jour même, sans fin). Elle envoie un lien d'activation de 72 h par M10, comme en CU12, et journalise `COMPTE_CREE` avec le système pour auteur.
+  3. Sinon, l'API démarre et journalise un avertissement (« aucun administrateur de la plateforme »), sans donnée personnelle.
+- **Lien perdu** (SMTP indisponible, lien expiré) : tant que le compte amorcé n'est pas activé, chaque démarrage sans lien d'activation valide en émet un nouveau. Une fois le compte activé, « Mot de passe oublié » (CU18) s'applique comme pour tout compte.
+- **E-mail invalide ou déjà utilisé par un compte d'école** : aucun compte n'est créé ; l'erreur est journalisée sans l'adresse, et l'API démarre quand même.
+- Le lien et le jeton ne sont jamais écrits dans les journaux (M10).
+- En développement, les mêmes variables servent : le lien arrive dans Mailpit.
+- En production, les variables sont fournies par l'instance (fichier `/etc/delibera-api/delibera-api.env`, créé par Terraform, dépôt `infra`) et documentées dans `.env.example`.
+- **Pas de double authentification exigée** pour l'administrateur de la plateforme : il n'a pas d'école, donc pas de réglage `Ecole.doubleAuthentification`, et l'équipe a choisi de ne pas la lui imposer.
+- **Question ouverte** : comment créer un **deuxième** administrateur de la plateforme (remplacement, absence) ? Aucun cas d'utilisation ne le prévoit, et l'amorçage ne joue qu'une fois.
+
 ## 5. Modèle de données
 
 Toutes ces entités héritent de `EntiteBase` (et non de `EntiteEcole`), car leur école est facultative. **Le filtre d'isolation ne s'applique donc pas automatiquement** : chaque requête sur ces tables filtre l'école explicitement.
@@ -227,7 +244,7 @@ Le jeton d'accès JWT (15 min) n'est pas stocké. La session dure tant que le je
   - `sid` : identifiant de la session, pour vérifier la révocation et l'inactivité **[Proposition]**.
 - **Jeton de renouvellement** : aléatoire (256 bits), stocké sous forme d'empreinte SHA-256. Un nouveau est émis à chaque renouvellement **[Proposition : rotation]**.
 - **Verrouillage** : `nbEchecs` atteint 5 → `verrouilleJusqua` = maintenant + 15 min. Valeurs lues depuis la configuration (`delibera.securite.*`).
-- **Double authentification** : TOTP selon la RFC 6238, 6 chiffres, enrôlement par QR code. Exigée quand `Ecole.doubleAuthentification` est vrai. Quand l'école l'active, les sessions en cours ne sont pas révoquées ; à sa connexion suivante, un compte sans secret TOTP passe d'abord par l'enrôlement **[Proposition]**.
+- **Double authentification** : TOTP selon la RFC 6238, 6 chiffres, enrôlement par QR code. Exigée quand `Ecole.doubleAuthentification` est vrai ; jamais pour l'administrateur de la plateforme, qui n'a pas d'école *(décidé le 04/12/2026)*. Quand l'école l'active, les sessions en cours ne sont pas révoquées ; à sa connexion suivante, un compte sans secret TOTP passe d'abord par l'enrôlement **[Proposition]**.
 - **Révocation immédiate** : désactiver un compte, ou retirer un rôle, révoque ses sessions.
 - **Permissions relues à chaque requête** : un changement de rôle s'applique dès la requête suivante.
 - **Méthodes de service** : chaque méthode exposée porte `@PreAuthorize` avec son code de permission, et `ControleAccesService.verifier` applique A8 quand un périmètre ou un jury est en jeu.
@@ -353,6 +370,13 @@ Ce catalogue d'actions est une **[Proposition]**. Ne journalisez jamais un mot d
 - Double authentification exigée : pas de jeton sans code TOTP valide.
 - École suspendue : mot de passe correct → 403 `ECOLE_SUSPENDUE`, sans jeton ; mot de passe faux → réponse neutre, échec compté. Même règle pour un compte désactivé (`COMPTE_DESACTIVE`).
 - Session inactive depuis plus de 30 min, ou révoquée : 401.
+- Amorçage de l'administrateur de la plateforme :
+  - base vide et `DELIBERA_ADMIN_EMAIL` définie : un compte sans école, en attente d'activation, avec le rôle « Administrateur de la plateforme », et un courriel d'activation ;
+  - deuxième démarrage : aucun nouveau compte ; si le compte n'est pas activé et que son lien a expiré, un nouveau lien part, et l'ancien est refusé ;
+  - administrateur déjà existant et autre adresse dans `DELIBERA_ADMIN_EMAIL` : rien ne change ;
+  - variable absente : l'API démarre, un avertissement est journalisé ;
+  - adresse déjà utilisée par un compte d'école : aucun compte créé, l'API démarre ;
+  - l'administrateur de la plateforme activé se connecte sans code TOTP.
 - Jeton de réinitialisation expiré (plus de 30 min) ou déjà utilisé : refus.
 - Mot de passe réinitialisé pendant un verrouillage : connexion refusée jusqu'à la fin des 15 minutes.
 - Adresse inconnue, mot de passe faux, compte non activé, compte verrouillé avec le bon mot de passe : réponses identiques (statut, corps et temps de réponse comparable).
