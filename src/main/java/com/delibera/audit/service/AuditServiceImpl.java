@@ -1,6 +1,6 @@
 package com.delibera.audit.service;
 
-import com.delibera.audit.depot.JournalAuditRepository;
+import com.delibera.audit.repository.JournalAuditRepository;
 import com.delibera.audit.domaine.JournalAudit;
 import com.delibera.commun.isolation.ContexteEcole;
 import jakarta.servlet.http.HttpServletRequest;

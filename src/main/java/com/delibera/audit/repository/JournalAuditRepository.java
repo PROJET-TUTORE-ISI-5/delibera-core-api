@@ -1,4 +1,4 @@
-package com.delibera.audit.depot;
+package com.delibera.audit.repository;
 
 import com.delibera.audit.domaine.JournalAudit;
 import org.springframework.data.repository.Repository;

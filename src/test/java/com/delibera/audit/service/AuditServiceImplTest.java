@@ -6,7 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.delibera.audit.depot.JournalAuditRepository;
+import com.delibera.audit.repository.JournalAuditRepository;
 import com.delibera.audit.domaine.JournalAudit;
 import com.delibera.commun.isolation.ContexteEcole;
 import java.time.Clock;
