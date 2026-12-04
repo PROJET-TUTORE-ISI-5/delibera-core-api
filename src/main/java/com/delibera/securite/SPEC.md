@@ -206,16 +206,18 @@ Méthodes : `estValide(LocalDateTime maintenant) : boolean`, `consommer() : void
 
 | Attribut | Type | Règle |
 | --- | --- | --- |
-| `empreinteJetonRenouvellement` | `String` | SHA-256 du jeton de renouvellement |
+| `empreinteJetonRenouvellement` | `String` | SHA-256 du jeton de renouvellement en cours |
+| `empreinteJetonPrecedent` | `String` | SHA-256 du jeton remplacé au dernier renouvellement, pour détecter son réemploi *(décidé le 04/12/2026)* |
+| `renouveleeLe` | `LocalDateTime` | Date du dernier renouvellement *(décidé le 04/12/2026)* |
 | `ouverteLe` | `LocalDateTime` | |
 | `derniereActivite` | `LocalDateTime` | |
 | `adresseIP` | `String` | |
 | `appareil` | `String` | Navigateur et système, lus dans l'en-tête `User-Agent`, pour « Mon compte » **[Proposition]** |
 | `revoquee` | `boolean` | |
 
-Méthodes : `estActive(LocalDateTime maintenant, Duration inactiviteMax) : boolean`, `revoquer() : void`.
+Méthodes : `estActive(LocalDateTime maintenant, Duration inactiviteMax, Duration dureeMax) : boolean`, `renouveler(String nouvelleEmpreinte, LocalDateTime maintenant) : void`, `revoquer() : void`.
 
-Le jeton d'accès JWT (15 min) n'est pas stocké. La session dure tant que le jeton de renouvellement n'est ni expiré ni révoqué, et que l'inactivité reste sous 30 min.
+Le jeton d'accès JWT (15 min) n'est pas stocké. La session dure tant qu'elle n'est pas révoquée, que l'inactivité reste sous 30 min et qu'elle a moins de 12 h (`ouverteLe`).
 
 ### Objet de valeur Cible
 
@@ -236,7 +238,16 @@ Le jeton d'accès JWT (15 min) n'est pas stocké. La session dure tant que le je
   - `sub` : identifiant de l'utilisateur ;
   - `ecole` : identifiant de l'école, absent pour l'administrateur de la plateforme. Déjà lue par `ContexteEcoleFilter` ;
   - `sid` : identifiant de la session, pour vérifier la révocation et l'inactivité **[Proposition]**.
-- **Jeton de renouvellement** : aléatoire (256 bits), stocké sous forme d'empreinte SHA-256. Un nouveau est émis à chaque renouvellement **[Proposition : rotation]**.
+- **Jeton de renouvellement** *(décidé le 04/12/2026, `docs/decisions/0004-jeton-renouvellement-cookie.md`)* : aléatoire (256 bits), stocké sous forme d'empreinte SHA-256.
+  - **Transport** : uniquement dans un cookie `delibera_renouvellement`, `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api/v1/auth`. Il n'apparaît jamais dans le corps d'une réponse : le JavaScript du client ne peut pas le lire.
+  - Le cookie est posé à chaque ouverture de session (connexion sans étape, dernière étape franchie, activation) et à chaque renouvellement ; il est effacé (`Max-Age=0`) à la déconnexion et à tout refus de renouvellement.
+  - **Jeton d'accès** : renvoyé dans le corps (`JetonsSession` : `jetonAcces`, `expireDans`). Le client le garde **en mémoire seulement**, jamais dans `localStorage` ni `sessionStorage`. Après un rechargement de page, il appelle `/auth/renouvellement` : le cookie suffit, sans nouvelle connexion.
+  - **Rotation avec détection de réemploi** : chaque renouvellement émet un nouveau jeton ; l'empreinte de l'ancien passe dans `empreinteJetonPrecedent`. Si ce jeton précédent est présenté de nouveau plus de 10 s après le renouvellement, c'est le signe d'un vol : la session est révoquée, l'événement est journalisé (`REEMPLOI_JETON_RENOUVELLEMENT`) et la réponse est 401 `SESSION_REVOQUEE`. Dans les 10 s, il s'agit de deux onglets qui renouvellent en même temps : 401 `RENOUVELLEMENT_CONCURRENT`, sans révocation ; le client réessaie, et le navigateur envoie alors le cookie à jour. Délai configurable (`delibera.securite.delai-renouvellement-concurrent`).
+  - **Durée maximale d'une session : 12 h** depuis son ouverture (`delibera.securite.duree-max-session`), en plus de la fermeture après 30 min d'inactivité. Au-delà, il faut se reconnecter (avec le code TOTP si l'école l'exige). Un jeton d'accès n'est jamais valable au-delà de la fin de sa session. Cette règle répond à la question ouverte n° 3.
+  - **Refus** (`/auth/renouvellement` et toute requête dont la session n'est plus active) : 401 `SESSION_EXPIREE` (inactivité ou durée maximale ; le client affiche la fenêtre « Session expirée » des maquettes), 401 `SESSION_REVOQUEE` (déconnexion, désactivation, retrait de rôle, réemploi), 401 `RENOUVELLEMENT_CONCURRENT`.
+  - **Protection contre les requêtes forgées** : seules `/auth/renouvellement` et `/auth/deconnexion` lisent le cookie. En plus de `SameSite=Strict`, elles refusent (403) toute requête dont l'en-tête `Origin` n'est pas dans `delibera.securite.origines-autorisees`.
+  - **CORS** : `allowCredentials` est activé pour les origines autorisées (liste explicite, jamais `*`), et le client envoie ses requêtes vers `/api/v1/auth/**` avec `credentials: "include"`. C'est une modification de `SecuriteConfig`, validée avec cette décision.
+  - En développement, le client (`http://localhost:5173`) et l'API (`http://localhost:8080`) sont sur le même site, et les navigateurs acceptent les cookies `Secure` sur `localhost`. En production, Nginx sert le client et l'API sous le même domaine.
 - **Jeton d'étape** *(décidé le 04/12/2026)* : prouve qu'une personne a franchi la première étape (mot de passe vérifié, ou lien d'activation utilisé) sans lui ouvrir de session.
   - Jeton **opaque**, et non JWT : aléa de 256 bits ; seule son empreinte SHA-256 est stockée, dans `JetonUtilisateur` (type `ETAPE_CONNEXION`). Il ne peut donc pas servir de jeton d'accès.
   - Valable **5 min**, configurable (`delibera.securite.duree-jeton-etape`).
@@ -293,7 +304,7 @@ FONCTION controler(requete, permission, cible)
   jeton <- en-tete Authorization de la requete
   SI jeton absent, mal signe ou expire (15 min) ALORS REFUSER 401
   session <- session du jeton
-  SI session revoquee OU inactivite > 30 min ALORS REFUSER 401
+  SI session revoquee OU inactivite > 30 min OU duree > 12 h ALORS REFUSER 401
   u <- utilisateur de la session
   SI NON u.actif OU (u.ecole != NUL ET NON u.ecole.estActive()) ALORS REFUSER 401
   SI u.ecole = NUL ET permission != ECOLE_GERER ALORS REFUSER 403        // la plateforme ne voit aucune note
@@ -330,8 +341,8 @@ FIN
 | POST | `/api/v1/auth/mot-de-passe-initial` | publique (jeton d'étape) | CU00, étape `CHANGEMENT_MOT_DE_PASSE` *(décidé le 04/12/2026)* |
 | POST | `/api/v1/auth/enrolement` | publique (jeton d'étape) | CU00, étape `ENROLEMENT_TOTP` : renvoie le secret et l'URI `otpauth://` *(décidé le 04/12/2026)* |
 | POST | `/api/v1/auth/enrolement/confirmation` | publique (jeton d'étape) | CU00, étape `ENROLEMENT_TOTP` : code de la nouvelle application *(décidé le 04/12/2026)* |
-| POST | `/api/v1/auth/renouvellement` | publique (jeton de renouvellement) | CU00 |
-| POST | `/api/v1/auth/deconnexion` | authentifié | CU00 |
+| POST | `/api/v1/auth/renouvellement` | publique (cookie de renouvellement, origine vérifiée) | CU00 ; renvoie un nouveau jeton d'accès et pose un nouveau cookie |
+| POST | `/api/v1/auth/deconnexion` | authentifié ou cookie de renouvellement (origine vérifiée) | CU00 ; révoque la session et efface le cookie |
 | POST | `/api/v1/auth/activation` | publique (jeton d'activation) | CU12 ; renvoie l'étape suivante et un jeton d'étape, ou la session |
 | POST | `/api/v1/auth/mot-de-passe-oublie` | publique | CU18 |
 | POST | `/api/v1/auth/reinitialisation` | publique (jeton) | CU18 |
@@ -375,7 +386,7 @@ Appelé par : le filtre de sécurité (toutes les requêtes), M2 (création du p
 
 ## 11. Journal d'audit
 
-`CONNEXION_REUSSIE`, `CONNEXION_ECHOUEE`, `COMPTE_VERROUILLE`, `DECONNEXION`, `REFUS_ACCES`, `COMPTE_CREE`, `COMPTE_MODIFIE`, `COMPTE_DESACTIVE`, `COMPTE_REACTIVE`, `ROLE_AFFECTE`, `ROLE_RETIRE`, `ROLE_CREE`, `ROLE_MODIFIE`, `ROLE_SUPPRIME`, `MOT_DE_PASSE_CHANGE`, `MOT_DE_PASSE_REINITIALISE`, `COMPTE_DEVERROUILLE`, `DOUBLE_AUTHENTIFICATION_REINITIALISEE`, `APPLICATION_AUTHENTIFICATION_CHANGEE`, `LIEN_ACTIVATION_RENVOYE`, `SESSION_FERMEE`.
+`CONNEXION_REUSSIE`, `CONNEXION_ECHOUEE`, `COMPTE_VERROUILLE`, `DECONNEXION`, `REFUS_ACCES`, `COMPTE_CREE`, `COMPTE_MODIFIE`, `COMPTE_DESACTIVE`, `COMPTE_REACTIVE`, `ROLE_AFFECTE`, `ROLE_RETIRE`, `ROLE_CREE`, `ROLE_MODIFIE`, `ROLE_SUPPRIME`, `MOT_DE_PASSE_CHANGE`, `MOT_DE_PASSE_REINITIALISE`, `COMPTE_DEVERROUILLE`, `DOUBLE_AUTHENTIFICATION_REINITIALISEE`, `APPLICATION_AUTHENTIFICATION_CHANGEE`, `LIEN_ACTIVATION_RENVOYE`, `SESSION_FERMEE`, `REEMPLOI_JETON_RENOUVELLEMENT` (décidé le 04/12/2026).
 
 Ce catalogue d'actions est une **[Proposition]**. Ne journalisez jamais un mot de passe, un jeton ou un secret.
 
@@ -389,6 +400,13 @@ Ce catalogue d'actions est une **[Proposition]**. Ne journalisez jamais un mot d
 - École suspendue : mot de passe correct → 403 `ECOLE_SUSPENDUE`, sans jeton ; mot de passe faux → réponse neutre, échec compté. Même règle pour un compte désactivé (`COMPTE_DESACTIVE`).
 - Session inactive depuis plus de 30 min, ou révoquée : 401.
 - Jeton de réinitialisation expiré (plus de 30 min) ou déjà utilisé : refus.
+- Jeton de renouvellement :
+  - ouverture de session : le cookie `delibera_renouvellement` est posé avec `HttpOnly`, `Secure`, `SameSite=Strict` et `Path=/api/v1/auth` ; aucune réponse ne contient le jeton de renouvellement dans son corps ;
+  - renouvellement : nouveau jeton d'accès, nouveau cookie ; l'ancien jeton présenté 11 s plus tard révoque la session (401 `SESSION_REVOQUEE`, `REEMPLOI_JETON_RENOUVELLEMENT` journalisé) ;
+  - deux renouvellements avec le même jeton à moins de 10 s : le second reçoit 401 `RENOUVELLEMENT_CONCURRENT`, la session reste active ;
+  - session ouverte depuis plus de 12 h, même active : 401 `SESSION_EXPIREE` ;
+  - requête de renouvellement avec un en-tête `Origin` inconnu : 403, la session n'est pas renouvelée ;
+  - déconnexion : session révoquée, cookie effacé (`Max-Age=0`).
 - Mot de passe réinitialisé pendant un verrouillage : connexion refusée jusqu'à la fin des 15 minutes.
 - Adresse inconnue, mot de passe faux, compte non activé, compte verrouillé avec le bon mot de passe : réponses identiques (statut, corps et temps de réponse comparable).
 - Mot de passe oublié sur un compte non activé : un e-mail d'activation part, et la réponse est celle d'un compte actif.
