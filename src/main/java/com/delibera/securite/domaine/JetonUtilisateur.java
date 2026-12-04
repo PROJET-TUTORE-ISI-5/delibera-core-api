@@ -1,0 +1,94 @@
+package com.delibera.securite.domaine;
+
+import com.delibera.commun.entite.EntiteBase;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import java.time.LocalDateTime;
+import java.util.Objects;
+
+/**
+ * Jeton à usage unique : activation, réinitialisation ou étape de connexion (SPEC M1, sections 5
+ * et 6). Seule l'empreinte SHA-256 est stockée ; le jeton en clair n'est jamais enregistré.
+ */
+@Entity
+@Table(name = "jeton_utilisateur")
+public class JetonUtilisateur extends EntiteBase {
+
+  @ManyToOne(fetch = FetchType.LAZY, optional = false)
+  @JoinColumn(name = "utilisateur_id", nullable = false, updatable = false)
+  private Utilisateur utilisateur;
+
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, updatable = false, length = 20)
+  private TypeJeton type;
+
+  /** SHA-256 du jeton, en hexadécimal. */
+  @Column(nullable = false, updatable = false, length = 64)
+  private String empreinte;
+
+  @Column(name = "expire_le", nullable = false, updatable = false)
+  private LocalDateTime expireLe;
+
+  /** Vrai une fois le jeton consommé ou révoqué. */
+  @Column(nullable = false)
+  private boolean utilise;
+
+  /** Réservé à JPA. */
+  protected JetonUtilisateur() {}
+
+  public JetonUtilisateur(Utilisateur utilisateur, TypeJeton type, String empreinte,
+      LocalDateTime expireLe) {
+    this.utilisateur = Objects.requireNonNull(utilisateur, "utilisateur");
+    this.type = Objects.requireNonNull(type, "type");
+    this.empreinte = Objects.requireNonNull(empreinte, "empreinte");
+    this.expireLe = Objects.requireNonNull(expireLe, "expireLe");
+  }
+
+  /** Indique si le jeton peut encore servir : ni utilisé, ni expiré. */
+  public boolean estValide(LocalDateTime maintenant) {
+    return !utilise && maintenant.isBefore(expireLe);
+  }
+
+  /**
+   * Consomme le jeton.
+   *
+   * @throws IllegalStateException s'il a déjà servi
+   */
+  public void consommer() {
+    if (utilise) {
+      throw new IllegalStateException("Jeton déjà utilisé");
+    }
+    utilise = true;
+  }
+
+  /** Rend le jeton inutilisable sans l'avoir consommé (nouveau lien, verrouillage). */
+  public void revoquer() {
+    utilise = true;
+  }
+
+  public Utilisateur getUtilisateur() {
+    return utilisateur;
+  }
+
+  public TypeJeton getType() {
+    return type;
+  }
+
+  public String getEmpreinte() {
+    return empreinte;
+  }
+
+  public LocalDateTime getExpireLe() {
+    return expireLe;
+  }
+
+  public boolean isUtilise() {
+    return utilise;
+  }
+}
