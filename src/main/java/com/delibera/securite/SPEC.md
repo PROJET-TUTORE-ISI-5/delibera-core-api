@@ -497,5 +497,5 @@ Ce catalogue d'actions est une **[Proposition]**. Ne journalisez jamais un mot d
 
 1. ~~Les rôles prédéfinis « Membre du jury » et « Président du jury » servent-ils seulement de modèles de permissions pour `permissionsJury`, sans jamais être affectés ?~~ Tranchée le 04/12/2026 : ce ne sont pas des rôles, mais des qualités de jury (section 3).
 2. ~~L'e-mail est-il unique sur toute la plateforme, ou seulement dans une école ?~~ Tranchée le 04/12/2026 : unique sur toute la plateforme (section 5).
-3. Durée de vie du jeton de renouvellement (en plus de la règle d'inactivité de 30 min).
+3. ~~Durée de vie du jeton de renouvellement (en plus de la règle d'inactivité de 30 min).~~ Tranchée le 04/12/2026 : session de 12 h au plus (section 6, « Jeton de renouvellement »).
 4. ~~Politique de mot de passe au-delà des 10 caractères (complexité, réutilisation).~~ Tranchée le 04/12/2026 : voir « Politique de mot de passe », section 6.

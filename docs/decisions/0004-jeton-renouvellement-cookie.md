@@ -33,7 +33,7 @@ Le détail est dans `src/main/java/com/delibera/securite/SPEC.md` (sections 5, 6
 - Le client web (`delibera-ui`) garde le jeton d'accès en mémoire et envoie ses appels à `/api/v1/auth/**` avec `credentials: "include"` ; il gère `SESSION_EXPIREE` (fenêtre « Session expirée ») et réessaie une fois après `RENOUVELLEMENT_CONCURRENT`.
 - En production, client et API doivent rester sous le même domaine (Nginx) pour que `SameSite=Strict` laisse passer le cookie.
 - Une session ne dépasse jamais 12 h : une séance du jury plus longue demande une nouvelle connexion.
-- La question ouverte n° 3 est tranchée ; sa mention dans la section 13 du `SPEC.md` sera barrée après la fusion des autres branches qui modifient cette section.
+- La question ouverte n° 3 est tranchée et barrée dans la section 13 du `SPEC.md`.
 
 ## Alternatives écartées
 
