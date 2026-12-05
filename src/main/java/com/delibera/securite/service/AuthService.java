@@ -17,6 +17,18 @@ public interface AuthService {
    */
   ResultatConnexion connecter(String email, String motDePasse, String adresseIp);
 
+  /**
+   * Active un compte avec son lien (CU12, décision 0003) : le mot de passe choisi est vérifié par
+   * la politique, puis la session s'ouvre ou l'étape suivante est demandée (en général
+   * {@code ENROLEMENT_TOTP}).
+   *
+   * @throws EchecAuthentificationException {@code LIEN_INVALIDE}, {@code COMPTE_DESACTIVE} ou
+   *     {@code ECOLE_SUSPENDUE}
+   * @throws MotDePasseNonConformeException si le mot de passe ne respecte pas la politique ; le
+   *     lien reste alors valable
+   */
+  ResultatConnexion activer(String jetonActivation, String motDePasse);
+
   /** Étape {@code CODE_TOTP}. */
   ResultatConnexion verifierCode(String jetonEtape, String codeTotp);
 

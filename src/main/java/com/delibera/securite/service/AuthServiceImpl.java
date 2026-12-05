@@ -125,6 +125,36 @@ class AuthServiceImpl implements AuthService {
     return poursuivre(utilisateur, etape, adresseIp);
   }
 
+  // --- Activation (CU12, amorçage) ---
+
+  @Override
+  public ResultatConnexion activer(String jetonActivation, String motDePasse) {
+    if (jetonActivation == null || jetonActivation.isBlank()) {
+      throw EchecAuthentificationException.lienInvalide();
+    }
+    LocalDateTime maintenant = maintenant();
+    JetonUtilisateur jeton = jetons
+        .findByEmpreinteAndType(JetonsAleatoires.empreinte(jetonActivation), TypeJeton.ACTIVATION)
+        .filter(j -> j.estValide(maintenant))
+        .orElseThrow(EchecAuthentificationException::lienInvalide);
+    Utilisateur utilisateur = jeton.getUtilisateur();
+    if (!utilisateur.estEnAttenteActivation()) {
+      jeton.revoquer();
+      throw EchecAuthentificationException.lienInvalide();
+    }
+    verifierAcces(utilisateur);
+    politique.exigerConforme(motDePasse, utilisateur);
+    utilisateur.changerMotDePasse(encodeur.encode(motDePasse), maintenant);
+    jeton.consommer();
+    jetons.findByUtilisateurIdAndTypeAndUtiliseFalse(utilisateur.getId(), TypeJeton.ACTIVATION)
+        .forEach(JetonUtilisateur::revoquer);
+    journaliser(utilisateur, "COMPTE_ACTIVE", null);
+    // Le mot de passe vient d'être choisi : le parcours reprend après le changement imposé.
+    return poursuivre(utilisateur,
+        etapeSuivante(utilisateur, EtapeConnexion.CHANGEMENT_MOT_DE_PASSE),
+        ContexteRequete.adresseIp());
+  }
+
   // --- Étapes intermédiaires ---
 
   @Override
@@ -426,17 +456,12 @@ class AuthServiceImpl implements AuthService {
     });
     variables.put("verrouilleLe", FormatDates.dateHeure(maintenant, zone));
     variables.put("heureFin", FormatDates.heure(utilisateur.getVerrouilleJusqua(), zone));
-    variables.put("lienMotDePasseOublie", lienClient("/mot-de-passe-oublie"));
+    variables.put("lienMotDePasseOublie", LiensClient.vers(proprietes, "/mot-de-passe-oublie"));
     ContexteEcole.executerPour(utilisateur.getEcoleId(), () -> {
       notifications.envoyer(new DemandeCourriel(utilisateur.getEmail(),
           TypeCourriel.COMPTE_VERROUILLE, variables));
       return null;
     });
-  }
-
-  private String lienClient(String chemin) {
-    String base = proprietes.urlClient();
-    return (base.endsWith("/") ? base.substring(0, base.length() - 1) : base) + chemin;
   }
 
   /** Journal de M1, dans l'école du compte ; jamais de mot de passe, de jeton ni de secret. */
