@@ -1,0 +1,455 @@
+package com.delibera.securite.service;
+
+import com.delibera.audit.service.AuditService;
+import com.delibera.commun.chiffrement.ChiffrementAes;
+import com.delibera.commun.erreur.RegleMetierException;
+import com.delibera.commun.isolation.ContexteEcole;
+import com.delibera.ecole.service.EcoleService;
+import com.delibera.ecole.service.InfosEcole;
+import com.delibera.notification.domaine.TypeCourriel;
+import com.delibera.notification.service.DemandeCourriel;
+import com.delibera.notification.service.NotificationService;
+import com.delibera.securite.config.SecuriteProprietes;
+import com.delibera.securite.domaine.EtapeConnexion;
+import com.delibera.securite.domaine.JetonUtilisateur;
+import com.delibera.securite.domaine.SessionUtilisateur;
+import com.delibera.securite.domaine.TypeJeton;
+import com.delibera.securite.domaine.Utilisateur;
+import com.delibera.securite.repository.JetonUtilisateurRepository;
+import com.delibera.securite.repository.SessionUtilisateurRepository;
+import com.delibera.securite.repository.UtilisateurRepository;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Implémentation de {@link AuthService} (CU00, décisions 0001 et 0004).
+ *
+ * <p>Les refus ({@link EchecAuthentificationException}) n'annulent pas la transaction : l'échec
+ * compté, le verrouillage, la révocation et leur journal sont enregistrés avec la réponse
+ * d'erreur.
+ *
+ * <p>Aucune réponse ne révèle l'existence ou l'état d'un compte avant la vérification du mot de
+ * passe : adresse inconnue, compte non activé et compte verrouillé reçoivent la réponse neutre,
+ * après un calcul BCrypt factice pour que le temps de réponse ne les distingue pas.
+ */
+@Service
+@Transactional(noRollbackFor = EchecAuthentificationException.class)
+class AuthServiceImpl implements AuthService {
+
+  private static final String ENTITE = "Utilisateur";
+  private static final String EMETTEUR_TOTP = "Délibéra";
+
+  private final UtilisateurRepository utilisateurs;
+  private final JetonUtilisateurRepository jetons;
+  private final SessionUtilisateurRepository sessions;
+  private final EcoleService ecoles;
+  private final PasswordEncoder encodeur;
+  private final PolitiqueMotDePasse politique;
+  private final ChiffrementAes chiffrement;
+  private final EmetteurJetonAcces emetteur;
+  private final AuditService audit;
+  private final NotificationService notifications;
+  private final SecuriteProprietes proprietes;
+  private final Clock horloge;
+  private final String empreinteFactice;
+
+  @Autowired
+  AuthServiceImpl(UtilisateurRepository utilisateurs, JetonUtilisateurRepository jetons,
+      SessionUtilisateurRepository sessions, EcoleService ecoles, PasswordEncoder encodeur,
+      PolitiqueMotDePasse politique, ChiffrementAes chiffrement, EmetteurJetonAcces emetteur,
+      AuditService audit, NotificationService notifications, SecuriteProprietes proprietes) {
+    this(utilisateurs, jetons, sessions, ecoles, encodeur, politique, chiffrement, emetteur, audit,
+        notifications, proprietes, Clock.systemUTC());
+  }
+
+  AuthServiceImpl(UtilisateurRepository utilisateurs, JetonUtilisateurRepository jetons,
+      SessionUtilisateurRepository sessions, EcoleService ecoles, PasswordEncoder encodeur,
+      PolitiqueMotDePasse politique, ChiffrementAes chiffrement, EmetteurJetonAcces emetteur,
+      AuditService audit, NotificationService notifications, SecuriteProprietes proprietes,
+      Clock horloge) {
+    this.utilisateurs = utilisateurs;
+    this.jetons = jetons;
+    this.sessions = sessions;
+    this.ecoles = ecoles;
+    this.encodeur = encodeur;
+    this.politique = politique;
+    this.chiffrement = chiffrement;
+    this.emetteur = emetteur;
+    this.audit = audit;
+    this.notifications = notifications;
+    this.proprietes = proprietes;
+    this.horloge = horloge;
+    this.empreinteFactice = encodeur.encode("mot-de-passe-factice-delibera");
+  }
+
+  // --- Première étape : e-mail et mot de passe ---
+
+  @Override
+  public ResultatConnexion connecter(String email, String motDePasse, String adresseIp) {
+    LocalDateTime maintenant = maintenant();
+    String mdp = motDePasse == null ? "" : motDePasse;
+    Optional<Utilisateur> compte = trouverParEmail(email);
+    if (compte.isEmpty()) {
+      encodeur.matches(mdp, empreinteFactice);
+      journaliser(null, "CONNEXION_ECHOUEE", "Adresse inconnue");
+      throw EchecAuthentificationException.identifiantsInvalides();
+    }
+    Utilisateur utilisateur = compte.get();
+    if (utilisateur.estEnAttenteActivation() || utilisateur.estVerrouille(maintenant)) {
+      // Pendant un verrouillage, le mot de passe n'est pas vérifié, même juste.
+      encodeur.matches(mdp, empreinteFactice);
+      journaliser(utilisateur, "CONNEXION_ECHOUEE", utilisateur.estEnAttenteActivation()
+          ? "Compte non activé" : "Compte verrouillé");
+      throw EchecAuthentificationException.identifiantsInvalides();
+    }
+    if (!encodeur.matches(mdp, utilisateur.getMotDePasseHache())) {
+      journaliser(utilisateur, "CONNEXION_ECHOUEE", "Mot de passe incorrect");
+      compterEchec(utilisateur, maintenant);
+      throw EchecAuthentificationException.identifiantsInvalides();
+    }
+    verifierAcces(utilisateur);
+    EtapeConnexion etape = etapeSuivante(utilisateur, null);
+    if (etape != EtapeConnexion.CODE_TOTP) {
+      // Avec la double authentification, seul un code valide remet le compteur à zéro.
+      utilisateur.reinitialiserEchecs();
+    }
+    return poursuivre(utilisateur, etape, adresseIp);
+  }
+
+  // --- Étapes intermédiaires ---
+
+  @Override
+  public ResultatConnexion verifierCode(String jetonEtape, String codeTotp) {
+    JetonUtilisateur jeton = jetonEtape(jetonEtape, EtapeConnexion.CODE_TOTP);
+    Utilisateur utilisateur = jeton.getUtilisateur();
+    String secret = chiffrement.dechiffrer(utilisateur.getSecretTotpChiffre());
+    if (!Totp.verifier(secret, codeTotp, horloge.instant())) {
+      throw refuserCode(utilisateur);
+    }
+    utilisateur.reinitialiserEchecs();
+    jeton.consommer();
+    return poursuivre(utilisateur, etapeSuivante(utilisateur, EtapeConnexion.CODE_TOTP),
+        ContexteRequete.adresseIp());
+  }
+
+  @Override
+  public ResultatConnexion changerMotDePasseInitial(String jetonEtape, String nouveauMotDePasse) {
+    JetonUtilisateur jeton = jetonEtape(jetonEtape, EtapeConnexion.CHANGEMENT_MOT_DE_PASSE);
+    Utilisateur utilisateur = jeton.getUtilisateur();
+    politique.exigerConforme(nouveauMotDePasse, utilisateur);
+    utilisateur.changerMotDePasse(encodeur.encode(nouveauMotDePasse), maintenant());
+    journaliser(utilisateur, "MOT_DE_PASSE_CHANGE", "Changement imposé à la connexion");
+    jeton.consommer();
+    return poursuivre(utilisateur,
+        etapeSuivante(utilisateur, EtapeConnexion.CHANGEMENT_MOT_DE_PASSE),
+        ContexteRequete.adresseIp());
+  }
+
+  @Override
+  public EnrolementTotp demarrerEnrolement(String jetonEtape) {
+    Utilisateur utilisateur =
+        jetonEtape(jetonEtape, EtapeConnexion.ENROLEMENT_TOTP).getUtilisateur();
+    String secret = Totp.nouveauSecret();
+    utilisateur.preparerSecretTotp(chiffrement.chiffrer(secret));
+    return new EnrolementTotp(secret, Totp.uri(emetteurTotp(utilisateur),
+        utilisateur.getEmail(), secret));
+  }
+
+  @Override
+  public ResultatConnexion confirmerEnrolement(String jetonEtape, String codeTotp) {
+    JetonUtilisateur jeton = jetonEtape(jetonEtape, EtapeConnexion.ENROLEMENT_TOTP);
+    Utilisateur utilisateur = jeton.getUtilisateur();
+    if (utilisateur.getSecretTotpEnAttenteChiffre() == null) {
+      throw EchecAuthentificationException.enrolementNonDemarre();
+    }
+    String secret = chiffrement.dechiffrer(utilisateur.getSecretTotpEnAttenteChiffre());
+    if (!Totp.verifier(secret, codeTotp, horloge.instant())) {
+      throw refuserCode(utilisateur);
+    }
+    utilisateur.confirmerSecretTotp(maintenant());
+    utilisateur.reinitialiserEchecs();
+    journaliser(utilisateur, "APPLICATION_AUTHENTIFICATION_ENREGISTREE", null);
+    jeton.consommer();
+    return poursuivre(utilisateur, etapeSuivante(utilisateur, EtapeConnexion.ENROLEMENT_TOTP),
+        ContexteRequete.adresseIp());
+  }
+
+  // --- Renouvellement et déconnexion ---
+
+  @Override
+  public JetonsSession renouveler(String jetonRenouvellement) {
+    if (jetonRenouvellement == null || jetonRenouvellement.isBlank()) {
+      throw EchecAuthentificationException.sessionExpiree();
+    }
+    LocalDateTime maintenant = maintenant();
+    String empreinte = JetonsAleatoires.empreinte(jetonRenouvellement);
+    Optional<SessionUtilisateur> courante =
+        sessions.findByEmpreinteJetonRenouvellement(empreinte);
+    if (courante.isEmpty()) {
+      throw refuserJetonPrecedent(empreinte, maintenant);
+    }
+    SessionUtilisateur session = courante.get();
+    if (session.isRevoquee()) {
+      throw EchecAuthentificationException.sessionRevoquee();
+    }
+    if (!session.estActive(maintenant, proprietes.inactiviteMax(), proprietes.dureeMaxSession())) {
+      throw EchecAuthentificationException.sessionExpiree();
+    }
+    Utilisateur utilisateur = session.getUtilisateur();
+    if (!accesOuvert(utilisateur)) {
+      session.revoquer();
+      throw EchecAuthentificationException.sessionRevoquee();
+    }
+    String nouveau = JetonsAleatoires.nouveau();
+    session.renouveler(JetonsAleatoires.empreinte(nouveau), maintenant);
+    return jetonsSession(utilisateur, session, nouveau);
+  }
+
+  @Override
+  public void deconnecter(Long sessionId) {
+    if (sessionId != null) {
+      sessions.findById(sessionId).ifPresent(this::fermer);
+    }
+  }
+
+  @Override
+  public void deconnecterParJeton(String jetonRenouvellement) {
+    if (jetonRenouvellement != null && !jetonRenouvellement.isBlank()) {
+      sessions.findByEmpreinteJetonRenouvellement(JetonsAleatoires.empreinte(jetonRenouvellement))
+          .ifPresent(this::fermer);
+    }
+  }
+
+  private void fermer(SessionUtilisateur session) {
+    if (!session.isRevoquee()) {
+      session.revoquer();
+      journaliser(session.getUtilisateur(), "DECONNEXION", null);
+    }
+  }
+
+  /**
+   * Jeton inconnu comme jeton courant : c'est peut-être le précédent d'une session. Dans le délai,
+   * deux onglets ont renouvelé en même temps ; au-delà, c'est un réemploi, et la session est
+   * révoquée (décision 0004).
+   */
+  private EchecAuthentificationException refuserJetonPrecedent(String empreinte,
+      LocalDateTime maintenant) {
+    Optional<SessionUtilisateur> precedente = sessions.findByEmpreinteJetonPrecedent(empreinte);
+    if (precedente.isEmpty()) {
+      return EchecAuthentificationException.sessionExpiree();
+    }
+    SessionUtilisateur session = precedente.get();
+    if (session.isRevoquee()) {
+      return EchecAuthentificationException.sessionRevoquee();
+    }
+    if (session.estReemploiTardif(empreinte, maintenant,
+        proprietes.delaiRenouvellementConcurrent())) {
+      session.revoquer();
+      journaliser(session.getUtilisateur(), "REEMPLOI_JETON_RENOUVELLEMENT",
+          "Session révoquée : jeton de renouvellement déjà remplacé présenté de nouveau");
+      return EchecAuthentificationException.sessionRevoquee();
+    }
+    return EchecAuthentificationException.renouvellementConcurrent();
+  }
+
+  // --- Parcours ---
+
+  /**
+   * Première étape applicable après {@code apres}, dans l'ordre {@code CODE_TOTP},
+   * {@code CHANGEMENT_MOT_DE_PASSE}, {@code ENROLEMENT_TOTP} ; nulle si la session peut s'ouvrir.
+   * Une étape franchie n'est jamais redemandée dans le même parcours.
+   */
+  EtapeConnexion etapeSuivante(Utilisateur utilisateur, EtapeConnexion apres) {
+    boolean exigee = !utilisateur.estAdministrateurPlateforme()
+        && ecoles.infos(utilisateur.getEcoleId())
+            .map(InfosEcole::doubleAuthentification).orElse(false);
+    for (EtapeConnexion etape : EtapeConnexion.values()) {
+      if (apres != null && etape.ordinal() <= apres.ordinal()) {
+        continue;
+      }
+      boolean requise = switch (etape) {
+        case CODE_TOTP -> exigee && utilisateur.aSecretTotp();
+        case CHANGEMENT_MOT_DE_PASSE -> utilisateur.isDoitChangerMotDePasse();
+        case ENROLEMENT_TOTP -> exigee && !utilisateur.aSecretTotp();
+      };
+      if (requise) {
+        return etape;
+      }
+    }
+    return null;
+  }
+
+  private ResultatConnexion poursuivre(Utilisateur utilisateur, EtapeConnexion etape,
+      String adresseIp) {
+    return etape == null ? ouvrirSession(utilisateur, adresseIp)
+        : emettreJetonEtape(utilisateur, etape);
+  }
+
+  private ResultatConnexion emettreJetonEtape(Utilisateur utilisateur, EtapeConnexion etape) {
+    revoquerJetonsEtape(utilisateur);
+    String jeton = JetonsAleatoires.nouveau();
+    Duration validite = proprietes.dureeJetonEtape();
+    jetons.save(JetonUtilisateur.etape(utilisateur, etape, JetonsAleatoires.empreinte(jeton),
+        maintenant().plus(validite)));
+    Integer tentatives = etape == EtapeConnexion.CODE_TOTP
+        ? utilisateur.tentativesRestantes(proprietes.maxEchecs()) : null;
+    return ResultatConnexion.etape(etape, jeton, validite.toSeconds(), identite(utilisateur),
+        tentatives);
+  }
+
+  private ResultatConnexion ouvrirSession(Utilisateur utilisateur, String adresseIp) {
+    LocalDateTime maintenant = maintenant();
+    utilisateur.reinitialiserEchecs();
+    utilisateur.enregistrerConnexion(maintenant);
+    revoquerJetonsEtape(utilisateur);
+    String jetonRenouvellement = JetonsAleatoires.nouveau();
+    SessionUtilisateur session = sessions.save(new SessionUtilisateur(utilisateur,
+        JetonsAleatoires.empreinte(jetonRenouvellement), maintenant, adresseIp,
+        ContexteRequete.appareil()));
+    journaliser(utilisateur, "CONNEXION_REUSSIE", null);
+    return ResultatConnexion.ouverte(jetonsSession(utilisateur, session, jetonRenouvellement),
+        identite(utilisateur));
+  }
+
+  private JetonsSession jetonsSession(Utilisateur utilisateur, SessionUtilisateur session,
+      String jetonRenouvellement) {
+    EmetteurJetonAcces.JetonAcces acces = emetteur.emettre(utilisateur, session, horloge.instant());
+    Duration restant = Duration.between(maintenant(),
+        session.finAuPlusTard(proprietes.dureeMaxSession()));
+    return new JetonsSession(acces.valeur(), acces.expireDans(), jetonRenouvellement, restant);
+  }
+
+  /** Jeton d'étape valable, de l'étape attendue, d'un compte encore accessible. */
+  private JetonUtilisateur jetonEtape(String jetonEtape, EtapeConnexion attendue) {
+    if (jetonEtape == null || jetonEtape.isBlank()) {
+      throw EchecAuthentificationException.jetonEtapeInvalide();
+    }
+    LocalDateTime maintenant = maintenant();
+    JetonUtilisateur jeton = jetons
+        .findByEmpreinteAndType(JetonsAleatoires.empreinte(jetonEtape), TypeJeton.ETAPE_CONNEXION)
+        .filter(j -> j.estValide(maintenant) && j.getEtape() == attendue)
+        .orElseThrow(EchecAuthentificationException::jetonEtapeInvalide);
+    if (jeton.getUtilisateur().estVerrouille(maintenant)) {
+      throw EchecAuthentificationException.jetonEtapeInvalide();
+    }
+    verifierAcces(jeton.getUtilisateur());
+    return jeton;
+  }
+
+  /** Code TOTP faux : échec compté avec les mots de passe faux. */
+  private EchecAuthentificationException refuserCode(Utilisateur utilisateur) {
+    journaliser(utilisateur, "CONNEXION_ECHOUEE", "Code TOTP incorrect");
+    if (compterEchec(utilisateur, maintenant())) {
+      return EchecAuthentificationException.compteVerrouille(utilisateur.getVerrouilleJusqua());
+    }
+    return EchecAuthentificationException.codeInvalide(
+        utilisateur.tentativesRestantes(proprietes.maxEchecs()));
+  }
+
+  /** Compte un échec ; au verrouillage, révoque le jeton d'étape et prévient le titulaire. */
+  private boolean compterEchec(Utilisateur utilisateur, LocalDateTime maintenant) {
+    boolean verrouille = utilisateur.enregistrerEchec(proprietes.maxEchecs(),
+        proprietes.dureeVerrouillage(), maintenant);
+    if (verrouille) {
+      revoquerJetonsEtape(utilisateur);
+      journaliser(utilisateur, "COMPTE_VERROUILLE",
+          "Verrouillé jusqu'à " + utilisateur.getVerrouilleJusqua() + " UTC");
+      envoyerCourrielVerrouillage(utilisateur, maintenant);
+    }
+    return verrouille;
+  }
+
+  private void verifierAcces(Utilisateur utilisateur) {
+    if (!utilisateur.isActif()) {
+      throw EchecAuthentificationException.compteDesactive();
+    }
+    if (!utilisateur.estAdministrateurPlateforme()
+        && !ecoles.estActive(utilisateur.getEcoleId())) {
+      throw EchecAuthentificationException.ecoleSuspendue();
+    }
+  }
+
+  private boolean accesOuvert(Utilisateur utilisateur) {
+    return utilisateur.isActif() && (utilisateur.estAdministrateurPlateforme()
+        || ecoles.estActive(utilisateur.getEcoleId()));
+  }
+
+  /** Un seul jeton d'étape actif par compte. */
+  private void revoquerJetonsEtape(Utilisateur utilisateur) {
+    jetons.findByUtilisateurIdAndTypeAndUtiliseFalse(utilisateur.getId(),
+        TypeJeton.ETAPE_CONNEXION).forEach(JetonUtilisateur::revoquer);
+  }
+
+  // --- Identité, courriel et journal ---
+
+  private Optional<Utilisateur> trouverParEmail(String email) {
+    try {
+      return utilisateurs.findByEmail(Utilisateur.normaliserEmail(email));
+    } catch (RegleMetierException adresseInvalide) {
+      return Optional.empty();
+    }
+  }
+
+  private IdentiteConnexion identite(Utilisateur utilisateur) {
+    Optional<InfosEcole> ecole = ecoles.infos(utilisateur.getEcoleId());
+    return new IdentiteConnexion(utilisateur.getPrenom(), utilisateur.getNom(),
+        utilisateur.getEmail(), ecole.map(InfosEcole::nom).orElse(null),
+        ecole.map(InfosEcole::sigle).orElse(null));
+  }
+
+  private String emetteurTotp(Utilisateur utilisateur) {
+    return ecoles.infos(utilisateur.getEcoleId())
+        .map(ecole -> EMETTEUR_TOTP + " (" + ecole.sigle() + ")")
+        .orElse(EMETTEUR_TOTP);
+  }
+
+  /** Courriel « Compte verrouillé », un seul par verrouillage (CU00). */
+  private void envoyerCourrielVerrouillage(Utilisateur utilisateur, LocalDateTime maintenant) {
+    Optional<InfosEcole> ecole = ecoles.infos(utilisateur.getEcoleId());
+    ZoneId zone = ZoneId.of(ecole.map(InfosEcole::fuseauHoraire)
+        .orElse(proprietes.fuseauHorairePlateforme()));
+    Map<String, Object> variables = new HashMap<>();
+    variables.put("nomComplet", utilisateur.getPrenom() + " " + utilisateur.getNom());
+    variables.put("email", utilisateur.getEmail());
+    ecole.ifPresent(e -> {
+      variables.put("nomEcole", e.nom());
+      variables.put("sigleEcole", e.sigle());
+    });
+    variables.put("verrouilleLe", FormatDates.dateHeure(maintenant, zone));
+    variables.put("heureFin", FormatDates.heure(utilisateur.getVerrouilleJusqua(), zone));
+    variables.put("lienMotDePasseOublie", lienClient("/mot-de-passe-oublie"));
+    ContexteEcole.executerPour(utilisateur.getEcoleId(), () -> {
+      notifications.envoyer(new DemandeCourriel(utilisateur.getEmail(),
+          TypeCourriel.COMPTE_VERROUILLE, variables));
+      return null;
+    });
+  }
+
+  private String lienClient(String chemin) {
+    String base = proprietes.urlClient();
+    return (base.endsWith("/") ? base.substring(0, base.length() - 1) : base) + chemin;
+  }
+
+  /** Journal de M1, dans l'école du compte ; jamais de mot de passe, de jeton ni de secret. */
+  private void journaliser(Utilisateur utilisateur, String action, String resume) {
+    Long ecoleId = utilisateur == null ? null : utilisateur.getEcoleId();
+    Long utilisateurId = utilisateur == null ? null : utilisateur.getId();
+    ContexteEcole.executerPour(ecoleId, () -> {
+      audit.journaliser(action, ENTITE, utilisateurId, null, resume, null, null, null);
+      return null;
+    });
+  }
+
+  private LocalDateTime maintenant() {
+    return LocalDateTime.now(horloge);
+  }
+}

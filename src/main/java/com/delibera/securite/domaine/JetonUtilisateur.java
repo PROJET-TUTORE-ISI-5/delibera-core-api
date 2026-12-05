@@ -35,6 +35,11 @@ public class JetonUtilisateur extends EntiteBase {
   @Column(name = "expire_le", nullable = false, updatable = false)
   private LocalDateTime expireLe;
 
+  /** Étape ouverte par un jeton {@code ETAPE_CONNEXION} ; nulle pour les autres types. */
+  @Enumerated(EnumType.STRING)
+  @Column(updatable = false, length = 30)
+  private EtapeConnexion etape;
+
   /** Vrai une fois le jeton consommé ou révoqué. */
   @Column(nullable = false)
   private boolean utilise;
@@ -48,6 +53,24 @@ public class JetonUtilisateur extends EntiteBase {
     this.type = Objects.requireNonNull(type, "type");
     this.empreinte = Objects.requireNonNull(empreinte, "empreinte");
     this.expireLe = Objects.requireNonNull(expireLe, "expireLe");
+    if (type == TypeJeton.ETAPE_CONNEXION) {
+      throw new IllegalArgumentException("Un jeton d'étape se crée par JetonUtilisateur.etape");
+    }
+  }
+
+  private JetonUtilisateur(Utilisateur utilisateur, EtapeConnexion etape, String empreinte,
+      LocalDateTime expireLe) {
+    this.utilisateur = Objects.requireNonNull(utilisateur, "utilisateur");
+    this.type = TypeJeton.ETAPE_CONNEXION;
+    this.etape = Objects.requireNonNull(etape, "etape");
+    this.empreinte = Objects.requireNonNull(empreinte, "empreinte");
+    this.expireLe = Objects.requireNonNull(expireLe, "expireLe");
+  }
+
+  /** Crée un jeton d'étape de connexion, qui n'ouvre que l'étape donnée (décision 0001). */
+  public static JetonUtilisateur etape(Utilisateur utilisateur, EtapeConnexion etape,
+      String empreinte, LocalDateTime expireLe) {
+    return new JetonUtilisateur(utilisateur, etape, empreinte, expireLe);
   }
 
   /** Indique si le jeton peut encore servir : ni utilisé, ni expiré. */
@@ -82,6 +105,10 @@ public class JetonUtilisateur extends EntiteBase {
 
   public String getEmpreinte() {
     return empreinte;
+  }
+
+  public EtapeConnexion getEtape() {
+    return etape;
   }
 
   public LocalDateTime getExpireLe() {

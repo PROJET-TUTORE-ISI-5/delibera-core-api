@@ -1,5 +1,7 @@
 package com.delibera.ecole.service;
 
+import java.util.Optional;
+
 /**
  * Lecture de l'état d'une école, pour les autres modules (M2).
  *
@@ -22,4 +24,7 @@ public interface EcoleService {
    * @throws com.delibera.commun.erreur.RessourceIntrouvableException si l'école n'existe pas
    */
   boolean exigeDoubleAuthentification(Long ecoleId);
+
+  /** Identité et réglages d'une école ; vide si l'identifiant est nul ou inconnu. */
+  Optional<InfosEcole> infos(Long ecoleId);
 }
