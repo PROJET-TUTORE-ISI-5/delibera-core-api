@@ -1,5 +1,6 @@
 package com.delibera.securite.config;
 
+import com.delibera.securite.service.VerificationSession;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import javax.crypto.SecretKey;
@@ -24,6 +25,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Configuration de Spring Security (module M1).
@@ -48,10 +50,12 @@ public class SecuriteConfig {
   };
 
   @Bean
-  SecurityFilterChain chaineDeSecurite(HttpSecurity http) throws Exception {
+  SecurityFilterChain chaineDeSecurite(HttpSecurity http, VerificationSession verification,
+      JsonMapper json) throws Exception {
     http
-        // Pas de cookie de session : le jeton est envoyé dans l'en-tête, la protection CSRF est
-        // donc inutile.
+        // Le jeton d'accès est envoyé dans l'en-tête. Seul le cookie de renouvellement
+        // (SameSite=Strict, Path=/api/v1/auth) est un cookie, et ses deux routes vérifient
+        // l'en-tête Origin (décision 0004) : la protection CSRF de Spring est donc inutile.
         .csrf(AbstractHttpConfigurer::disable)
         .cors(Customizer.withDefaults())
         .sessionManagement(session ->
@@ -60,7 +64,10 @@ public class SecuriteConfig {
             .requestMatchers(ROUTES_PUBLIQUES).permitAll()
             .anyRequest().authenticated())
         .oauth2ResourceServer(serveur -> serveur.jwt(Customizer.withDefaults()))
-        .addFilterAfter(new ContexteEcoleFilter(), BearerTokenAuthenticationFilter.class);
+        // A8 : session ouverte, compte et école actifs, puis école de la requête.
+        .addFilterAfter(new VerificationSessionFilter(verification, json),
+            BearerTokenAuthenticationFilter.class)
+        .addFilterAfter(new ContexteEcoleFilter(), VerificationSessionFilter.class);
     return http.build();
   }
 
@@ -91,6 +98,8 @@ public class SecuriteConfig {
     configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
     configuration.setAllowedHeaders(List.of("Authorization", "Content-Type"));
     configuration.setExposedHeaders(List.of("Location", "Content-Disposition"));
+    // Cookie de renouvellement (décision 0004) : jamais avec l'origine « * ».
+    configuration.setAllowCredentials(true);
     UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
     source.registerCorsConfiguration("/api/**", configuration);
     return source;

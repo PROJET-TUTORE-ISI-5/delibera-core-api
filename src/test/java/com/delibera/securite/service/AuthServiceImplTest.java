@@ -1,0 +1,466 @@
+package com.delibera.securite.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.delibera.audit.service.AuditService;
+import com.delibera.commun.chiffrement.ChiffrementAes;
+import com.delibera.commun.chiffrement.ChiffrementProprietes;
+import com.delibera.commun.erreur.ExceptionMetier;
+import com.delibera.ecole.service.EcoleService;
+import com.delibera.ecole.service.InfosEcole;
+import com.delibera.notification.domaine.TypeCourriel;
+import com.delibera.notification.service.NotificationService;
+import com.delibera.securite.domaine.EtapeConnexion;
+import com.delibera.securite.domaine.JetonUtilisateur;
+import com.delibera.securite.domaine.SessionUtilisateur;
+import com.delibera.securite.domaine.TypeJeton;
+import com.delibera.securite.domaine.Utilisateur;
+import com.delibera.securite.repository.JetonUtilisateurRepository;
+import com.delibera.securite.repository.SessionUtilisateurRepository;
+import com.delibera.securite.repository.UtilisateurRepository;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.test.util.ReflectionTestUtils;
+
+class AuthServiceImplTest {
+
+  private static final String MOT_DE_PASSE = "Kilimandj4";
+  private static final Long ECOLE = 7L;
+
+  private final HorlogeReglable horloge = new HorlogeReglable(Instant.parse("2026-12-05T09:00:00Z"));
+  private final BCryptPasswordEncoder encodeur = new BCryptPasswordEncoder(4);
+  private final ChiffrementAes chiffrement = new ChiffrementAes(new ChiffrementProprietes(
+      Base64.getEncoder().encodeToString("cle-aes-256-reservee-aux-tests!!".getBytes())));
+  private final List<JetonUtilisateur> jetonsEnBase = new ArrayList<>();
+  private final List<SessionUtilisateur> sessionsEnBase = new ArrayList<>();
+
+  private UtilisateurRepository utilisateurs;
+  private EcoleService ecoles;
+  private AuditService audit;
+  private NotificationService notifications;
+  private AuthServiceImpl service;
+  private Utilisateur paul;
+  private boolean doubleAuthentification;
+
+  @BeforeEach
+  void preparer() {
+    utilisateurs = mock(UtilisateurRepository.class);
+    ecoles = mock(EcoleService.class);
+    audit = mock(AuditService.class);
+    notifications = mock(NotificationService.class);
+    EmetteurJetonAcces emetteur = mock(EmetteurJetonAcces.class);
+    when(emetteur.emettre(any(), any(), any()))
+        .thenReturn(new EmetteurJetonAcces.JetonAcces("jwt", 900));
+    when(ecoles.estActive(ECOLE)).thenReturn(true);
+    when(ecoles.infos(ECOLE)).thenAnswer(i -> Optional.of(new InfosEcole(ECOLE,
+        "Saint Jean Ingénieur", "SJI", "Africa/Douala", true, doubleAuthentification)));
+
+    paul = new Utilisateur("paul@sji.cm", "Paul", "Mbida", ECOLE);
+    ReflectionTestUtils.setField(paul, "id", 1L);
+    paul.changerMotDePasse(encodeur.encode(MOT_DE_PASSE), maintenant());
+    when(utilisateurs.findByEmail("paul@sji.cm")).thenReturn(Optional.of(paul));
+
+    service = new AuthServiceImpl(utilisateurs, jetonsEnMemoire(), sessionsEnMemoire(), ecoles,
+        encodeur, new PolitiqueMotDePasse(ProprietesDeTest.SECURITE, encodeur), chiffrement,
+        emetteur, audit, notifications, ProprietesDeTest.SECURITE, horloge);
+  }
+
+  // --- Connexion simple ---
+
+  @Test
+  void sansEtapeLaSessionSOuvreEtLeCompteurRevientAZero() {
+    paul.enregistrerEchec(5, Duration.ofMinutes(15), maintenant());
+
+    ResultatConnexion resultat = service.connecter(" Paul@SJI.cm ", MOT_DE_PASSE, "41.202.1.1");
+
+    assertThat(resultat.estOuverte()).isTrue();
+    assertThat(resultat.session().jetonAcces()).isEqualTo("jwt");
+    assertThat(resultat.session().dureeCookie()).isEqualTo(Duration.ofHours(12));
+    assertThat(resultat.identite().sigleEcole()).isEqualTo("SJI");
+    assertThat(paul.getNbEchecs()).isZero();
+    assertThat(paul.getDerniereConnexion()).isEqualTo(maintenant());
+    assertThat(sessionsEnBase).singleElement().satisfies(s -> {
+      assertThat(s.getAdresseIp()).isEqualTo("41.202.1.1");
+      assertThat(s.getEmpreinteJetonRenouvellement())
+          .isEqualTo(JetonsAleatoires.empreinte(resultat.session().jetonRenouvellement()));
+    });
+    verifierJournal("CONNEXION_REUSSIE");
+  }
+
+  @Test
+  void adresseInconnueCompteNonActiveEtMotDePasseFauxRecoiventLaMemeReponse() {
+    Utilisateur nouveau = new Utilisateur("nouveau@sji.cm", "Néo", "Phyte", ECOLE);
+    when(utilisateurs.findByEmail("nouveau@sji.cm")).thenReturn(Optional.of(nouveau));
+
+    assertCode(() -> service.connecter("inconnu@sji.cm", MOT_DE_PASSE, null),
+        "IDENTIFIANTS_INVALIDES");
+    assertCode(() -> service.connecter("pas-une-adresse", MOT_DE_PASSE, null),
+        "IDENTIFIANTS_INVALIDES");
+    assertCode(() -> service.connecter("nouveau@sji.cm", MOT_DE_PASSE, null),
+        "IDENTIFIANTS_INVALIDES");
+    assertCode(() -> service.connecter("paul@sji.cm", "Mauvais2026", null),
+        "IDENTIFIANTS_INVALIDES");
+    assertThat(paul.getNbEchecs()).isEqualTo(1);
+  }
+
+  @Test
+  void leCinquiemeEchecVerrouilleEtPrevientLeTitulaireUneSeuleFois() {
+    for (int i = 0; i < 5; i++) {
+      assertCode(() -> service.connecter("paul@sji.cm", "Mauvais2026", null),
+          "IDENTIFIANTS_INVALIDES");
+    }
+
+    assertThat(paul.estVerrouille(maintenant())).isTrue();
+    verify(notifications, times(1)).envoyer(argThat(d ->
+        d.type() == TypeCourriel.COMPTE_VERROUILLE
+            && d.variables().get("heureFin").equals("10 h 15")
+            && d.variables().get("lienMotDePasseOublie")
+                .equals("http://localhost:5173/mot-de-passe-oublie")));
+    verifierJournal("COMPTE_VERROUILLE");
+
+    // Pendant le verrouillage, même le bon mot de passe reçoit la réponse neutre, sans compter.
+    assertCode(() -> service.connecter("paul@sji.cm", MOT_DE_PASSE, null),
+        "IDENTIFIANTS_INVALIDES");
+    assertThat(paul.getNbEchecs()).isEqualTo(5);
+    verify(notifications, times(1)).envoyer(any());
+
+    horloge.avancer(Duration.ofMinutes(15));
+    assertThat(service.connecter("paul@sji.cm", MOT_DE_PASSE, null).estOuverte()).isTrue();
+  }
+
+  @Test
+  void compteDesactiveOuEcoleSuspendueNeSontDitsQuApresLeMotDePasse() {
+    when(ecoles.estActive(ECOLE)).thenReturn(false);
+
+    assertCode(() -> service.connecter("paul@sji.cm", "Mauvais2026", null),
+        "IDENTIFIANTS_INVALIDES");
+    assertCode(() -> service.connecter("paul@sji.cm", MOT_DE_PASSE, null), "ECOLE_SUSPENDUE");
+
+    when(ecoles.estActive(ECOLE)).thenReturn(true);
+    paul.desactiver();
+    assertCode(() -> service.connecter("paul@sji.cm", MOT_DE_PASSE, null), "COMPTE_DESACTIVE");
+    assertThat(sessionsEnBase).isEmpty();
+  }
+
+  // --- Double authentification ---
+
+  @Test
+  void avecLaDoubleAuthentificationPasDeSessionSansCodeValide() {
+    String secret = enregistrerApplication();
+
+    ResultatConnexion etape = service.connecter("paul@sji.cm", MOT_DE_PASSE, null);
+    assertThat(etape.estOuverte()).isFalse();
+    assertThat(etape.etape()).isEqualTo(EtapeConnexion.CODE_TOTP);
+    assertThat(etape.jetonEtapeExpireDans()).isEqualTo(300);
+    assertThat(etape.tentativesRestantes()).isEqualTo(5);
+    assertThat(sessionsEnBase).isEmpty();
+
+    assertThatThrownBy(() -> service.verifierCode(etape.jetonEtape(), "000000"))
+        .satisfies(e -> {
+          assertThat(((ExceptionMetier) e).getCode()).isEqualTo("CODE_INVALIDE");
+          assertThat(((ExceptionMetier) e).getProprietes()).containsEntry("tentativesRestantes", 4);
+        });
+
+    ResultatConnexion ouverte = service.verifierCode(etape.jetonEtape(), codeDe(secret));
+    assertThat(ouverte.estOuverte()).isTrue();
+    assertThat(paul.getNbEchecs()).isZero();
+
+    // Le jeton d'étape est consommé.
+    assertCode(() -> service.verifierCode(etape.jetonEtape(), codeDe(secret)),
+        "JETON_ETAPE_INVALIDE");
+  }
+
+  @Test
+  void unMotDePasseFauxPuisQuatreCodesFauxVerrouillentEtRevoquentLeJetonDEtape() {
+    String secret = enregistrerApplication();
+    assertCode(() -> service.connecter("paul@sji.cm", "Mauvais2026", null),
+        "IDENTIFIANTS_INVALIDES");
+
+    ResultatConnexion etape = service.connecter("paul@sji.cm", MOT_DE_PASSE, null);
+    assertThat(paul.getNbEchecs()).as("un mot de passe juste ne remet pas à zéro").isEqualTo(1);
+    for (int i = 0; i < 3; i++) {
+      assertCode(() -> service.verifierCode(etape.jetonEtape(), "000000"), "CODE_INVALIDE");
+    }
+    assertCode(() -> service.verifierCode(etape.jetonEtape(), "000000"), "COMPTE_VERROUILLE");
+
+    assertThat(paul.estVerrouille(maintenant())).isTrue();
+    assertCode(() -> service.verifierCode(etape.jetonEtape(), codeDe(secret)),
+        "JETON_ETAPE_INVALIDE");
+  }
+
+  @Test
+  void leCodeTotpPasseAvantLeChangementDeMotDePasse() {
+    String secret = enregistrerApplication();
+    paul.imposerChangementMotDePasse();
+
+    ResultatConnexion code = service.connecter("paul@sji.cm", MOT_DE_PASSE, null);
+    assertThat(code.etape()).isEqualTo(EtapeConnexion.CODE_TOTP);
+    assertCode(() -> service.changerMotDePasseInitial(code.jetonEtape(), "Nouveau2026x"),
+        "JETON_ETAPE_INVALIDE");
+
+    ResultatConnexion changement = service.verifierCode(code.jetonEtape(), codeDe(secret));
+    assertThat(changement.etape()).isEqualTo(EtapeConnexion.CHANGEMENT_MOT_DE_PASSE);
+
+    assertThatThrownBy(() -> service.changerMotDePasseInitial(changement.jetonEtape(), "court"))
+        .isInstanceOf(MotDePasseNonConformeException.class);
+    ResultatConnexion ouverte =
+        service.changerMotDePasseInitial(changement.jetonEtape(), "Nouveau2026x");
+
+    assertThat(ouverte.estOuverte()).isTrue();
+    assertThat(encodeur.matches("Nouveau2026x", paul.getMotDePasseHache())).isTrue();
+    assertThat(paul.isDoitChangerMotDePasse()).isFalse();
+    verifierJournal("MOT_DE_PASSE_CHANGE");
+  }
+
+  @Test
+  void lEnrolementNOuvreLaSessionQuApresLeCodeDeLaNouvelleApplication() {
+    doubleAuthentification = true;
+
+    ResultatConnexion etape = service.connecter("paul@sji.cm", MOT_DE_PASSE, null);
+    assertThat(etape.etape()).isEqualTo(EtapeConnexion.ENROLEMENT_TOTP);
+    assertCode(() -> service.confirmerEnrolement(etape.jetonEtape(), "000000"),
+        "ENROLEMENT_NON_DEMARRE");
+
+    EnrolementTotp enrolement = service.demarrerEnrolement(etape.jetonEtape());
+    assertThat(enrolement.uri()).startsWith("otpauth://totp/").contains(enrolement.secret());
+    assertThat(paul.aSecretTotp()).isFalse();
+    assertCode(() -> service.confirmerEnrolement(etape.jetonEtape(), "000000"), "CODE_INVALIDE");
+    assertThat(sessionsEnBase).isEmpty();
+
+    ResultatConnexion ouverte =
+        service.confirmerEnrolement(etape.jetonEtape(), codeDe(enrolement.secret()));
+
+    assertThat(ouverte.estOuverte()).isTrue();
+    assertThat(chiffrement.dechiffrer(paul.getSecretTotpChiffre()))
+        .isEqualTo(enrolement.secret());
+  }
+
+  @Test
+  void uneNouvelleConnexionAnnuleLeJetonDEtapePrecedent() {
+    enregistrerApplication();
+    ResultatConnexion premiere = service.connecter("paul@sji.cm", MOT_DE_PASSE, null);
+    service.connecter("paul@sji.cm", MOT_DE_PASSE, null);
+
+    assertCode(() -> service.verifierCode(premiere.jetonEtape(), "000000"),
+        "JETON_ETAPE_INVALIDE");
+  }
+
+  @Test
+  void unJetonDEtapeExpireApresCinqMinutes() {
+    enregistrerApplication();
+    ResultatConnexion etape = service.connecter("paul@sji.cm", MOT_DE_PASSE, null);
+
+    horloge.avancer(Duration.ofMinutes(5));
+
+    assertCode(() -> service.verifierCode(etape.jetonEtape(), "000000"), "JETON_ETAPE_INVALIDE");
+    assertCode(() -> service.verifierCode(null, "000000"), "JETON_ETAPE_INVALIDE");
+  }
+
+  @Test
+  void lAdministrateurDeLaPlateformeNEstJamaisSoumisALaDoubleAuthentification() {
+    Utilisateur admin = new Utilisateur("admin@delibera.cm", "Ada", "Admin", null);
+    ReflectionTestUtils.setField(admin, "id", 2L);
+    admin.changerMotDePasse(encodeur.encode(MOT_DE_PASSE), maintenant());
+    when(utilisateurs.findByEmail("admin@delibera.cm")).thenReturn(Optional.of(admin));
+    doubleAuthentification = true;
+
+    assertThat(service.connecter("admin@delibera.cm", MOT_DE_PASSE, null).estOuverte()).isTrue();
+    verify(ecoles, never()).estActive(isNull());
+  }
+
+  // --- Renouvellement ---
+
+  @Test
+  void leRenouvellementFaitTournerLeJeton() {
+    JetonsSession premiers = service.connecter("paul@sji.cm", MOT_DE_PASSE, null).session();
+    horloge.avancer(Duration.ofMinutes(10));
+
+    JetonsSession seconds = service.renouveler(premiers.jetonRenouvellement());
+
+    assertThat(seconds.jetonRenouvellement()).isNotEqualTo(premiers.jetonRenouvellement());
+    assertThat(seconds.dureeCookie()).isEqualTo(Duration.ofHours(12).minusMinutes(10));
+    SessionUtilisateur session = sessionsEnBase.getFirst();
+    assertThat(session.getEmpreinteJetonPrecedent())
+        .isEqualTo(JetonsAleatoires.empreinte(premiers.jetonRenouvellement()));
+  }
+
+  @Test
+  void leJetonPrecedentDansLesDixSecondesEstUnRenouvellementConcurrent() {
+    JetonsSession premiers = service.connecter("paul@sji.cm", MOT_DE_PASSE, null).session();
+    service.renouveler(premiers.jetonRenouvellement());
+    horloge.avancer(Duration.ofSeconds(9));
+
+    assertCode(() -> service.renouveler(premiers.jetonRenouvellement()),
+        "RENOUVELLEMENT_CONCURRENT");
+    assertThat(sessionsEnBase.getFirst().isRevoquee()).isFalse();
+  }
+
+  @Test
+  void leJetonPrecedentApresDixSecondesRevoqueLaSession() {
+    JetonsSession premiers = service.connecter("paul@sji.cm", MOT_DE_PASSE, null).session();
+    JetonsSession seconds = service.renouveler(premiers.jetonRenouvellement());
+    horloge.avancer(Duration.ofSeconds(11));
+
+    assertCode(() -> service.renouveler(premiers.jetonRenouvellement()), "SESSION_REVOQUEE");
+
+    assertThat(sessionsEnBase.getFirst().isRevoquee()).isTrue();
+    verifierJournal("REEMPLOI_JETON_RENOUVELLEMENT");
+    assertCode(() -> service.renouveler(seconds.jetonRenouvellement()), "SESSION_REVOQUEE");
+  }
+
+  @Test
+  void uneSessionInactiveOuTropAncienneExpire() {
+    JetonsSession jetons = service.connecter("paul@sji.cm", MOT_DE_PASSE, null).session();
+    horloge.avancer(Duration.ofMinutes(31));
+    assertCode(() -> service.renouveler(jetons.jetonRenouvellement()), "SESSION_EXPIREE");
+
+    JetonsSession autres = service.connecter("paul@sji.cm", MOT_DE_PASSE, null).session();
+    String jeton = autres.jetonRenouvellement();
+    // 24 renouvellements toutes les 29 min : 11 h 36, la session reste active.
+    for (int i = 0; i < 24; i++) {
+      horloge.avancer(Duration.ofMinutes(29));
+      jeton = service.renouveler(jeton).jetonRenouvellement();
+    }
+    String dernier = jeton;
+    horloge.avancer(Duration.ofMinutes(29));
+    assertCode(() -> service.renouveler(dernier), "SESSION_EXPIREE");
+    assertCode(() -> service.renouveler(null), "SESSION_EXPIREE");
+  }
+
+  @Test
+  void laDesactivationDuCompteRevoqueLaSessionAuRenouvellement() {
+    JetonsSession jetons = service.connecter("paul@sji.cm", MOT_DE_PASSE, null).session();
+    paul.desactiver();
+
+    assertCode(() -> service.renouveler(jetons.jetonRenouvellement()), "SESSION_REVOQUEE");
+    assertThat(sessionsEnBase.getFirst().isRevoquee()).isTrue();
+  }
+
+  @Test
+  void laDeconnexionRevoqueLaSession() {
+    JetonsSession jetons = service.connecter("paul@sji.cm", MOT_DE_PASSE, null).session();
+
+    service.deconnecterParJeton(jetons.jetonRenouvellement());
+    service.deconnecterParJeton("inconnu");
+
+    assertThat(sessionsEnBase.getFirst().isRevoquee()).isTrue();
+    verifierJournal("DECONNEXION");
+    assertCode(() -> service.renouveler(jetons.jetonRenouvellement()), "SESSION_REVOQUEE");
+  }
+
+  // --- Outils ---
+
+  private String enregistrerApplication() {
+    doubleAuthentification = true;
+    String secret = Totp.nouveauSecret();
+    paul.preparerSecretTotp(chiffrement.chiffrer(secret));
+    paul.confirmerSecretTotp(maintenant());
+    return secret;
+  }
+
+  private String codeDe(String secret) {
+    return Totp.code(secret, horloge.instant());
+  }
+
+  private LocalDateTime maintenant() {
+    return LocalDateTime.ofInstant(horloge.instant(), ZoneOffset.UTC);
+  }
+
+  private void verifierJournal(String action) {
+    verify(audit, org.mockito.Mockito.atLeastOnce()).journaliser(eq(action), eq("Utilisateur"),
+        any(), any(), any(), any(), any(), any());
+  }
+
+  private static void assertCode(org.assertj.core.api.ThrowableAssert.ThrowingCallable appel,
+      String code) {
+    assertThatThrownBy(appel)
+        .isInstanceOf(ExceptionMetier.class)
+        .satisfies(e -> assertThat(((ExceptionMetier) e).getCode()).isEqualTo(code));
+  }
+
+  private JetonUtilisateurRepository jetonsEnMemoire() {
+    JetonUtilisateurRepository depot = mock(JetonUtilisateurRepository.class);
+    when(depot.save(any())).thenAnswer(i -> {
+      jetonsEnBase.add(i.getArgument(0));
+      return i.getArgument(0);
+    });
+    when(depot.findByEmpreinteAndType(any(), any())).thenAnswer(i -> jetonsEnBase.stream()
+        .filter(j -> j.getEmpreinte().equals(i.getArgument(0))
+            && j.getType() == i.getArgument(1))
+        .findFirst());
+    when(depot.findByUtilisateurIdAndTypeAndUtiliseFalse(anyLong(), any())).thenAnswer(i ->
+        jetonsEnBase.stream()
+            .filter(j -> j.getUtilisateur().getId().equals(i.getArgument(0))
+                && j.getType() == i.<TypeJeton>getArgument(1) && !j.isUtilise())
+            .toList());
+    return depot;
+  }
+
+  private SessionUtilisateurRepository sessionsEnMemoire() {
+    SessionUtilisateurRepository depot = mock(SessionUtilisateurRepository.class);
+    when(depot.save(any())).thenAnswer(i -> {
+      SessionUtilisateur session = i.getArgument(0);
+      ReflectionTestUtils.setField(session, "id", (long) sessionsEnBase.size() + 1);
+      sessionsEnBase.add(session);
+      return session;
+    });
+    when(depot.findById(any())).thenAnswer(i -> sessionsEnBase.stream()
+        .filter(s -> s.getId().equals(i.getArgument(0))).findFirst());
+    when(depot.findByEmpreinteJetonRenouvellement(any())).thenAnswer(i -> sessionsEnBase.stream()
+        .filter(s -> s.getEmpreinteJetonRenouvellement().equals(i.getArgument(0))).findFirst());
+    when(depot.findByEmpreinteJetonPrecedent(any())).thenAnswer(i -> sessionsEnBase.stream()
+        .filter(s -> i.getArgument(0).equals(s.getEmpreinteJetonPrecedent())).findFirst());
+    return depot;
+  }
+
+  /** Horloge que les tests font avancer. */
+  static final class HorlogeReglable extends Clock {
+
+    private Instant instant;
+
+    HorlogeReglable(Instant depart) {
+      this.instant = depart;
+    }
+
+    void avancer(Duration duree) {
+      instant = instant.plus(duree);
+    }
+
+    @Override
+    public ZoneId getZone() {
+      return ZoneOffset.UTC;
+    }
+
+    @Override
+    public Clock withZone(ZoneId zone) {
+      return this;
+    }
+
+    @Override
+    public Instant instant() {
+      return instant;
+    }
+  }
+}

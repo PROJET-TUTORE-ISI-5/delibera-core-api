@@ -36,9 +36,10 @@ class SecuriteIntegrationTest {
   }
 
   @Test
-  void avecUnJetonLesErreursSuiventLaRfc9457() throws Exception {
+  void unJetonSansSessionEstRefuseAuFormatRfc9457() throws Exception {
+    // Tout jeton d'accès porte la revendication « sid » (A8) : sans elle, 401.
     mockMvc.perform(get("/api/v1/route-inexistante").with(jwt().jwt(j -> j.claim("ecole", 1L))))
-        .andExpect(status().isNotFound())
+        .andExpect(status().isUnauthorized())
         .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
   }
 }

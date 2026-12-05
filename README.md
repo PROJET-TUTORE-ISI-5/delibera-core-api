@@ -149,7 +149,7 @@ Les règles complètes de contribution (branches, documentation de chaque foncti
 
 ## Configuration (profils `prod,docker`)
 
-Voir `.env.example`. Variables principales : `DELIBERA_DB_USER`, `DELIBERA_DB_PASSWORD`, `DELIBERA_JWT_SECRET` (au moins 32 caractères), `DELIBERA_CORS_ORIGINES`, `DELIBERA_SWAGGER` (`true` pour publier Swagger UI, masqué par défaut), `JAVA_TOOL_OPTIONS` (mémoire de la JVM), `DELIBERA_SMTP_HOST`, `DELIBERA_SMTP_PORT`, `DELIBERA_SMTP_USER`, `DELIBERA_SMTP_PASSWORD`, `DELIBERA_MAIL_EXPEDITEUR` (adresse d'expédition des courriels), `DELIBERA_CLE_CHIFFREMENT` (clé AES-256 de 32 octets en base64, par exemple `openssl rand -base64 32` ; sans elle, l'API démarre mais ne peut mettre aucun courriel en file). Dans un conteneur, la base est jointe par défaut à `jdbc:postgresql://postgres:5432/delibera` (`DELIBERA_DB_URL` pour changer).
+Voir `.env.example`. Variables principales : `DELIBERA_DB_USER`, `DELIBERA_DB_PASSWORD`, `DELIBERA_JWT_SECRET` (au moins 32 caractères), `DELIBERA_CORS_ORIGINES`, `DELIBERA_URL_CLIENT` (adresse du client web, reprise dans les liens des courriels), `DELIBERA_SWAGGER` (`true` pour publier Swagger UI, masqué par défaut), `JAVA_TOOL_OPTIONS` (mémoire de la JVM), `DELIBERA_SMTP_HOST`, `DELIBERA_SMTP_PORT`, `DELIBERA_SMTP_USER`, `DELIBERA_SMTP_PASSWORD`, `DELIBERA_MAIL_EXPEDITEUR` (adresse d'expédition des courriels), `DELIBERA_CLE_CHIFFREMENT` (clé AES-256 de 32 octets en base64, par exemple `openssl rand -base64 32` ; sans elle, l'API démarre mais ne peut mettre aucun courriel en file). Dans un conteneur, la base est jointe par défaut à `jdbc:postgresql://postgres:5432/delibera` (`DELIBERA_DB_URL` pour changer).
 
 ## Feuille de route
 
