@@ -20,6 +20,15 @@ final class AuthDto {
     }
   }
 
+  /** {@code POST /auth/activation} : jeton du lien et mot de passe choisi. */
+  record ActivationRequete(String jeton, String motDePasse) {
+
+    @Override
+    public String toString() {
+      return "ActivationRequete[…]";
+    }
+  }
+
   /** {@code POST /auth/code} et {@code /auth/enrolement/confirmation}. */
   record CodeRequete(String jetonEtape, String code) {
 

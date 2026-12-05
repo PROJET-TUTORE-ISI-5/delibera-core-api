@@ -11,7 +11,8 @@ Spécification : [`SPEC.md`](SPEC.md). Décisions : `docs/decisions/0001` à `00
 | Modèle de données (tables, entités, dépôts, permissions et rôles prédéfinis) | CU00, CU12, CU16, CU18 | Terminée | feature/securite-modele |
 | Connexion, étapes, sessions, renouvellement, déconnexion | CU00 | Terminée (sans test d'intégration) | feature/securite-connexion |
 | Réinitialisation du mot de passe | CU18 | À faire | — |
-| Gestion des utilisateurs, amorçage | CU12, décision 0003 | À faire | — |
+| Amorçage du premier administrateur de la plateforme, activation par lien | Décision 0003, CU12 (activation) | Terminée | feature/securite-amorcage |
+| Gestion des utilisateurs | CU12 | À faire | — |
 | Gestion des rôles | CU16 | À faire | — |
 | Contrôle d'accès A8 : session, compte et école (début de A8) | — | Terminée | feature/securite-connexion |
 | Contrôle d'accès A8 : permissions, périmètres, jury | — | À faire | — |
@@ -21,6 +22,7 @@ Spécification : [`SPEC.md`](SPEC.md). Décisions : `docs/decisions/0001` à `00
 | Verbe | Route | Accès | Réponse |
 | --- | --- | --- | --- |
 | POST | `/api/v1/auth/connexion` | publique | `SESSION_OUVERTE` (jeton d'accès, cookie) ou `ETAPE_REQUISE` (étape, `jetonEtape`, identité) |
+| POST | `/api/v1/auth/activation` | jeton du lien d'activation | comme `/connexion` (en général `ENROLEMENT_TOTP` si l'école exige la double authentification) |
 | POST | `/api/v1/auth/code` | jeton d'étape `CODE_TOTP` | idem |
 | POST | `/api/v1/auth/mot-de-passe-initial` | jeton d'étape `CHANGEMENT_MOT_DE_PASSE` | idem |
 | POST | `/api/v1/auth/enrolement` | jeton d'étape `ENROLEMENT_TOTP` | `{ secret, uri }` (le client dessine le QR code) |
@@ -59,6 +61,7 @@ Objet de valeur `Cible(ecoleId, cycleId, niveauId, deliberationId)` ; énumérat
 | `CODE_INVALIDE` | 422 | Code TOTP faux, avec `tentativesRestantes` |
 | `COMPTE_VERROUILLE` | 423 | Code TOTP faux de trop, avec `verrouilleJusqua` (UTC) |
 | `ENROLEMENT_NON_DEMARRE` | 409 | Confirmation sans QR code demandé |
+| `LIEN_INVALIDE` | 401 | Lien d'activation inconnu, expiré (72 h), déjà utilisé, remplacé par un plus récent, ou compte déjà activé |
 | `MOT_DE_PASSE_NON_CONFORME` | 422 | Avec `reglesNonRespectees` |
 | `SESSION_EXPIREE`, `SESSION_REVOQUEE`, `RENOUVELLEMENT_CONCURRENT` | 401 | Renouvellement et requêtes authentifiées |
 | `ORIGINE_NON_AUTORISEE` | 403 | `/renouvellement` ou `/deconnexion` avec le cookie, sans `Origin` autorisée |
@@ -76,12 +79,17 @@ Objet de valeur `Cible(ecoleId, cycleId, niveauId, deliberationId)` ; énumérat
 | `SessionUtilisateurTest` | Inactivité 30 min, durée maximale 12 h, révocation, rotation, réemploi après 10 s |
 
 | `AuthServiceImplTest` | Parcours complet de CU00 : réponses neutres, verrouillage et courriel unique, désactivation et suspension, code TOTP, ordre des étapes, enrôlement, jeton d'étape (étape, expiration, remplacement, révocation), rotation, renouvellement concurrent, réemploi, 30 min, 12 h, déconnexion |
+| `AmorcageAdministrateurTest` | Création, variables ignorées si un administrateur existe, nouveau lien si non activé et sans lien valable, valeurs absentes ou invalides, adresse déjà prise, démarrage jamais bloqué |
+| `EmissionLienActivationTest` | 72 h, lien et courriel, un nouveau lien annule les précédents |
 | `VerificationSessionTest` | Contrôle de session de chaque requête |
 | `TotpTest` | Vecteurs de la RFC 6238, tolérance d'un pas, base32, URI `otpauth://` |
 | `PolitiqueMotDePasseTest` | Chaque règle, 72 octets, identité sans casse ni accents |
 | `JetonsAleatoiresTest`, `FormatDatesTest` | Aléa et SHA-256 ; dates des courriels dans le fuseau de l'école |
 
 `SecuriteIntegrationTest` (Testcontainers) : V4 et V5 ont été appliquées sur PostgreSQL le 05/12/2026, quand Docker tournait. **V6, le démarrage avec les nouveaux beans et les routes `/auth/**` ne sont pas vérifiés sur PostgreSQL** (Docker arrêté) ; le test attend maintenant 401 pour un jeton sans `sid`.
+
+## Amorçage (décision 0003)
+`AmorcageAdministrateur` (`ApplicationRunner`, après Flyway) lit `delibera.amorcage.*` (`DELIBERA_ADMIN_EMAIL`, `DELIBERA_ADMIN_PRENOM`, `DELIBERA_ADMIN_NOM`). Le lien d'activation est `DELIBERA_URL_CLIENT` + `/activation?jeton=…` ; il est émis par `EmissionLienActivation`, qui servira aussi à CU12 et CU18. Les journaux ne contiennent ni l'adresse ni le jeton.
 
 ## Écarts avec le SPEC.md
 - `enregistrerEchec(maxEchecs, duree, maintenant)` et `changerMotDePasse(empreinte, maintenant)` reçoivent l'heure courante (horloge injectée par les services, comme `Courriel`). `enregistrerEchec` renvoie vrai quand il verrouille le compte, pour l'e-mail « Compte verrouillé ».
@@ -96,4 +104,7 @@ Objet de valeur `Cible(ecoleId, cycleId, niveauId, deliberationId)` ; énumérat
 - `ExceptionMetier` peut porter des propriétés en plus de `code` (`tentativesRestantes`, `reglesNonRespectees`, `verrouilleJusqua`), reprises par `GestionnaireErreurs`.
 - M2 : `EcoleService.infos(ecoleId)` (nom, sigle, fuseau, état, double authentification), pour l'identité, l'émetteur TOTP « Délibéra (SJI) » et les dates des courriels.
 - Un code TOTP juste peut resservir dans sa fenêtre de 90 s (pas de mémoire du dernier pas utilisé).
+- `activer(jeton, motDePasse)` est dans `AuthService`, et non dans `UtilisateurService` (qui n'existe pas encore) : l'activation est la première étape du parcours de connexion, dont elle réutilise les étapes et l'ouverture de session.
+- Code d'erreur ajouté `LIEN_INVALIDE` (401) et action de journal `COMPTE_ACTIVE`.
+- Le jeton est dans la chaîne de requête du lien (`?jeton=`) : Nginx ne doit pas journaliser les requêtes du client avec leur chaîne de requête (le client appelle ensuite l'API avec le jeton dans le corps).
 - Jetons et sessions ne sont pas en cascade depuis `Utilisateur` (pas de collection chargée) : ils ont leurs propres dépôts.

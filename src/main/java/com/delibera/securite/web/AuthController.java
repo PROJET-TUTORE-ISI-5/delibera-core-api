@@ -9,6 +9,7 @@ import com.delibera.securite.service.EmetteurJetonAcces;
 import com.delibera.securite.service.EnrolementTotp;
 import com.delibera.securite.service.JetonsSession;
 import com.delibera.securite.service.ResultatConnexion;
+import com.delibera.securite.web.AuthDto.ActivationRequete;
 import com.delibera.securite.web.AuthDto.CodeRequete;
 import com.delibera.securite.web.AuthDto.ConnexionReponse;
 import com.delibera.securite.web.AuthDto.ConnexionRequete;
@@ -59,6 +60,12 @@ class AuthController {
   ResponseEntity<ConnexionReponse> connecter(@Valid @RequestBody ConnexionRequete requete,
       HttpServletRequest http) {
     return repondre(auth.connecter(requete.email(), requete.motDePasse(), http.getRemoteAddr()));
+  }
+
+  @PostMapping("/activation")
+  @Operation(summary = "Activer un compte avec son lien et choisir le mot de passe")
+  ResponseEntity<ConnexionReponse> activer(@RequestBody ActivationRequete requete) {
+    return repondre(auth.activer(requete.jeton(), requete.motDePasse()));
   }
 
   @PostMapping("/code")

@@ -290,6 +290,79 @@ class AuthServiceImplTest {
     verify(ecoles, never()).estActive(isNull());
   }
 
+  // --- Activation ---
+
+  @Test
+  void lActivationDefinitLeMotDePasseEtOuvreLaSession() {
+    Utilisateur nouveau = nouveauCompte(null);
+    String lien = lienActivation(nouveau);
+
+    ResultatConnexion resultat = service.activer(lien, "Nouveau2026x");
+
+    assertThat(resultat.estOuverte()).isTrue();
+    assertThat(encodeur.matches("Nouveau2026x", nouveau.getMotDePasseHache())).isTrue();
+    verifierJournal("COMPTE_ACTIVE");
+    assertCode(() -> service.activer(lien, "Nouveau2026x"), "LIEN_INVALIDE");
+  }
+
+  @Test
+  void lActivationDansUneEcoleExigeantLaDoubleAuthentificationDemandeLEnrolement() {
+    doubleAuthentification = true;
+    Utilisateur nouveau = nouveauCompte(ECOLE);
+
+    ResultatConnexion resultat = service.activer(lienActivation(nouveau), "Nouveau2026x");
+
+    assertThat(resultat.etape()).isEqualTo(EtapeConnexion.ENROLEMENT_TOTP);
+    assertThat(sessionsEnBase).isEmpty();
+  }
+
+  @Test
+  void unMotDePasseNonConformeLaisseLeLienValable() {
+    Utilisateur nouveau = nouveauCompte(null);
+    String lien = lienActivation(nouveau);
+
+    assertThatThrownBy(() -> service.activer(lien, "nouveau2026"))
+        .isInstanceOf(MotDePasseNonConformeException.class);
+    assertThatThrownBy(() -> service.activer(lien, "Neo-Phyte2026"))
+        .isInstanceOf(MotDePasseNonConformeException.class);
+
+    assertThat(service.activer(lien, "Kilimandj4").estOuverte()).isTrue();
+  }
+
+  @Test
+  void unLienExpireInconnuOuDUnCompteDejaActiveEstRefuse() {
+    Utilisateur nouveau = nouveauCompte(null);
+    String lien = lienActivation(nouveau);
+    horloge.avancer(Duration.ofHours(72));
+
+    assertCode(() -> service.activer(lien, "Nouveau2026x"), "LIEN_INVALIDE");
+    assertCode(() -> service.activer("inconnu", "Nouveau2026x"), "LIEN_INVALIDE");
+    assertCode(() -> service.activer(null, "Nouveau2026x"), "LIEN_INVALIDE");
+    assertCode(() -> service.activer(lienActivation(paul), "Nouveau2026x"), "LIEN_INVALIDE");
+  }
+
+  @Test
+  void unCompteDesactiveNePeutPasEtreActive() {
+    Utilisateur nouveau = nouveauCompte(ECOLE);
+    nouveau.desactiver();
+
+    assertCode(() -> service.activer(lienActivation(nouveau), "Nouveau2026x"),
+        "COMPTE_DESACTIVE");
+  }
+
+  private Utilisateur nouveauCompte(Long ecoleId) {
+    Utilisateur nouveau = new Utilisateur("neo@sji.cm", "Néo", "Phyte", ecoleId);
+    ReflectionTestUtils.setField(nouveau, "id", 3L);
+    return nouveau;
+  }
+
+  private String lienActivation(Utilisateur utilisateur) {
+    String jeton = JetonsAleatoires.nouveau();
+    jetonsEnBase.add(new JetonUtilisateur(utilisateur, TypeJeton.ACTIVATION,
+        JetonsAleatoires.empreinte(jeton), maintenant().plusHours(72)));
+    return jeton;
+  }
+
   // --- Renouvellement ---
 
   @Test
