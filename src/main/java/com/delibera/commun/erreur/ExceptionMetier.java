@@ -1,5 +1,8 @@
 package com.delibera.commun.erreur;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 
 /**
@@ -13,6 +16,7 @@ public abstract class ExceptionMetier extends RuntimeException {
   private final HttpStatus statut;
   private final String titre;
   private final String code;
+  private final Map<String, Object> proprietes = new LinkedHashMap<>();
 
   protected ExceptionMetier(HttpStatus statut, String titre, String code, String message) {
     super(message);
@@ -31,5 +35,18 @@ public abstract class ExceptionMetier extends RuntimeException {
 
   public String getCode() {
     return code;
+  }
+
+  /**
+   * Ajoute une propriété à la réponse, à côté de {@code code} (par exemple
+   * {@code tentativesRestantes}). Jamais de mot de passe, de jeton ni de secret.
+   */
+  protected void ajouterPropriete(String nom, Object valeur) {
+    proprietes.put(nom, valeur);
+  }
+
+  /** Propriétés supplémentaires de la réponse. */
+  public Map<String, Object> getProprietes() {
+    return Collections.unmodifiableMap(proprietes);
   }
 }

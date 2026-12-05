@@ -43,6 +43,18 @@ class JetonUtilisateurTest {
   }
 
   @Test
+  void unJetonDEtapePorteSonEtape() {
+    JetonUtilisateur etape = JetonUtilisateur.etape(paul, EtapeConnexion.CODE_TOTP,
+        "b".repeat(64), T0.plusMinutes(5));
+
+    assertThat(etape.getType()).isEqualTo(TypeJeton.ETAPE_CONNEXION);
+    assertThat(etape.getEtape()).isEqualTo(EtapeConnexion.CODE_TOTP);
+    assertThat(jeton().getEtape()).isNull();
+    assertThatThrownBy(() -> new JetonUtilisateur(paul, TypeJeton.ETAPE_CONNEXION,
+        "c".repeat(64), T0)).isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
   void unJetonRevoqueNEstPlusValide() {
     JetonUtilisateur jeton = jeton();
 

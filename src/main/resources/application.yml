@@ -58,7 +58,21 @@ delibera:
     jwt-secret: ${DELIBERA_JWT_SECRET:}
     duree-jeton-acces: 15m
     inactivite-max: 30m
+    duree-max-session: 12h
+    delai-renouvellement-concurrent: 10s
+    duree-jeton-etape: 5m
+    max-echecs: 5
+    duree-verrouillage: 15m
     origines-autorisees: ${DELIBERA_CORS_ORIGINES:}
+    # Adresse du client web, pour les liens des courriels (mot de passe oublié, activation).
+    url-client: ${DELIBERA_URL_CLIENT:http://localhost:5173}
+    fuseau-horaire-plateforme: Africa/Douala
+    mot-de-passe:
+      longueur-min: 10
+      longueur-max: 64
+      majuscule: true
+      minuscule: true
+      chiffre: true
   # Clé AES-256 (32 octets en base64) : variables des courriels en attente (M10), secrets TOTP (M1).
   chiffrement:
     cle: ${DELIBERA_CLE_CHIFFREMENT:}
