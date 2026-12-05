@@ -42,6 +42,13 @@ public class EchecAuthentificationException extends ExceptionMetier {
         "JETON_ETAPE_INVALIDE", "Cette étape a expiré. Reconnectez-vous.");
   }
 
+  /** Lien d'activation inconnu, expiré, déjà utilisé, remplacé, ou compte déjà activé. */
+  public static EchecAuthentificationException lienInvalide() {
+    return new EchecAuthentificationException(HttpStatus.UNAUTHORIZED, "Lien expiré",
+        "LIEN_INVALIDE", "Ce lien n'est plus valable. Demandez-en un nouveau depuis « Mot de passe "
+        + "oublié ? » ou auprès de l'administrateur de votre école.");
+  }
+
   /** Code TOTP faux, avec le nombre d'essais restants avant le verrouillage. */
   public static EchecAuthentificationException codeInvalide(int tentativesRestantes) {
     EchecAuthentificationException exception = new EchecAuthentificationException(

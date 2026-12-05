@@ -73,6 +73,11 @@ delibera:
       majuscule: true
       minuscule: true
       chiffre: true
+  # Premier administrateur de la plateforme, créé au démarrage s'il n'en existe aucun (décision 0003).
+  amorcage:
+    email: ${DELIBERA_ADMIN_EMAIL:}
+    prenom: ${DELIBERA_ADMIN_PRENOM:}
+    nom: ${DELIBERA_ADMIN_NOM:}
   # Clé AES-256 (32 octets en base64) : variables des courriels en attente (M10), secrets TOTP (M1).
   chiffrement:
     cle: ${DELIBERA_CLE_CHIFFREMENT:}

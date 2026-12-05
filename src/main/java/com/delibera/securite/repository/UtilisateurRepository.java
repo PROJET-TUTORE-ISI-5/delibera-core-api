@@ -22,10 +22,10 @@ public interface UtilisateurRepository extends JpaRepository<Utilisateur, Long> 
 
   List<Utilisateur> findByEcoleIdOrderByNomAscPrenomAsc(Long ecoleId);
 
-  /** Existence d'un administrateur de la plateforme (amorçage, décision 0003). */
+  /** Administrateurs de la plateforme : comptes sans école qui portent le rôle prédéfini. */
   @Query("""
-      select count(u) > 0 from Utilisateur u join u.affectations a
-      where u.ecoleId is null and a.role.predefini = true and a.role.code = 'ADMIN_PLATEFORME'
+      select distinct u from Utilisateur u join u.affectations a
+      where u.ecoleId is null and a.role.ecoleId is null and a.role.code = 'ADMIN_PLATEFORME'
       """)
-  boolean existeAdministrateurPlateforme();
+  List<Utilisateur> administrateursPlateforme();
 }
