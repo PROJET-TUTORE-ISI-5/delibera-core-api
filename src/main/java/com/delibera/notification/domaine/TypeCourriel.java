@@ -1,0 +1,32 @@
+package com.delibera.notification.domaine;
+
+/**
+ * Types de courriels envoyés par la plateforme (SPEC M10, section 2 ; maquettes Figma « Modèles
+ * des e-mails »). Chaque type a trois modèles Thymeleaf dans {@code modeles-courriel/} :
+ * {@code <modele>.objet.txt} (objet), {@code <modele>.html} et {@code <modele>.txt}.
+ *
+ * <p>Variables communes : {@code nomComplet}, {@code email} (adresse du compte, rappelée dans le
+ * message), {@code nomEcole} et {@code sigleEcole} (facultatifs : absents pour un compte de la
+ * plateforme). Les dates et heures sont fournies déjà mises en forme dans le fuseau de l'école,
+ * par exemple « 4 décembre 2026 à 10 h 12 » ou « 10 h 42 ».
+ *
+ * <p>{@code DESIGNATION_JURY} viendra avec CU17.
+ */
+public enum TypeCourriel {
+  /** Variables propres : {@code lien}, {@code dateLimite}, {@code doubleAuthentification}. */
+  ACTIVATION("activation"),
+  /** Variables propres : {@code lien}, {@code demandeLe}, {@code heureLimite}. */
+  REINITIALISATION("reinitialisation"),
+  /** Variables propres : {@code verrouilleLe}, {@code heureFin}, {@code lienMotDePasseOublie}. */
+  COMPTE_VERROUILLE("compte-verrouille");
+
+  private final String modele;
+
+  TypeCourriel(String modele) {
+    this.modele = modele;
+  }
+
+  public String modele() {
+    return modele;
+  }
+}

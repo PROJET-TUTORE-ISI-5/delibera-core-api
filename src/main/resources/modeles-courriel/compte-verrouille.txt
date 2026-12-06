@@ -1,0 +1,12 @@
+Bonjour [[${nomComplet}]],
+
+Après 5 tentatives de connexion échouées, votre compte Délibéra ([[${email}]]) a été verrouillé le [[${verrouilleLe}]]. Il se déverrouillera tout seul à [[${heureFin}]] : vous n’avez rien à faire.
+
+C’était vous ? Reconnectez-vous à partir de [[${heureFin}]]. Mot de passe oublié ? Vous pouvez déjà en demander un nouveau :
+[[${lienMotDePasseOublie}]]
+Le verrouillage reste actif jusqu’à [[${heureFin}]].
+
+Ce n’était pas vous ? Quelqu’un essaie peut-être d’accéder à votre compte. Changez votre mot de passe après le déverrouillage et prévenez l’administrateur de votre école, qui voit ces tentatives dans le journal d’audit.
+
+--
+[# th:if="${nomEcole}"]Message automatique envoyé par Délibéra pour [[${nomEcole}]]. Ne répondez pas : cette adresse n’est pas lue. Une question ? Contactez l’administrateur de votre école.[/][# th:unless="${nomEcole}"]Message automatique envoyé par Délibéra. Ne répondez pas : cette adresse n’est pas lue.[/]

@@ -1,4 +1,4 @@
-package com.delibera.ecole.depot;
+package com.delibera.ecole.repository;
 
 import com.delibera.ecole.domaine.Ecole;
 import org.springframework.data.jpa.repository.JpaRepository;

@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width"><title>Délibéra</title></head>
+<body style="margin:0;padding:24px 0;background:#f3f4f6;font-family:Inter,Arial,Helvetica,sans-serif;color:#111827;">
+<table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" style="width:600px;max-width:100%;background:#ffffff;border-top:4px solid #2f5ae5;border-radius:12px;">
+<tr><td style="padding:32px 40px 0 40px;"><table th:replace="~{commun.html :: entete}"></table></td></tr>
+<tr><td style="padding:20px 40px 0 40px;"><div style="border-top:1px solid #e5e7eb;"></div></td></tr>
+<tr><td style="padding:20px 40px 0 40px;font-size:15px;line-height:1.5;">
+<h1 style="margin:0 0 20px 0;font-size:24px;line-height:1.25;color:#111827;">Activez votre compte</h1>
+<p style="margin:0 0 20px 0;"> Bonjour <span th:text="${nomComplet}">Joseph Nana</span>,</p>
+<p th:if="${nomEcole}" style="margin:0 0 20px 0;">L’administrateur de <span th:text="${nomEcole}">école</span> a créé votre compte Délibéra (<span th:text="${email}">e-mail</span>). Pour l’activer, choisissez votre mot de passe.</p>
+<p th:unless="${nomEcole}" style="margin:0 0 20px 0;">Votre compte Délibéra (<span th:text="${email}">e-mail</span>) a été créé. Pour l’activer, choisissez votre mot de passe.</p>
+<div th:replace="~{commun.html :: bouton('Activer mon compte', ${lien})}"></div>
+<div style="margin:0 0 20px 0;padding:12px 16px;background:#eef2ff;border-radius:8px;">
+<p style="margin:0 0 4px 0;font-size:14px;font-weight:bold;">Lien valable 72 heures, jusqu’au <span th:text="${dateLimite}">date</span></p>
+<p style="margin:0;font-size:14px;line-height:1.5;">Il ne sert qu’une fois. Passé ce délai, cliquez sur « Mot de passe oublié ? » sur la page de connexion : vous recevrez un nouveau lien d’activation. Vous pouvez aussi le demander à l’administrateur de votre école.</p>
+</div>
+<p th:if="${doubleAuthentification}" style="margin:0 0 20px 0;color:#4b5563;"><span th:text="${nomEcole}">école</span> exige la double authentification : à votre première connexion, vous enregistrerez une application d’authentification (Google Authenticator, Microsoft Authenticator…).</p>
+<p style="margin:0 0 20px 0;color:#4b5563;"> Vous n’attendiez pas ce message ? Ignorez-le : sans activation, le compte reste inutilisable.</p>
+</td></tr>
+<tr><td style="padding:0 40px;"><div style="border-top:1px solid #e5e7eb;"></div></td></tr>
+<tr><td style="padding:20px 40px 32px 40px;"><div th:replace="~{commun.html :: pied}"></div></td></tr>
+</table>
+</body>
+</html>

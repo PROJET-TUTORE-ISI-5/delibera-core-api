@@ -1,0 +1,110 @@
+# M1 – Sécurité et accès
+
+## Rôle
+Connexion (mot de passe, double authentification), sessions, activation et réinitialisation ; comptes, rôles, permissions et affectations ; contrôle d'accès de chaque requête (algorithme A8).
+
+Spécification : [`SPEC.md`](SPEC.md). Décisions : `docs/decisions/0001` à `0004` et `0006`.
+
+## Fonctionnalités
+| Fonctionnalité | Cas d'utilisation | État | Branche |
+| --- | --- | --- | --- |
+| Modèle de données (tables, entités, dépôts, permissions et rôles prédéfinis) | CU00, CU12, CU16, CU18 | Terminée | feature/securite-modele |
+| Connexion, étapes, sessions, renouvellement, déconnexion | CU00 | Terminée (sans test d'intégration) | feature/securite-connexion |
+| Réinitialisation du mot de passe | CU18 | À faire | — |
+| Amorçage du premier administrateur de la plateforme, activation par lien | Décision 0003, CU12 (activation) | Terminée | feature/securite-amorcage |
+| Gestion des utilisateurs | CU12 | À faire | — |
+| Gestion des rôles | CU16 | À faire | — |
+| Contrôle d'accès A8 : session, compte et école (début de A8) | — | Terminée | feature/securite-connexion |
+| Contrôle d'accès A8 : permissions, périmètres, jury | — | À faire | — |
+| Mon compte | [Proposition] | À faire | — |
+
+## Routes de l'API
+| Verbe | Route | Accès | Réponse |
+| --- | --- | --- | --- |
+| POST | `/api/v1/auth/connexion` | publique | `SESSION_OUVERTE` (jeton d'accès, cookie) ou `ETAPE_REQUISE` (étape, `jetonEtape`, identité) |
+| POST | `/api/v1/auth/activation` | jeton du lien d'activation | comme `/connexion` (en général `ENROLEMENT_TOTP` si l'école exige la double authentification) |
+| POST | `/api/v1/auth/code` | jeton d'étape `CODE_TOTP` | idem |
+| POST | `/api/v1/auth/mot-de-passe-initial` | jeton d'étape `CHANGEMENT_MOT_DE_PASSE` | idem |
+| POST | `/api/v1/auth/enrolement` | jeton d'étape `ENROLEMENT_TOTP` | `{ secret, uri }` (le client dessine le QR code) |
+| POST | `/api/v1/auth/enrolement/confirmation` | jeton d'étape `ENROLEMENT_TOTP` | comme `/connexion` |
+| POST | `/api/v1/auth/renouvellement` | cookie `delibera_renouvellement`, `Origin` autorisée | `{ jetonAcces, expireDans }` et nouveau cookie |
+| POST | `/api/v1/auth/deconnexion` | cookie (`Origin` autorisée) ou jeton d'accès | 204, cookie effacé |
+
+Cookie : `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api/v1/auth`, `Max-Age` = temps restant avant les 12 h de la session. Le jeton de renouvellement n'est jamais dans un corps de réponse.
+
+**Chaque requête authentifiée** (hors `/api/v1/auth/**`) passe par `VerificationSessionFilter` : jeton avec `sid`, session ni révoquée, ni inactive depuis 30 min, ni ouverte depuis plus de 12 h, compte et école actifs ; sinon 401 `SESSION_EXPIREE` ou `SESSION_REVOQUEE`. La requête compte comme activité (mise à jour sans verrou optimiste).
+
+## Modèle
+Toutes les entités héritent de `EntiteBase`, pas de `EntiteEcole` : l'école est facultative (administrateur de la plateforme, rôles prédéfinis). **Le filtre d'isolation ne s'applique pas** : chaque requête filtre `ecoleId` explicitement (méthodes `…EcoleId…`, `visiblesPar`).
+
+| Entité | Table | Points notables |
+| --- | --- | --- |
+| `Utilisateur` | `utilisateur` | E-mail en minuscules, index unique `lower(email)` (décision 0006). Verrouillage, mot de passe, secret TOTP et secret en attente. Compose ses `AffectationRole` (`affecter`, `retirerAffectation`) |
+| `Role` | `role`, `role_permission` | Prédéfini ⇔ sans école (contrainte `ck_role_predefini`). Code unique par école (`unique nulls not distinct`). `ECOLE_GERER` jamais accordée à une école |
+| `Permission` | `permission` | `@Immutable` : les 18 permissions viennent de la migration |
+| `AffectationRole` | `affectation_role` | Périmètre `ECOLE` (sans identifiant), `CYCLE` ou `NIVEAU` ; `perimetre_id` sans clé étrangère (décision 0002). `estValide(jour)`, `couvre(cible)` |
+| `JetonUtilisateur` | `jeton_utilisateur` | Empreinte SHA-256 unique ; `consommer`, `revoquer` |
+| `SessionUtilisateur` | `session_utilisateur` | Empreintes du jeton courant et du précédent ; `estActive`, `renouveler`, `estReemploiTardif`, `revoquer` |
+
+`JetonUtilisateur.etape` (migration `V6__ajouter_etape_jeton_utilisateur.sql`) : un jeton d'étape désigne l'étape qu'il ouvre, et chaque route n'accepte que le jeton de son étape.
+
+Objet de valeur `Cible(ecoleId, cycleId, niveauId, deliberationId)` ; énumérations `TypePerimetre`, `TypeJeton` (avec sa durée par défaut), `EtapeConnexion`.
+
+**Migrations** : `V4__creer_tables_securite.sql` (tables, séquences, contraintes) et `V5__inserer_permissions_et_roles_predefinis.sql` (18 permissions, 4 rôles prédéfinis : `ADMIN_PLATEFORME`, `ADMIN_ECOLE`, `GESTIONNAIRE_ACADEMIQUE`, `AUDITEUR`). Les libellés des permissions sont provisoires.
+
+## Codes d'erreur (connexion et sessions)
+| Code | Statut | Quand |
+| --- | --- | --- |
+| `IDENTIFIANTS_INVALIDES` | 401 | Réponse neutre : adresse inconnue ou mal formée, mot de passe faux, compte non activé, compte verrouillé (même avec le bon mot de passe) |
+| `COMPTE_DESACTIVE`, `ECOLE_SUSPENDUE` | 403 | Seulement après un mot de passe juste |
+| `JETON_ETAPE_INVALIDE` | 401 | Jeton d'étape absent, inconnu, expiré (5 min), consommé, révoqué ou d'une autre étape |
+| `CODE_INVALIDE` | 422 | Code TOTP faux, avec `tentativesRestantes` |
+| `COMPTE_VERROUILLE` | 423 | Code TOTP faux de trop, avec `verrouilleJusqua` (UTC) |
+| `ENROLEMENT_NON_DEMARRE` | 409 | Confirmation sans QR code demandé |
+| `LIEN_INVALIDE` | 401 | Lien d'activation inconnu, expiré (72 h), déjà utilisé, remplacé par un plus récent, ou compte déjà activé |
+| `MOT_DE_PASSE_NON_CONFORME` | 422 | Avec `reglesNonRespectees` |
+| `SESSION_EXPIREE`, `SESSION_REVOQUEE`, `RENOUVELLEMENT_CONCURRENT` | 401 | Renouvellement et requêtes authentifiées |
+| `ORIGINE_NON_AUTORISEE` | 403 | `/renouvellement` ou `/deconnexion` avec le cookie, sans `Origin` autorisée |
+
+## Codes d'erreur (domaine)
+`EMAIL_INVALIDE`, `NOM_OBLIGATOIRE`, `PRENOM_OBLIGATOIRE`, `CODE_OBLIGATOIRE`, `LIBELLE_OBLIGATOIRE`, `PERMISSION_RESERVEE_PLATEFORME`, `ROLE_PREDEFINI_NON_MODIFIABLE`, `ROLE_HORS_ECOLE`, `ROLE_INCOMPATIBLE`, `PERIMETRE_INVALIDE`, `DATE_DEBUT_OBLIGATOIRE`, `PERIODE_INVALIDE` (tous `RegleMetierException`, 422).
+
+## Tests
+| Classe | Ce qu'elle couvre |
+| --- | --- |
+| `UtilisateurTest` | E-mail normalisé, verrouillage au 5e échec et reprise du compteur, déverrouillage, mot de passe, secret TOTP en attente, affectations compatibles |
+| `RoleTest` | Accorder, retirer, `ECOLE_GERER` refusée, lecture seule des prédéfinis, duplication |
+| `AffectationRoleTest` | Période (bornes comprises), `couvre` pour école, cycle et niveau, cohérence du périmètre |
+| `JetonUtilisateurTest` | Durées, expiration, usage unique, révocation |
+| `SessionUtilisateurTest` | Inactivité 30 min, durée maximale 12 h, révocation, rotation, réemploi après 10 s |
+
+| `AuthServiceImplTest` | Parcours complet de CU00 : réponses neutres, verrouillage et courriel unique, désactivation et suspension, code TOTP, ordre des étapes, enrôlement, jeton d'étape (étape, expiration, remplacement, révocation), rotation, renouvellement concurrent, réemploi, 30 min, 12 h, déconnexion |
+| `AmorcageAdministrateurTest` | Création, variables ignorées si un administrateur existe, nouveau lien si non activé et sans lien valable, valeurs absentes ou invalides, adresse déjà prise, démarrage jamais bloqué |
+| `EmissionLienActivationTest` | 72 h, lien et courriel, un nouveau lien annule les précédents |
+| `VerificationSessionTest` | Contrôle de session de chaque requête |
+| `TotpTest` | Vecteurs de la RFC 6238, tolérance d'un pas, base32, URI `otpauth://` |
+| `PolitiqueMotDePasseTest` | Chaque règle, 72 octets, identité sans casse ni accents |
+| `JetonsAleatoiresTest`, `FormatDatesTest` | Aléa et SHA-256 ; dates des courriels dans le fuseau de l'école |
+
+`SecuriteIntegrationTest` (Testcontainers) : V4 et V5 ont été appliquées sur PostgreSQL le 05/12/2026, quand Docker tournait. **V6, le démarrage avec les nouveaux beans et les routes `/auth/**` ne sont pas vérifiés sur PostgreSQL** (Docker arrêté) ; le test attend maintenant 401 pour un jeton sans `sid`.
+
+## Amorçage (décision 0003)
+`AmorcageAdministrateur` (`ApplicationRunner`, après Flyway) lit `delibera.amorcage.*` (`DELIBERA_ADMIN_EMAIL`, `DELIBERA_ADMIN_PRENOM`, `DELIBERA_ADMIN_NOM`). Le lien d'activation est `DELIBERA_URL_CLIENT` + `/activation?jeton=…` ; il est émis par `EmissionLienActivation`, qui servira aussi à CU12 et CU18. Les journaux ne contiennent ni l'adresse ni le jeton.
+
+## Écarts avec le SPEC.md
+- `enregistrerEchec(maxEchecs, duree, maintenant)` et `changerMotDePasse(empreinte, maintenant)` reçoivent l'heure courante (horloge injectée par les services, comme `Courriel`). `enregistrerEchec` renvoie vrai quand il verrouille le compte, pour l'e-mail « Compte verrouillé ».
+- Après la fin d'un verrouillage, le compteur d'échecs repart de zéro au premier nouvel échec.
+- `Role.dupliquer(code, libelle, ecoleId)` au lieu de `dupliquer(code)` : la copie a besoin d'un libellé et d'une école.
+- Méthodes ajoutées : `Utilisateur.preparerSecretTotp`, `confirmerSecretTotp`, `affecter`, `desactiver`, `reactiver`, `modifier`, `tentativesRestantes` ; `JetonUtilisateur.revoquer` (même colonne `utilise`) ; `SessionUtilisateur.estReemploiTardif`, `enregistrerActivite`, `finAuPlusTard`.
+- `Utilisateur.affecter` refuse le rôle de la plateforme à un compte d'école, et tout autre rôle à un compte sans école.
+- `AuthService.connecter(email, motDePasse, adresseIp)` lit l'appareil (`User-Agent`) dans la requête ; `deconnecterParJeton` est ajoutée pour la déconnexion par cookie.
+- Colonne `etape` sur `jeton_utilisateur` (V6, validée le 05/12/2026, reportée dans le SPEC) : sans elle, `/auth/mot-de-passe-initial` accepterait un jeton délivré pour `/auth/code`, et le code TOTP pourrait être sauté. L'étape suivante est calculée parmi les étapes **après** celle qui vient d'être franchie.
+- `RENOUVELLEMENT_CONCURRENT` n'efface pas le cookie (validé le 05/12/2026, reporté dans le SPEC) : l'autre onglet vient de poser le bon, et l'effacer forcerait une reconnexion. Deux renouvellements strictement simultanés (verrou optimiste) reçoivent aussi `RENOUVELLEMENT_CONCURRENT`.
+- Actions de journal ajoutées : `APPLICATION_AUTHENTIFICATION_ENREGISTREE` (premier enrôlement), et `MOT_DE_PASSE_CHANGE` pour le changement imposé. Pas de journal pour une demande d'enrôlement non confirmée.
+- `ExceptionMetier` peut porter des propriétés en plus de `code` (`tentativesRestantes`, `reglesNonRespectees`, `verrouilleJusqua`), reprises par `GestionnaireErreurs`.
+- M2 : `EcoleService.infos(ecoleId)` (nom, sigle, fuseau, état, double authentification), pour l'identité, l'émetteur TOTP « Délibéra (SJI) » et les dates des courriels.
+- Un code TOTP juste peut resservir dans sa fenêtre de 90 s (pas de mémoire du dernier pas utilisé).
+- `activer(jeton, motDePasse)` est dans `AuthService`, et non dans `UtilisateurService` (qui n'existe pas encore) : l'activation est la première étape du parcours de connexion, dont elle réutilise les étapes et l'ouverture de session.
+- Code d'erreur ajouté `LIEN_INVALIDE` (401) et action de journal `COMPTE_ACTIVE`.
+- Le jeton est dans la chaîne de requête du lien (`?jeton=`) : Nginx ne doit pas journaliser les requêtes du client avec leur chaîne de requête (le client appelle ensuite l'API avec le jeton dans le corps).
+- Jetons et sessions ne sont pas en cascade depuis `Utilisateur` (pas de collection chargée) : ils ont leurs propres dépôts.

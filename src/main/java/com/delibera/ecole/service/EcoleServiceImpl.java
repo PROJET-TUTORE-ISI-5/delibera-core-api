@@ -1,8 +1,10 @@
 package com.delibera.ecole.service;
 
 import com.delibera.commun.erreur.RessourceIntrouvableException;
-import com.delibera.ecole.depot.EcoleRepository;
 import com.delibera.ecole.domaine.Ecole;
+import com.delibera.ecole.repository.EcoleRepository;
+import java.util.Optional;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,5 +35,15 @@ class EcoleServiceImpl implements EcoleService {
     return ecoles.findById(ecoleId)
         .map(Ecole::isDoubleAuthentification)
         .orElseThrow(() -> new RessourceIntrouvableException("École", ecoleId));
+  }
+
+  @Override
+  public Optional<InfosEcole> infos(Long ecoleId) {
+    if (ecoleId == null) {
+      return Optional.empty();
+    }
+    return ecoles.findById(ecoleId).map(ecole -> new InfosEcole(ecole.getId(), ecole.getNom(),
+        ecole.getSigle(), ecole.getFuseauHoraire(), ecole.estActive(),
+        ecole.isDoubleAuthentification()));
   }
 }

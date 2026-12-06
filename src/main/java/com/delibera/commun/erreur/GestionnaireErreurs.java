@@ -23,8 +23,10 @@ public class GestionnaireErreurs extends ResponseEntityExceptionHandler {
 
   @ExceptionHandler(ExceptionMetier.class)
   ProblemDetail traiterExceptionMetier(ExceptionMetier exception) {
-    return probleme(exception.getStatut(), exception.getTitre(), exception.getCode(),
-        exception.getMessage());
+    ProblemDetail probleme = probleme(exception.getStatut(), exception.getTitre(),
+        exception.getCode(), exception.getMessage());
+    exception.getProprietes().forEach(probleme::setProperty);
+    return probleme;
   }
 
   /** Deux saisies simultanées sur le même dossier : le client recharge le dossier. */
@@ -49,7 +51,8 @@ public class GestionnaireErreurs extends ResponseEntityExceptionHandler {
         "Une erreur imprévue est survenue. Réessayez ou contactez l'administrateur.");
   }
 
-  private static ProblemDetail probleme(HttpStatus statut, String titre, String code,
+  /** Corps d'erreur RFC 9457 avec son {@code code} stable. */
+  public static ProblemDetail probleme(HttpStatus statut, String titre, String code,
       String detail) {
     ProblemDetail probleme = ProblemDetail.forStatusAndDetail(statut, detail);
     probleme.setTitle(titre);

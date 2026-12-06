@@ -22,7 +22,7 @@ Aucune pour l'instant.
   - `cheminLogo`, `parametrer(...)` et `changerLogo(...)` (marqués **[Proposition]** dans le SPEC) ne sont pas encore codés.
 - **`StatutEcole`** : `ACTIVE`, `SUSPENDUE`.
 - **Table `ecole`** (migration `V1__creer_table_ecole.sql`, première migration métier) : séquence `ecole_seq` (pas de 50) ; contraintes `uk_ecole_code`, `ck_ecole_statut`, `ck_ecole_sigle`.
-- **`EcoleRepository`** (`depot`) : réservé au module.
+- **`EcoleRepository`** (`repository`) : réservé au module.
 
 ## Interface de service
 `EcoleService` (`service`), appelée par M1 :

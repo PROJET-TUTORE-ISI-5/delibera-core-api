@@ -34,6 +34,9 @@ spring:
     multipart:
       max-file-size: 10MB
       max-request-size: 10MB
+  thymeleaf:
+    # Thymeleaf ne sert qu'aux modèles des courriels (M10, modeles-courriel/) : pas de pages web.
+    check-template-location: false
 
 management:
   endpoints:
@@ -55,4 +58,32 @@ delibera:
     jwt-secret: ${DELIBERA_JWT_SECRET:}
     duree-jeton-acces: 15m
     inactivite-max: 30m
+    duree-max-session: 12h
+    delai-renouvellement-concurrent: 10s
+    duree-jeton-etape: 5m
+    max-echecs: 5
+    duree-verrouillage: 15m
     origines-autorisees: ${DELIBERA_CORS_ORIGINES:}
+    # Adresse du client web, pour les liens des courriels (mot de passe oublié, activation).
+    url-client: ${DELIBERA_URL_CLIENT:http://localhost:5173}
+    fuseau-horaire-plateforme: Africa/Douala
+    mot-de-passe:
+      longueur-min: 10
+      longueur-max: 64
+      majuscule: true
+      minuscule: true
+      chiffre: true
+  # Premier administrateur de la plateforme, créé au démarrage s'il n'en existe aucun (décision 0003).
+  amorcage:
+    email: ${DELIBERA_ADMIN_EMAIL:}
+    prenom: ${DELIBERA_ADMIN_PRENOM:}
+    nom: ${DELIBERA_ADMIN_NOM:}
+  # Clé AES-256 (32 octets en base64) : variables des courriels en attente (M10), secrets TOTP (M1).
+  chiffrement:
+    cle: ${DELIBERA_CLE_CHIFFREMENT:}
+  notification:
+    expediteur: ${DELIBERA_MAIL_EXPEDITEUR:no-reply@localhost}
+    # Période de la tâche d'envoi, et délais avant chaque nouvelle tentative après un échec.
+    intervalle: 30s
+    delais-nouvelle-tentative: 1m, 5m, 15m
+    taille-lot: 20

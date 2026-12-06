@@ -225,6 +225,7 @@ Méthodes : `estValide(LocalDate jour) : boolean`, `couvre(Cible cible) : boolea
 | `empreinte` | `String` | SHA-256 du jeton ; le jeton en clair n'est jamais stocké |
 | `expireLe` | `LocalDateTime` | |
 | `utilise` | `boolean` | Usage unique |
+| `etape` | `EtapeConnexion` | Pour un jeton `ETAPE_CONNEXION` seulement : l'étape qu'il ouvre. Chaque route n'accepte que le jeton de son étape, et une étape franchie n'est jamais redemandée dans le même parcours *(décidé le 05/12/2026, migration V6)* |
 
 Méthodes : `estValide(LocalDateTime maintenant) : boolean`, `consommer() : void`.
 
@@ -285,7 +286,7 @@ Le jeton d'accès JWT (15 min) n'est pas stocké. La session dure tant qu'elle n
   - `sid` : identifiant de la session, pour vérifier la révocation et l'inactivité **[Proposition]**.
 - **Jeton de renouvellement** *(décidé le 04/12/2026, `docs/decisions/0004-jeton-renouvellement-cookie.md`)* : aléatoire (256 bits), stocké sous forme d'empreinte SHA-256.
   - **Transport** : uniquement dans un cookie `delibera_renouvellement`, `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api/v1/auth`. Il n'apparaît jamais dans le corps d'une réponse : le JavaScript du client ne peut pas le lire.
-  - Le cookie est posé à chaque ouverture de session (connexion sans étape, dernière étape franchie, activation) et à chaque renouvellement ; il est effacé (`Max-Age=0`) à la déconnexion et à tout refus de renouvellement.
+  - Le cookie est posé à chaque ouverture de session (connexion sans étape, dernière étape franchie, activation) et à chaque renouvellement ; il est effacé (`Max-Age=0`) à la déconnexion et à tout refus de renouvellement, sauf `RENOUVELLEMENT_CONCURRENT` : l'autre onglet vient de poser le bon cookie, l'effacer forcerait une reconnexion *(décidé le 05/12/2026)*.
   - **Jeton d'accès** : renvoyé dans le corps (`JetonsSession` : `jetonAcces`, `expireDans`). Le client le garde **en mémoire seulement**, jamais dans `localStorage` ni `sessionStorage`. Après un rechargement de page, il appelle `/auth/renouvellement` : le cookie suffit, sans nouvelle connexion.
   - **Rotation avec détection de réemploi** : chaque renouvellement émet un nouveau jeton ; l'empreinte de l'ancien passe dans `empreinteJetonPrecedent`. Si ce jeton précédent est présenté de nouveau plus de 10 s après le renouvellement, c'est le signe d'un vol : la session est révoquée, l'événement est journalisé (`REEMPLOI_JETON_RENOUVELLEMENT`) et la réponse est 401 `SESSION_REVOQUEE`. Dans les 10 s, il s'agit de deux onglets qui renouvellent en même temps : 401 `RENOUVELLEMENT_CONCURRENT`, sans révocation ; le client réessaie, et le navigateur envoie alors le cookie à jour. Délai configurable (`delibera.securite.delai-renouvellement-concurrent`).
   - **Durée maximale d'une session : 12 h** depuis son ouverture (`delibera.securite.duree-max-session`), en plus de la fermeture après 30 min d'inactivité. Au-delà, il faut se reconnecter (avec le code TOTP si l'école l'exige). Un jeton d'accès n'est jamais valable au-delà de la fin de sa session. Cette règle répond à la question ouverte n° 3.
@@ -432,7 +433,7 @@ Appelé par : le filtre de sécurité (toutes les requêtes), M2 (création du p
 
 ## 11. Journal d'audit
 
-`CONNEXION_REUSSIE`, `CONNEXION_ECHOUEE`, `COMPTE_VERROUILLE`, `DECONNEXION`, `REFUS_ACCES`, `COMPTE_CREE`, `COMPTE_MODIFIE`, `COMPTE_DESACTIVE`, `COMPTE_REACTIVE`, `ROLE_AFFECTE`, `ROLE_RETIRE`, `ROLE_CREE`, `ROLE_MODIFIE`, `ROLE_SUPPRIME`, `MOT_DE_PASSE_CHANGE`, `MOT_DE_PASSE_REINITIALISE`, `COMPTE_DEVERROUILLE`, `DOUBLE_AUTHENTIFICATION_REINITIALISEE`, `APPLICATION_AUTHENTIFICATION_CHANGEE`, `LIEN_ACTIVATION_RENVOYE`, `SESSION_FERMEE`, `REEMPLOI_JETON_RENOUVELLEMENT` (décidé le 04/12/2026).
+`CONNEXION_REUSSIE`, `CONNEXION_ECHOUEE`, `COMPTE_VERROUILLE`, `DECONNEXION`, `REFUS_ACCES`, `COMPTE_CREE`, `COMPTE_MODIFIE`, `COMPTE_DESACTIVE`, `COMPTE_REACTIVE`, `ROLE_AFFECTE`, `ROLE_RETIRE`, `ROLE_CREE`, `ROLE_MODIFIE`, `ROLE_SUPPRIME`, `MOT_DE_PASSE_CHANGE`, `MOT_DE_PASSE_REINITIALISE`, `COMPTE_DEVERROUILLE`, `DOUBLE_AUTHENTIFICATION_REINITIALISEE`, `APPLICATION_AUTHENTIFICATION_CHANGEE`, `LIEN_ACTIVATION_RENVOYE`, `SESSION_FERMEE`, `REEMPLOI_JETON_RENOUVELLEMENT` (décidé le 04/12/2026), `APPLICATION_AUTHENTIFICATION_ENREGISTREE` (premier enrôlement à la connexion, décidé le 05/12/2026).
 
 Ce catalogue d'actions est une **[Proposition]**. Ne journalisez jamais un mot de passe, un jeton ou un secret.
 
