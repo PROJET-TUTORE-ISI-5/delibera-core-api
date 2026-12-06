@@ -1,8 +1,8 @@
 /**
  * M3 – Référentiel et maquettes.
  *
- * <p>Années et semestres, cycles, filières et niveaux couverts, spécialités, classes, catalogue
- * des UE et des EC, maquette de chaque année.
+ * <p>Première livraison (décision 0002) : cycles et niveaux, pour les périmètres de M1. Suit :
+ * années et semestres, filières, spécialités, classes, catalogue des UE et des EC, maquettes.
  *
  * <p>Classes principales (cahier de conception, tableau 5) : AnneeAcademique, Cycle, Filiere,
  * Niveau, UE, EC, MaquetteUE, Enseignement. Cas d'utilisation couverts : CU01.
@@ -12,6 +12,6 @@
  * entités ne sortent jamais de la couche service. Les autres modules n'utilisent que les
  * interfaces de service de ce module.
  *
- * <p>Spécifications détaillées : {@code SPEC.md} dans ce dossier.
+ * <p>Spécifications : {@code SPEC.md}. État de l'implémentation : {@code README.md}.
  */
 package com.delibera.referentiel;
