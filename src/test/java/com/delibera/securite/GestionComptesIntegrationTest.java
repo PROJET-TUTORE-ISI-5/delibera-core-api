@@ -1,0 +1,253 @@
+package com.delibera.securite;
+
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.delibera.TestcontainersConfiguration;
+import com.delibera.ecole.domaine.Ecole;
+import com.delibera.ecole.repository.EcoleRepository;
+import com.delibera.securite.config.ContexteEcoleFilter;
+import com.delibera.securite.domaine.Role;
+import com.delibera.securite.domaine.SessionUtilisateur;
+import com.delibera.securite.domaine.TypePerimetre;
+import com.delibera.securite.domaine.Utilisateur;
+import com.delibera.securite.repository.RoleRepository;
+import com.delibera.securite.repository.SessionUtilisateurRepository;
+import com.delibera.securite.repository.UtilisateurRepository;
+import com.delibera.securite.service.EmetteurJetonAcces;
+import com.jayway.jsonpath.JsonPath;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Gestion des rôles (CU16) de bout en bout, sur PostgreSQL : permissions relues en base à chaque
+ * requête (A8), refus 403, isolation des écoles.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+@ActiveProfiles("test")
+@Transactional
+class GestionComptesIntegrationTest {
+
+  @Autowired
+  MockMvc mockMvc;
+  @Autowired
+  EcoleRepository ecoles;
+  @Autowired
+  UtilisateurRepository utilisateurs;
+  @Autowired
+  SessionUtilisateurRepository sessions;
+  @Autowired
+  RoleRepository roles;
+
+  Long sji;
+  Long sjm;
+  /** Administrateur de SJI (rôle prédéfini ADMIN_ECOLE). */
+  SessionUtilisateur adminSji;
+  /** Administrateur de SJM. */
+  SessionUtilisateur adminSjm;
+  /** Compte de SJI sans rôle. */
+  SessionUtilisateur sansRole;
+  private int compteur;
+
+  @BeforeEach
+  void preparer() {
+    sji = ecoles.save(new Ecole("SJI", "École d'exemple I", "SJI", "Africa/Douala", false,
+        LocalDate.of(2026, 9, 1))).getId();
+    sjm = ecoles.save(new Ecole("SJM", "École d'exemple M", "SJM", "Africa/Douala", false,
+        LocalDate.of(2026, 9, 1))).getId();
+    Role adminEcole = roles.findByCodeAndEcoleIdIsNull("ADMIN_ECOLE").orElseThrow();
+    adminSji = session(compte("admin.sji@ecole.test", sji, adminEcole));
+    adminSjm = session(compte("admin.sjm@ecole.test", sjm, adminEcole));
+    sansRole = session(compte("sans.role@ecole.test", sji, null));
+  }
+
+  // --- CU16 : rôles ---
+
+  @Test
+  void sansJetonLesRolesSontRefuses() throws Exception {
+    mockMvc.perform(get("/api/v1/roles")).andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void sansPermissionLesRoutesDesRolesSontRefusees() throws Exception {
+    mockMvc.perform(get("/api/v1/roles").with(jeton(sansRole)))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("ACCES_REFUSE"));
+    mockMvc.perform(get("/api/v1/permissions").with(jeton(sansRole)))
+        .andExpect(status().isForbidden());
+    mockMvc.perform(post("/api/v1/roles").with(jeton(sansRole))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"code\":\"X\",\"libelle\":\"X\",\"permissions\":[]}"))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void lesAutoritesPoseesDansLeJetonSontIgnorees() throws Exception {
+    mockMvc.perform(get("/api/v1/permissions").with(jeton(sansRole)
+            .authorities(new SimpleGrantedAuthority("ROLE_GERER"))))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void lAdministrateurDEcoleVoitLesQuatreRolesPredefinisSaufCeluiDeLaPlateforme()
+      throws Exception {
+    mockMvc.perform(get("/api/v1/roles").with(jeton(adminSji)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(3))
+        .andExpect(jsonPath("$[?(@.code == 'ADMIN_PLATEFORME')]").isEmpty())
+        .andExpect(jsonPath("$[?(@.code == 'MEMBRE_JURY')]").isEmpty());
+    mockMvc.perform(get("/api/v1/permissions").with(jeton(adminSji)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(17))
+        .andExpect(jsonPath("$[?(@.code == 'ECOLE_GERER')]").isEmpty());
+  }
+
+  @Test
+  void unRolePersonnaliseSeCreeSeModifieEtSeSupprime() throws Exception {
+    Long roleId = creerRole(adminSji, "GESTION_DONNEES", "DONNEES_IMPORTER");
+
+    mockMvc.perform(put("/api/v1/roles/" + roleId).with(jeton(adminSji))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"libelle\":\"Gestion\",\"permissions\":[\"STATS_CONSULTER\"]}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.permissions[0]").value("STATS_CONSULTER"));
+    mockMvc.perform(delete("/api/v1/roles/" + roleId).with(jeton(adminSji)))
+        .andExpect(status().isNoContent());
+  }
+
+  @Test
+  void ecoleGererEstRefuseeEtUnCodeNePeutPasReprendreUnRolePredefini() throws Exception {
+    mockMvc.perform(post("/api/v1/roles").with(jeton(adminSji))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"code\":\"PIRATE\",\"libelle\":\"P\",\"permissions\":[\"ECOLE_GERER\"]}"))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("PERMISSION_RESERVEE_PLATEFORME"));
+    mockMvc.perform(post("/api/v1/roles").with(jeton(adminSji))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"code\":\"auditeur\",\"libelle\":\"A\",\"permissions\":[]}"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("CODE_ROLE_DEJA_UTILISE"));
+  }
+
+  @Test
+  void unRolePredefiniEstEnLectureSeuleMaisSeDuplique() throws Exception {
+    Long auditeur = roles.findByCodeAndEcoleIdIsNull("AUDITEUR").orElseThrow().getId();
+
+    mockMvc.perform(put("/api/v1/roles/" + auditeur).with(jeton(adminSji))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"libelle\":\"Autre\",\"permissions\":[]}"))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("ROLE_PREDEFINI_NON_MODIFIABLE"));
+    mockMvc.perform(post("/api/v1/roles/" + auditeur + "/duplication").with(jeton(adminSji))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"code\":\"AUDITEUR_EXTERNE\",\"libelle\":\"Auditeur externe\"}"))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.predefini").value(false))
+        .andExpect(jsonPath("$.permissions.length()").value(3));
+  }
+
+  @Test
+  void unRoleEncoreAttribueNeSeSupprimePas() throws Exception {
+    Long roleId = creerRole(adminSji, "GESTION_DONNEES", "DONNEES_IMPORTER");
+    Utilisateur titulaire = utilisateurs.findById(sansRole.getUtilisateur().getId()).orElseThrow();
+    titulaire.affecter(roles.findById(roleId).orElseThrow(), TypePerimetre.ECOLE, null,
+        LocalDate.of(2026, 1, 1), null);
+
+    mockMvc.perform(delete("/api/v1/roles/" + roleId).with(jeton(adminSji)))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("ROLE_ATTRIBUE"));
+  }
+
+  @Test
+  void unRoleModifieSAppliqueDesLaRequeteSuivante() throws Exception {
+    // Étant donné un compte dont le rôle n'accorde pas ROLE_GERER
+    Long roleId = creerRole(adminSji, "LECTEUR", "STATS_CONSULTER");
+    Utilisateur titulaire = utilisateurs.findById(sansRole.getUtilisateur().getId()).orElseThrow();
+    titulaire.affecter(roles.findById(roleId).orElseThrow(), TypePerimetre.ECOLE, null,
+        LocalDate.of(2026, 1, 1), null);
+    mockMvc.perform(get("/api/v1/permissions").with(jeton(sansRole)))
+        .andExpect(status().isForbidden());
+
+    // Quand l'administrateur lui ajoute ROLE_GERER
+    mockMvc.perform(put("/api/v1/roles/" + roleId).with(jeton(adminSji))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"libelle\":\"Lecteur\",\"permissions\":[\"ROLE_GERER\"]}"))
+        .andExpect(status().isOk());
+
+    // Alors le même jeton suffit dès la requête suivante
+    mockMvc.perform(get("/api/v1/permissions").with(jeton(sansRole)))
+        .andExpect(status().isOk());
+  }
+
+  @Test
+  void uneEcoleNeVoitPasLesRolesDUneAutre() throws Exception {
+    Long roleSji = creerRole(adminSji, "GESTION_DONNEES", "DONNEES_IMPORTER");
+
+    mockMvc.perform(get("/api/v1/roles").with(jeton(adminSjm)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[?(@.code == 'GESTION_DONNEES')]").isEmpty());
+    mockMvc.perform(delete("/api/v1/roles/" + roleSji).with(jeton(adminSjm)))
+        .andExpect(status().isNotFound());
+    // Le même code reste libre dans l'autre école.
+    creerRole(adminSjm, "GESTION_DONNEES", "STATS_CONSULTER");
+  }
+
+  // --- Outils ---
+
+  Long creerRole(SessionUtilisateur admin, String code, String permission) throws Exception {
+    String corps = mockMvc.perform(post("/api/v1/roles").with(jeton(admin))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"code\":\"" + code + "\",\"libelle\":\"" + code
+                + "\",\"permissions\":[\"" + permission + "\"]}"))
+        .andExpect(status().isCreated())
+        .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+    return ((Number) JsonPath.read(corps, "$.id")).longValue();
+  }
+
+  Utilisateur compte(String email, Long ecoleId, Role role) {
+    Utilisateur utilisateur = new Utilisateur(email, "Prénom", "Nom", ecoleId);
+    if (role != null) {
+      utilisateur.affecter(role, TypePerimetre.ECOLE, null, LocalDate.of(2020, 1, 1), null);
+    }
+    return utilisateurs.save(utilisateur);
+  }
+
+  SessionUtilisateur session(Utilisateur utilisateur) {
+    compteur++;
+    return sessions.save(new SessionUtilisateur(utilisateur, "%064d".formatted(compteur),
+        LocalDateTime.now(ZoneOffset.UTC), "192.0.2.10", "Navigateur de test"));
+  }
+
+  /** Jeton d'accès de la session : {@code sub}, {@code ecole} et {@code sid}, sans autorité. */
+  static JwtRequestPostProcessor jeton(SessionUtilisateur session) {
+    Utilisateur utilisateur = session.getUtilisateur();
+    return jwt().jwt(j -> {
+      j.subject(utilisateur.getId().toString())
+          .claim(EmetteurJetonAcces.CLAIM_SESSION, session.getId());
+      if (utilisateur.getEcoleId() != null) {
+        j.claim(ContexteEcoleFilter.CLAIM_ECOLE, utilisateur.getEcoleId());
+      }
+    });
+  }
+}
