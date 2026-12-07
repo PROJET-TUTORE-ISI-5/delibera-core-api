@@ -1,4 +1,4 @@
-package com.delibera.referentiel.depot;
+package com.delibera.referentiel.repository;
 
 import com.delibera.referentiel.domaine.Niveau;
 import java.util.Optional;

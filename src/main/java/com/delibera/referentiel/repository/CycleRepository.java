@@ -1,4 +1,4 @@
-package com.delibera.referentiel.depot;
+package com.delibera.referentiel.repository;
 
 import com.delibera.referentiel.domaine.Cycle;
 import org.springframework.data.jpa.repository.JpaRepository;
