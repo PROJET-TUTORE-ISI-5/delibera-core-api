@@ -16,7 +16,8 @@ Spécification : [`SPEC.md`](SPEC.md). Décisions : `docs/decisions/0001` à `00
 | Gestion des rôles | CU16 | À faire | — |
 | Contrôle d'accès A8 : session, compte et école (début de A8) | — | Terminée | feature/securite-connexion |
 | Contrôle d'accès A8 : permissions, périmètres, jury | — | À faire | — |
-| Mon compte | [Proposition] | À faire | — |
+| Mon compte : lecture du compte (`GET /api/v1/moi`) | [Proposition] validée | Terminée | feature/securite-mon-compte |
+| Mon compte : mot de passe, application d'authentification, sessions | [Proposition] | À faire | — |
 
 ## Routes de l'API
 | Verbe | Route | Accès | Réponse |
@@ -31,6 +32,7 @@ Spécification : [`SPEC.md`](SPEC.md). Décisions : `docs/decisions/0001` à `00
 | POST | `/api/v1/auth/enrolement/confirmation` | jeton d'étape `ENROLEMENT_TOTP` | comme `/connexion` |
 | POST | `/api/v1/auth/renouvellement` | cookie `delibera_renouvellement`, `Origin` autorisée | `{ jetonAcces, expireDans }` et nouveau cookie |
 | POST | `/api/v1/auth/deconnexion` | cookie (`Origin` autorisée) ou jeton d'accès | 204, cookie effacé |
+| GET | `/api/v1/moi` | jeton d'accès (tout compte connecté), session vérifiée | profil, école, rôles valables aujourd'hui avec leur périmètre, permissions, `jurys` (vide avant M7), `motDePasseModifieLe`, `doubleAuthentification { exigee, enregistreeLe }` |
 
 Cookie : `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api/v1/auth`, `Max-Age` = temps restant avant les 12 h de la session. Le jeton de renouvellement n'est jamais dans un corps de réponse.
 
@@ -84,6 +86,8 @@ Objet de valeur `Cible(ecoleId, cycleId, niveauId, deliberationId)` ; énumérat
 | `AmorcageAdministrateurTest` | Création, variables ignorées si un administrateur existe, nouveau lien si non activé et sans lien valable, valeurs absentes ou invalides, adresse déjà prise, démarrage jamais bloqué |
 | `EmissionLienActivationTest` | 72 h, lien et courriel, un nouveau lien annule les précédents |
 | `VerificationSessionTest` | Contrôle de session de chaque requête |
+| `MonCompteServiceImplTest` | `GET /moi` : rôles valables à la date de l'école (fuseau), libellés des périmètres lus dans M3, périmètre disparu, permissions sans doublon, double authentification, compte disparu |
+| `MonCompteControllerTest` (`@WebMvcTest`) | `GET /moi` : 401 sans jeton, 401 `SESSION_REVOQUEE` avant le service, réponse JSON du compte du jeton |
 | `TotpTest` | Vecteurs de la RFC 6238, tolérance d'un pas, base32, URI `otpauth://` |
 | `PolitiqueMotDePasseTest` | Chaque règle, 72 octets, identité sans casse ni accents |
 | `JetonsAleatoiresTest`, `FormatDatesTest` | Aléa et SHA-256 ; dates des courriels dans le fuseau de l'école |
@@ -97,6 +101,12 @@ Objet de valeur `Cible(ecoleId, cycleId, niveauId, deliberationId)` ; énumérat
 - `demanderReinitialisation(email)` répond toujours 202 : adresse inconnue ou mal formée, compte désactivé et école suspendue n'envoient rien ; un compte non activé reçoit un nouveau lien d'activation (`EmissionLienActivation`) ; sinon un lien `DELIBERA_URL_CLIENT` + `/reinitialisation?jeton=…` (30 min) part et annule les précédents. Un compte verrouillé reçoit le lien.
 - `reinitialiser(jeton, nouveauMotDePasse)` : politique de mot de passe (dont `IDENTIQUE_ACTUEL`) ; un refus laisse le lien valable. Puis le jeton est consommé, les autres liens, les jetons d'étape et toutes les sessions ouvertes sont révoqués, et `MOT_DE_PASSE_REINITIALISE` est journalisé. Le verrouillage en cours n'est pas levé.
 - Pas de limitation du nombre de demandes par adresse ou par IP : à prévoir (Nginx ou applicatif) pour éviter l'envoi massif de courriels.
+
+## Mon compte (lecture)
+- `GET /api/v1/moi` est hors de `/api/v1/auth/**` : la route exige un jeton d'accès et passe par `VerificationSessionFilter`. Le compte est celui du jeton (`sub`), jamais un identifiant envoyé par le client. Pas de permission particulière (`@PreAuthorize("isAuthenticated()")`).
+- Rôles : seules les affectations valables aujourd'hui, dans le fuseau de l'école. Libellé du périmètre : nom de l'école, du cycle, ou « niveau · cycle » (M3, `ReferentielService`) ; nul si le cycle ou le niveau n'existe plus.
+- `permissions` réunit les codes des rôles valables, sans le périmètre : elle sert à afficher le menu, et chaque requête reste contrôlée par le serveur (A8).
+- Instants en UTC (`2026-09-01T08:00:00Z`) ; dates des affectations en `AAAA-MM-JJ`.
 
 ## Écarts avec le SPEC.md
 - `enregistrerEchec(maxEchecs, duree, maintenant)` et `changerMotDePasse(empreinte, maintenant)` reçoivent l'heure courante (horloge injectée par les services, comme `Courriel`). `enregistrerEchec` renvoie vrai quand il verrouille le compte, pour l'e-mail « Compte verrouillé ».
@@ -116,3 +126,5 @@ Objet de valeur `Cible(ecoleId, cycleId, niveauId, deliberationId)` ; énumérat
 - `/auth/mot-de-passe-oublie` répond 202 (demande prise en compte, courriel en file) et `/auth/reinitialisation` 204 : le SPEC ne fixe pas ces statuts.
 - Le jeton est dans la chaîne de requête du lien (`?jeton=`) : Nginx ne doit pas journaliser les requêtes du client avec leur chaîne de requête (le client appelle ensuite l'API avec le jeton dans le corps).
 - Jetons et sessions ne sont pas en cascade depuis `Utilisateur` (pas de collection chargée) : ils ont leurs propres dépôts.
+- `GET /api/v1/moi` renvoie `jurys` toujours vide tant que le module M7 (jurys) n'existe pas ; les permissions de jury n'y figurent pas encore.
+- Toutes les routes du module partagent le tag OpenAPI « M1 – Sécurité et accès » (AGENT.md, section 5.1) : `AuthController` utilisait « Authentification ».

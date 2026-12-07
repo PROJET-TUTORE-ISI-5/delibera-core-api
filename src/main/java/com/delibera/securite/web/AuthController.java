@@ -43,7 +43,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping(AuthController.CHEMIN)
-@Tag(name = "Authentification", description = "Connexion, double authentification, sessions")
+@Tag(name = DocumentationSecurite.TAG, description = DocumentationSecurite.TAG_DESCRIPTION)
 class AuthController {
 
   static final String CHEMIN = "/api/v1/auth";
