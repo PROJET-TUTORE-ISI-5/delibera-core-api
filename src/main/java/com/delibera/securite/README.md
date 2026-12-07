@@ -15,7 +15,7 @@ Spécification : [`SPEC.md`](SPEC.md). Décisions : `docs/decisions/0001` à `00
 | Gestion des utilisateurs | CU12 | À faire | — |
 | Gestion des rôles | CU16 | À faire | — |
 | Contrôle d'accès A8 : session, compte et école (début de A8) | — | Terminée | feature/securite-connexion |
-| Contrôle d'accès A8 : permissions, périmètres, jury | — | À faire | — |
+| Contrôle d'accès A8 : permissions relues à chaque requête, périmètres, refus journalisés | — | Terminée (sans la partie jury, qui attend M7) | feature/securite-controle-acces |
 | Mon compte : lecture du compte (`GET /api/v1/moi`) | [Proposition] validée | Terminée | feature/securite-mon-compte |
 | Mon compte : mot de passe, application d'authentification, sessions | [Proposition] | À faire | — |
 
@@ -37,6 +37,12 @@ Spécification : [`SPEC.md`](SPEC.md). Décisions : `docs/decisions/0001` à `00
 Cookie : `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api/v1/auth`, `Max-Age` = temps restant avant les 12 h de la session. Le jeton de renouvellement n'est jamais dans un corps de réponse.
 
 **Chaque requête authentifiée** (hors `/api/v1/auth/**`) passe par `VerificationSessionFilter` : jeton avec `sid`, session ni révoquée, ni inactive depuis 30 min, ni ouverte depuis plus de 12 h, compte et école actifs ; sinon 401 `SESSION_EXPIREE` ou `SESSION_REVOQUEE`. La requête compte comme activité (mise à jour sans verrou optimiste).
+
+## Contrôle d'accès (A8)
+- **Permissions relues à chaque requête** : `VerificationSession.verifier` renvoie les codes des permissions des affectations valables aujourd'hui (fuseau de l'école), et `VerificationSessionFilter` les pose comme autorités de la requête. `@PreAuthorize("hasAuthority('…')")` s'appuie dessus. Les autorités d'un jeton ne sont jamais lues : un rôle retiré ou modifié s'applique dès la requête suivante (CU16).
+- **Périmètre** : `ControleAccesService.verifier(permission, cible)`, appelé par les services quand l'objet visé appartient à un cycle, un niveau ou une délibération. Refus (403 `ACCES_REFUSE`) : compte sans école et permission autre que `ECOLE_GERER` (BNF13), cible d'une autre école (BNF12), aucune affectation valable qui accorde la permission et couvre la cible (`AffectationRole.couvre`). Une affectation sur un cycle couvre ses niveaux (la cible d'un niveau porte son cycle).
+- **Jury** : `permissionsJury` n'est pas encore appliquée ; elle arrivera avec M7 (jurys).
+- **Refus journalisés** (`REFUS_ACCES`, transaction séparée) : refus de `@PreAuthorize` (`JournalRefusAcces`, événements d'autorisation de Spring Security) et refus de périmètre. Une requête sans jeton reçoit 401 et n'est pas journalisée. Si le journal ne peut pas être écrit, l'erreur est consignée dans les journaux du serveur et la réponse reste 403.
 
 ## Modèle
 Toutes les entités héritent de `EntiteBase`, pas de `EntiteEcole` : l'école est facultative (administrateur de la plateforme, rôles prédéfinis). **Le filtre d'isolation ne s'applique pas** : chaque requête filtre `ecoleId` explicitement (méthodes `…EcoleId…`, `visiblesPar`).
@@ -85,7 +91,8 @@ Objet de valeur `Cible(ecoleId, cycleId, niveauId, deliberationId)` ; énumérat
 | `AuthServiceImplTest` | Parcours complet de CU00 : réponses neutres, verrouillage et courriel unique, désactivation et suspension, code TOTP, ordre des étapes, enrôlement, jeton d'étape (étape, expiration, remplacement, révocation), rotation, renouvellement concurrent, réemploi, 30 min, 12 h, déconnexion |
 | `AmorcageAdministrateurTest` | Création, variables ignorées si un administrateur existe, nouveau lien si non activé et sans lien valable, valeurs absentes ou invalides, adresse déjà prise, démarrage jamais bloqué |
 | `EmissionLienActivationTest` | 72 h, lien et courriel, un nouveau lien annule les précédents |
-| `VerificationSessionTest` | Contrôle de session de chaque requête |
+| `VerificationSessionTest` | Contrôle de session de chaque requête ; permissions des seules affectations valables |
+| `ControleAccesServiceImplTest` | A8 : cycle Licence refusé sur le cycle Master et refus journalisé, cycle qui couvre ses niveaux, niveau qui ne couvre pas l'école, autre école, permission absente, affectation expirée, administrateur de la plateforme |
 | `MonCompteServiceImplTest` | `GET /moi` : rôles valables à la date de l'école (fuseau), libellés des périmètres lus dans M3, périmètre disparu, permissions sans doublon, double authentification, compte disparu |
 | `MonCompteControllerTest` (`@WebMvcTest`) | `GET /moi` : 401 sans jeton, 401 `SESSION_REVOQUEE` avant le service, réponse JSON du compte du jeton |
 | `TotpTest` | Vecteurs de la RFC 6238, tolérance d'un pas, base32, URI `otpauth://` |
@@ -126,5 +133,6 @@ Objet de valeur `Cible(ecoleId, cycleId, niveauId, deliberationId)` ; énumérat
 - `/auth/mot-de-passe-oublie` répond 202 (demande prise en compte, courriel en file) et `/auth/reinitialisation` 204 : le SPEC ne fixe pas ces statuts.
 - Le jeton est dans la chaîne de requête du lien (`?jeton=`) : Nginx ne doit pas journaliser les requêtes du client avec leur chaîne de requête (le client appelle ensuite l'API avec le jeton dans le corps).
 - Jetons et sessions ne sont pas en cascade depuis `Utilisateur` (pas de collection chargée) : ils ont leurs propres dépôts.
+- `ControleAccesService.verifier(permission, cible)` lit l'utilisateur connecté au lieu de le recevoir (`verifier(Utilisateur, …)` dans le SPEC) : les autres modules n'ont pas accès à l'entité `Utilisateur` (AGENT.md, section 3.3).
 - `GET /api/v1/moi` renvoie `jurys` toujours vide tant que le module M7 (jurys) n'existe pas ; les permissions de jury n'y figurent pas encore.
 - Toutes les routes du module partagent le tag OpenAPI « M1 – Sécurité et accès » (AGENT.md, section 5.1) : `AuthController` utilisait « Authentification ».

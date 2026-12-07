@@ -1,0 +1,171 @@
+package com.delibera.securite.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.delibera.audit.service.AuditService;
+import com.delibera.commun.erreur.AccesRefuseException;
+import com.delibera.ecole.service.EcoleService;
+import com.delibera.securite.domaine.Cible;
+import com.delibera.securite.domaine.Permission;
+import com.delibera.securite.domaine.Role;
+import com.delibera.securite.domaine.TypePerimetre;
+import com.delibera.securite.domaine.Utilisateur;
+import com.delibera.securite.repository.UtilisateurRepository;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Optional;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.util.ReflectionTestUtils;
+
+/** Algorithme A8 : école, périmètre des affectations, administrateur de la plateforme. */
+class ControleAccesServiceImplTest {
+
+  private static final Long SJI = 7L;
+  private static final Long LICENCE = 20L;
+  private static final Long MASTER = 21L;
+  private static final Long L3 = 30L;
+
+  private final AuthServiceImplTest.HorlogeReglable horloge =
+      new AuthServiceImplTest.HorlogeReglable(Instant.parse("2026-12-05T09:00:00Z"));
+  private UtilisateurRepository utilisateurs;
+  private AuditService audit;
+  private ControleAccesServiceImpl controle;
+  private Role gestion;
+
+  @BeforeEach
+  void preparer() {
+    utilisateurs = mock(UtilisateurRepository.class);
+    audit = mock(AuditService.class);
+    controle = new ControleAccesServiceImpl(utilisateurs, mock(EcoleService.class), audit,
+        ProprietesDeTest.SECURITE, horloge);
+    gestion = new Role("GESTION", "Gestion", SJI);
+    gestion.accorder(new Permission("PREDELIB_LANCER", "Pré-délibération", "M7"));
+  }
+
+  @AfterEach
+  void nettoyer() {
+    SecurityContextHolder.clearContext();
+  }
+
+  @Test
+  void unGestionnaireDuCycleLicenceEstRefuseSurLeCycleMasterEtLeRefusEstJournalise() {
+    // Étant donné un gestionnaire limité au cycle Licence
+    connecter(compte(1L, SJI, TypePerimetre.CYCLE, LICENCE));
+
+    // Quand / Alors
+    assertThatThrownBy(() -> controle.verifier("PREDELIB_LANCER", Cible.cycle(SJI, MASTER)))
+        .isInstanceOf(AccesRefuseException.class);
+    verify(audit).journaliserHorsTransaction(eq("REFUS_ACCES"), eq("Utilisateur"), eq(1L),
+        isNull(), anyString(), isNull(), isNull(), isNull());
+  }
+
+  @Test
+  void uneAffectationSurLeCycleCouvreSesNiveaux() {
+    connecter(compte(1L, SJI, TypePerimetre.CYCLE, LICENCE));
+
+    assertThatCode(() -> controle.verifier("PREDELIB_LANCER", Cible.niveau(SJI, LICENCE, L3)))
+        .doesNotThrowAnyException();
+    verify(audit, never()).journaliserHorsTransaction(anyString(), anyString(), anyLong(), any(),
+        anyString(), any(), any(), any());
+  }
+
+  @Test
+  void uneAffectationSurUnNiveauNeCouvrePasTouteLEcole() {
+    connecter(compte(1L, SJI, TypePerimetre.NIVEAU, L3));
+
+    assertThatCode(() -> controle.verifier("PREDELIB_LANCER", Cible.niveau(SJI, LICENCE, L3)))
+        .doesNotThrowAnyException();
+    assertThatThrownBy(() -> controle.verifier("PREDELIB_LANCER", Cible.ecole(SJI)))
+        .isInstanceOf(AccesRefuseException.class);
+  }
+
+  @Test
+  void uneCibleDUneAutreEcoleEstRefusee() {
+    connecter(compte(1L, SJI, TypePerimetre.ECOLE, null));
+
+    assertThatThrownBy(() -> controle.verifier("PREDELIB_LANCER", Cible.ecole(99L)))
+        .isInstanceOf(AccesRefuseException.class);
+  }
+
+  @Test
+  void uneCibleSansEcoleVautLEcoleDeLUtilisateur() {
+    connecter(compte(1L, SJI, TypePerimetre.ECOLE, null));
+
+    assertThatCode(() -> controle.verifier("PREDELIB_LANCER", new Cible(null, null, null, null)))
+        .doesNotThrowAnyException();
+  }
+
+  @Test
+  void unePermissionNonAccordeeEstRefusee() {
+    connecter(compte(1L, SJI, TypePerimetre.ECOLE, null));
+
+    assertThatThrownBy(() -> controle.verifier("DELIB_VALIDER", Cible.ecole(SJI)))
+        .isInstanceOf(AccesRefuseException.class);
+  }
+
+  @Test
+  void uneAffectationExpireeNeDonneRien() {
+    Utilisateur paul = new Utilisateur("paul@sji.test", "Paul", "Mbida", SJI);
+    ReflectionTestUtils.setField(paul, "id", 1L);
+    paul.affecter(gestion, TypePerimetre.ECOLE, null, LocalDate.of(2026, 1, 1),
+        LocalDate.of(2026, 12, 4));
+    connecter(paul);
+
+    assertThatThrownBy(() -> controle.verifier("PREDELIB_LANCER", Cible.ecole(SJI)))
+        .isInstanceOf(AccesRefuseException.class);
+  }
+
+  @Test
+  void lAdministrateurDeLaPlateformeEstRefuseSurToutePermissionAcademique() {
+    // Étant donné un administrateur de la plateforme
+    Role plateforme = mock(Role.class);
+    when(plateforme.getEcoleId()).thenReturn(null);
+    Utilisateur admin = new Utilisateur("admin@plateforme.test", "Ada", "Min", null);
+    ReflectionTestUtils.setField(admin, "id", 2L);
+    when(plateforme.accorde(Permission.ECOLE_GERER)).thenReturn(true);
+    admin.affecter(plateforme, TypePerimetre.ECOLE, null, LocalDate.of(2026, 1, 1), null);
+    connecter(admin);
+
+    // Quand / Alors
+    assertThatThrownBy(() -> controle.verifier("DOSSIER_CONSULTER", Cible.ecole(SJI)))
+        .isInstanceOf(AccesRefuseException.class);
+    assertThatCode(() -> controle.verifier(Permission.ECOLE_GERER, null))
+        .doesNotThrowAnyException();
+  }
+
+  @Test
+  void sansUtilisateurConnecteLAccesEstRefuse() {
+    assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+    assertThatThrownBy(() -> controle.verifier("PREDELIB_LANCER", Cible.ecole(SJI)))
+        .isInstanceOf(AccesRefuseException.class);
+  }
+
+  private Utilisateur compte(Long id, Long ecoleId, TypePerimetre type, Long perimetreId) {
+    Utilisateur utilisateur = new Utilisateur("compte" + id + "@sji.test", "Awa", "Ndongo",
+        ecoleId);
+    ReflectionTestUtils.setField(utilisateur, "id", id);
+    utilisateur.affecter(gestion, type, perimetreId, LocalDate.of(2026, 9, 1), null);
+    return utilisateur;
+  }
+
+  private void connecter(Utilisateur utilisateur) {
+    when(utilisateurs.findById(utilisateur.getId())).thenReturn(Optional.of(utilisateur));
+    SecurityContextHolder.getContext().setAuthentication(
+        new TestingAuthenticationToken(utilisateur.getId().toString(), null));
+  }
+}
