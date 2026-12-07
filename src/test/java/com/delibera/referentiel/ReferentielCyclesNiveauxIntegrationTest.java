@@ -19,7 +19,17 @@ import com.delibera.referentiel.repository.CycleRepository;
 import com.delibera.referentiel.repository.NiveauRepository;
 import com.delibera.referentiel.service.ReferentielService;
 import com.delibera.securite.config.ContexteEcoleFilter;
+import com.delibera.securite.domaine.SessionUtilisateur;
+import com.delibera.securite.domaine.Utilisateur;
+import com.delibera.securite.repository.SessionUtilisateurRepository;
+import com.delibera.securite.repository.UtilisateurRepository;
+import com.delibera.securite.service.EmetteurJetonAcces;
+import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.HashMap;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -55,9 +65,17 @@ class ReferentielCyclesNiveauxIntegrationTest {
   private NiveauRepository niveaux;
   @Autowired
   private ReferentielService referentiel;
+  @Autowired
+  private UtilisateurRepository utilisateurs;
+  @Autowired
+  private SessionUtilisateurRepository sessions;
+  @Autowired
+  private EntityManager entityManager;
 
   private Long ecoleSji;
   private Long ecoleSjm;
+  /** Compte et session ouverte par école : chaque jeton d'accès porte {@code sub} et {@code sid}. */
+  private final Map<Long, SessionUtilisateur> sessionsParEcole = new HashMap<>();
 
   @BeforeEach
   void preparerEcoles() {
@@ -65,6 +83,12 @@ class ReferentielCyclesNiveauxIntegrationTest {
         LocalDate.of(2026, 9, 1))).getId();
     ecoleSjm = ecoles.save(new Ecole("SJM", "Saint-Jean Management", "SJM", "Africa/Douala", false,
         LocalDate.of(2026, 9, 1))).getId();
+    for (Long ecoleId : new Long[] {ecoleSji, ecoleSjm}) {
+      Utilisateur gestionnaire = utilisateurs.save(new Utilisateur(
+          "gestionnaire" + ecoleId + "@ecole.test", "Gestion", "Naire", ecoleId));
+      sessionsParEcole.put(ecoleId, sessions.save(new SessionUtilisateur(gestionnaire,
+          "%064d".formatted(ecoleId), LocalDateTime.now(ZoneOffset.UTC), null, null)));
+    }
   }
 
   @Test
@@ -186,6 +210,10 @@ class ReferentielCyclesNiveauxIntegrationTest {
       return cycle.getId();
     });
     ContexteEcole.executerPour(ecoleSjm, () -> cycles.save(new Cycle("ING", "Ingénieur SJM")));
+    // Sans cela, findById rendrait le cycle de SJI depuis le cache de la transaction du test,
+    // sans passer par la base ni par le filtre d'isolation.
+    entityManager.flush();
+    entityManager.clear();
 
     ContexteEcole.executerPour(ecoleSjm, () -> {
       assertThat(referentiel.cycle(cycleSji)).isEmpty();
@@ -214,8 +242,12 @@ class ReferentielCyclesNiveauxIntegrationTest {
     });
   }
 
-  private static RequestPostProcessor jeton(Long ecoleId, String... permissions) {
-    return jwt().jwt(jeton -> jeton.claim(ContexteEcoleFilter.CLAIM_ECOLE, ecoleId))
+  private RequestPostProcessor jeton(Long ecoleId, String... permissions) {
+    SessionUtilisateur session = sessionsParEcole.get(ecoleId);
+    return jwt().jwt(jeton -> jeton
+            .subject(session.getUtilisateur().getId().toString())
+            .claim(ContexteEcoleFilter.CLAIM_ECOLE, ecoleId)
+            .claim(EmetteurJetonAcces.CLAIM_SESSION, session.getId()))
         .authorities(java.util.Arrays.stream(permissions)
             .map(SimpleGrantedAuthority::new)
             .toArray(SimpleGrantedAuthority[]::new));
