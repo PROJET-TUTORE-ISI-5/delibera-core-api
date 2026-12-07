@@ -17,7 +17,7 @@ Spécification : [`SPEC.md`](SPEC.md). Décisions : `docs/decisions/0001` à `00
 | Contrôle d'accès A8 : session, compte et école (début de A8) | — | Terminée | feature/securite-connexion |
 | Contrôle d'accès A8 : permissions relues à chaque requête, périmètres, refus journalisés | — | Terminée (sans la partie jury, qui attend M7) | feature/securite-controle-acces |
 | Mon compte : lecture du compte (`GET /api/v1/moi`) | [Proposition] validée | Terminée | feature/securite-mon-compte |
-| Mon compte : mot de passe, application d'authentification, sessions | [Proposition] | À faire | — |
+| Mon compte : mot de passe, application d'authentification, sessions | [Proposition] validée | Terminée | feature/securite-mon-compte-actions |
 
 ## Routes de l'API
 | Verbe | Route | Accès | Réponse |
@@ -33,6 +33,12 @@ Spécification : [`SPEC.md`](SPEC.md). Décisions : `docs/decisions/0001` à `00
 | POST | `/api/v1/auth/renouvellement` | cookie `delibera_renouvellement`, `Origin` autorisée | `{ jetonAcces, expireDans }` et nouveau cookie |
 | POST | `/api/v1/auth/deconnexion` | cookie (`Origin` autorisée) ou jeton d'accès | 204, cookie effacé |
 | GET | `/api/v1/moi` | jeton d'accès (tout compte connecté), session vérifiée | profil, école, rôles valables aujourd'hui avec leur périmètre, permissions, `jurys` (vide avant M7), `motDePasseModifieLe`, `doubleAuthentification { exigee, enregistreeLe }` |
+| PUT | `/api/v1/moi/mot-de-passe` | jeton d'accès | 204 ; `{ motDePasseActuel, nouveauMotDePasse }`, autres sessions fermées. 422 `MOT_DE_PASSE_ACTUEL_INCORRECT` ou `MOT_DE_PASSE_NON_CONFORME`, 423 `COMPTE_VERROUILLE` |
+| GET | `/api/v1/moi/sessions` | jeton d'accès | sessions ouvertes (`appareil`, `adresseIp`, `ouverteLe`, `derniereActivite`, `courante`) |
+| DELETE | `/api/v1/moi/sessions/{id}` | jeton d'accès, ses sessions seulement | 204 ; 404 pour une session d'un autre compte ou déjà fermée |
+| POST | `/api/v1/moi/sessions/fermeture-des-autres` | jeton d'accès | `{ sessionsFermees }` |
+| POST | `/api/v1/moi/application-authentification` | jeton d'accès, `{ code }` de l'application actuelle | `{ secret, uri }` de la nouvelle ; 409 `AUCUNE_APPLICATION_AUTHENTIFICATION`, 422 `CODE_INVALIDE`, 423 `COMPTE_VERROUILLE` |
+| POST | `/api/v1/moi/application-authentification/confirmation` | jeton d'accès, `{ code }` de la nouvelle | 204 ; 409 `ENROLEMENT_NON_DEMARRE`, 422 `CODE_INVALIDE`, 423 `COMPTE_VERROUILLE` |
 
 Cookie : `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api/v1/auth`, `Max-Age` = temps restant avant les 12 h de la session. Le jeton de renouvellement n'est jamais dans un corps de réponse.
 
@@ -94,7 +100,8 @@ Objet de valeur `Cible(ecoleId, cycleId, niveauId, deliberationId)` ; énumérat
 | `VerificationSessionTest` | Contrôle de session de chaque requête ; permissions des seules affectations valables |
 | `ControleAccesServiceImplTest` | A8 : cycle Licence refusé sur le cycle Master et refus journalisé, cycle qui couvre ses niveaux, niveau qui ne couvre pas l'école, autre école, permission absente, affectation expirée, administrateur de la plateforme |
 | `MonCompteServiceImplTest` | `GET /moi` : rôles valables à la date de l'école (fuseau), libellés des périmètres lus dans M3, périmètre disparu, permissions sans doublon, double authentification, compte disparu |
-| `MonCompteControllerTest` (`@WebMvcTest`) | `GET /moi` : 401 sans jeton, 401 `SESSION_REVOQUEE` avant le service, réponse JSON du compte du jeton |
+| `MonCompteControllerTest` (`@WebMvcTest`) | `GET /moi` : 401 sans jeton, 401 `SESSION_REVOQUEE` avant le service, réponse JSON du compte du jeton. Actions : 401 sans jeton, compte et session du jeton, 422, 404, code de 6 chiffres (400) |
+| `MonCompteActionsTest` | Mot de passe (autres sessions fermées, actuel faux compté, verrouillage au 5e et courriel, politique), changement d'application (code de l'actuelle exigé, ancien secret valable jusqu'à la confirmation, code faux), sessions (liste, courante marquée, expirées exclues, session d'un autre compte introuvable, fermeture des autres) |
 | `TotpTest` | Vecteurs de la RFC 6238, tolérance d'un pas, base32, URI `otpauth://` |
 | `PolitiqueMotDePasseTest` | Chaque règle, 72 octets, identité sans casse ni accents |
 | `JetonsAleatoiresTest`, `FormatDatesTest` | Aléa et SHA-256 ; dates des courriels dans le fuseau de l'école |
@@ -108,6 +115,12 @@ Objet de valeur `Cible(ecoleId, cycleId, niveauId, deliberationId)` ; énumérat
 - `demanderReinitialisation(email)` répond toujours 202 : adresse inconnue ou mal formée, compte désactivé et école suspendue n'envoient rien ; un compte non activé reçoit un nouveau lien d'activation (`EmissionLienActivation`) ; sinon un lien `DELIBERA_URL_CLIENT` + `/app/reinitialisation?jeton=…` (30 min) part et annule les précédents. Un compte verrouillé reçoit le lien.
 - `reinitialiser(jeton, nouveauMotDePasse)` : politique de mot de passe (dont `IDENTIQUE_ACTUEL`) ; un refus laisse le lien valable. Puis le jeton est consommé, les autres liens, les jetons d'étape et toutes les sessions ouvertes sont révoqués, et `MOT_DE_PASSE_REINITIALISE` est journalisé. Le verrouillage en cours n'est pas levé.
 - Pas de limitation du nombre de demandes par adresse ou par IP : à prévoir (Nginx ou applicatif) pour éviter l'envoi massif de courriels.
+
+## Mon compte (actions)
+- Le compte et la session sont ceux du jeton (`sub`, `sid`), jamais un identifiant envoyé par le client.
+- **Mot de passe** : un mot de passe actuel faux compte dans les 5 échecs du verrouillage (comme à la connexion, `CompteurEchecs`) ; au 5e, 423 `COMPTE_VERROUILLE` et courriel « Compte verrouillé ». Pendant un verrouillage, rien n'est vérifié (423). Puis la politique de mot de passe ; les autres sessions sont révoquées, la courante reste ouverte (`MOT_DE_PASSE_CHANGE`).
+- **Application d'authentification** : code de l'application actuelle (faux : `CODE_INVALIDE`, échec compté), puis nouveau secret rangé dans `secretTotpEnAttenteChiffre` ; l'ancien reste seul valable jusqu'à la confirmation par un code de la nouvelle (`APPLICATION_AUTHENTIFICATION_CHANGEE`).
+- **Sessions** : seules les sessions ni révoquées ni expirées sont listées et peuvent être fermées (`SESSION_FERMEE`).
 
 ## Mon compte (lecture)
 - `GET /api/v1/moi` est hors de `/api/v1/auth/**` : la route exige un jeton d'accès et passe par `VerificationSessionFilter`. Le compte est celui du jeton (`sub`), jamais un identifiant envoyé par le client. Pas de permission particulière (`@PreAuthorize("isAuthenticated()")`).
@@ -135,4 +148,7 @@ Objet de valeur `Cible(ecoleId, cycleId, niveauId, deliberationId)` ; énumérat
 - Jetons et sessions ne sont pas en cascade depuis `Utilisateur` (pas de collection chargée) : ils ont leurs propres dépôts.
 - `ControleAccesService.verifier(permission, cible)` lit l'utilisateur connecté au lieu de le recevoir (`verifier(Utilisateur, …)` dans le SPEC) : les autres modules n'ont pas accès à l'entité `Utilisateur` (AGENT.md, section 3.3).
 - `GET /api/v1/moi` renvoie `jurys` toujours vide tant que le module M7 (jurys) n'existe pas ; les permissions de jury n'y figurent pas encore.
+- Codes d'erreur ajoutés : `AUCUNE_APPLICATION_AUTHENTIFICATION` (409, changement d'application sans application enregistrée) ; `COMPTE_VERROUILLE` (423) aussi dans « Mon compte », pendant un verrouillage. Un code TOTP faux dans « Mon compte » compte dans les échecs, comme le mot de passe actuel faux.
+- `PUT /moi/mot-de-passe` et la confirmation de l'application répondent 204 (rien à renvoyer) ; `fermeture-des-autres` renvoie le nombre de sessions fermées.
+- Une session fermée depuis « Mon compte » est journalisée `SESSION_FERMEE` ; un mot de passe actuel ou un code faux est journalisé `CONNEXION_ECHOUEE`, avec « (Mon compte) » dans le résumé.
 - Toutes les routes du module partagent le tag OpenAPI « M1 – Sécurité et accès » (AGENT.md, section 5.1) : `AuthController` utilisait « Authentification ».

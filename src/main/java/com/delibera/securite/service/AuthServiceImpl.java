@@ -62,6 +62,7 @@ class AuthServiceImpl implements AuthService {
   private final SecuriteProprietes proprietes;
   private final Clock horloge;
   private final String empreinteFactice;
+  private final CompteurEchecs echecs;
 
   @Autowired
   AuthServiceImpl(UtilisateurRepository utilisateurs, JetonUtilisateurRepository jetons,
@@ -92,6 +93,7 @@ class AuthServiceImpl implements AuthService {
     this.proprietes = proprietes;
     this.horloge = horloge;
     this.empreinteFactice = encodeur.encode("mot-de-passe-factice-delibera");
+    this.echecs = new CompteurEchecs(jetons, ecoles, audit, notifications, proprietes);
   }
 
   // --- Première étape : e-mail et mot de passe ---
@@ -443,15 +445,7 @@ class AuthServiceImpl implements AuthService {
 
   /** Compte un échec ; au verrouillage, révoque le jeton d'étape et prévient le titulaire. */
   private boolean compterEchec(Utilisateur utilisateur, LocalDateTime maintenant) {
-    boolean verrouille = utilisateur.enregistrerEchec(proprietes.maxEchecs(),
-        proprietes.dureeVerrouillage(), maintenant);
-    if (verrouille) {
-      revoquerJetonsEtape(utilisateur);
-      journaliser(utilisateur, "COMPTE_VERROUILLE",
-          "Verrouillé jusqu'à " + utilisateur.getVerrouilleJusqua() + " UTC");
-      envoyerCourrielVerrouillage(utilisateur, maintenant);
-    }
-    return verrouille;
+    return echecs.compter(utilisateur, maintenant);
   }
 
   private void verifierAcces(Utilisateur utilisateur) {
@@ -496,28 +490,6 @@ class AuthServiceImpl implements AuthService {
     return ecoles.infos(utilisateur.getEcoleId())
         .map(ecole -> EMETTEUR_TOTP + " (" + ecole.sigle() + ")")
         .orElse(EMETTEUR_TOTP);
-  }
-
-  /** Courriel « Compte verrouillé », un seul par verrouillage (CU00). */
-  private void envoyerCourrielVerrouillage(Utilisateur utilisateur, LocalDateTime maintenant) {
-    Optional<InfosEcole> ecole = ecoles.infos(utilisateur.getEcoleId());
-    ZoneId zone = ZoneId.of(ecole.map(InfosEcole::fuseauHoraire)
-        .orElse(proprietes.fuseauHorairePlateforme()));
-    Map<String, Object> variables = new HashMap<>();
-    variables.put("nomComplet", utilisateur.getPrenom() + " " + utilisateur.getNom());
-    variables.put("email", utilisateur.getEmail());
-    ecole.ifPresent(e -> {
-      variables.put("nomEcole", e.nom());
-      variables.put("sigleEcole", e.sigle());
-    });
-    variables.put("verrouilleLe", FormatDates.dateHeure(maintenant, zone));
-    variables.put("heureFin", FormatDates.heure(utilisateur.getVerrouilleJusqua(), zone));
-    variables.put("lienMotDePasseOublie", LiensClient.vers(proprietes, "/mot-de-passe-oublie"));
-    ContexteEcole.executerPour(utilisateur.getEcoleId(), () -> {
-      notifications.envoyer(new DemandeCourriel(utilisateur.getEmail(),
-          TypeCourriel.COMPTE_VERROUILLE, variables));
-      return null;
-    });
   }
 
   /** Courriel « Réinitialisation du mot de passe » ; le jeton n'apparaît que dans le lien. */

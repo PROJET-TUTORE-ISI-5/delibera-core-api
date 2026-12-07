@@ -56,7 +56,15 @@ class MonCompteServiceImplTest {
     when(utilisateurs.findById(1L)).thenReturn(Optional.of(paul));
 
     service = new MonCompteServiceImpl(utilisateurs, ecoles, referentiel,
-        ProprietesDeTest.SECURITE, horloge);
+        ProprietesDeTest.SECURITE, new MonCompteServiceImpl.Dependances(
+            mock(com.delibera.securite.repository.SessionUtilisateurRepository.class),
+            mock(com.delibera.securite.repository.JetonUtilisateurRepository.class),
+            mock(org.springframework.security.crypto.password.PasswordEncoder.class),
+            mock(PolitiqueMotDePasse.class),
+            mock(com.delibera.commun.chiffrement.ChiffrementAes.class),
+            mock(com.delibera.audit.service.AuditService.class),
+            mock(com.delibera.notification.service.NotificationService.class)),
+        horloge);
   }
 
   @Test
