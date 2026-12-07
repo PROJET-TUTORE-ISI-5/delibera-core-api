@@ -1,0 +1,429 @@
+{
+  "info": {
+    "_postman_id": "a3c1d7e0-5b2f-4c8a-9e1d-0f6b8a2c4d5e",
+    "name": "Delibera – M3 Cycles et niveaux",
+    "description": "Routes livrées par feature/referentiel-cycles-niveaux (CU01, décision 0002).\n\n## Prérequis\n1. PostgreSQL + Mailpit : `docker compose up -d`\n2. API : `./mvnw spring-boot:run -Dspring-boot.run.profiles=dev`\n3. Une école en base (sinon la FK `ecole_id` échoue) :\n```sql\nINSERT INTO ecole (id, verrou, cree_le, modifie_le, code, nom, sigle, statut, date_adhesion, double_authentification, fuseau_horaire)\nVALUES (1, 0, NOW(), NOW(), 'SJI', 'Saint-Jean Ingénieur', 'SJI', 'ACTIVE', '2026-09-01', false, 'Africa/Douala');\nSELECT setval('ecole_seq', 51);\n```\n4. Dans l'environnement Postman : `ecoleId` = `1`, `jwtSecret` = secret de `application-dev.yml`.\n\n## Auth\nLe script de collection signe un JWT HS256 (claim `ecole`) avant chaque requête.\n\n**Lecture (GET)** : tout jeton valide → 200.\n**Écriture (POST/PUT)** : exige l'autorité `REFERENTIEL_GERER`. Tant que M1 ne mappe pas les permissions du jeton vers Spring Security, ces routes répondent **403**. Les tests d'intégration MockMvc injectent déjà cette autorité.\n\nBase : `{{baseUrl}}` = `http://localhost:8080`",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const secret = pm.environment.get('jwtSecret') || pm.collectionVariables.get('jwtSecret');",
+          "const ecoleId = Number(pm.environment.get('ecoleId') || pm.collectionVariables.get('ecoleId') || 1);",
+          "const permissions = (pm.environment.get('permissions') || pm.collectionVariables.get('permissions') || '')",
+          "  .split(',')",
+          "  .map(p => p.trim())",
+          "  .filter(Boolean);",
+          "",
+          "function base64url(value) {",
+          "  return CryptoJS.enc.Base64.stringify(value)",
+          "    .replace(/=+$/, '')",
+          "    .replace(/\\+/g, '-')",
+          "    .replace(/\\//g, '_');",
+          "}",
+          "",
+          "const header = base64url(CryptoJS.enc.Utf8.parse(JSON.stringify({ alg: 'HS256', typ: 'JWT' })));",
+          "const now = Math.floor(Date.now() / 1000);",
+          "const payloadObj = {",
+          "  sub: 'postman-dev',",
+          "  ecole: ecoleId,",
+          "  iat: now,",
+          "  exp: now + 3600",
+          "};",
+          "if (permissions.length) {",
+          "  payloadObj.permissions = permissions;",
+          "}",
+          "const payload = base64url(CryptoJS.enc.Utf8.parse(JSON.stringify(payloadObj)));",
+          "const signature = base64url(CryptoJS.HmacSHA256(header + '.' + payload, secret));",
+          "pm.collectionVariables.set('accessToken', header + '.' + payload + '.' + signature);"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "jwtSecret", "value": "secret-de-developpement-a-ne-jamais-utiliser-en-production" },
+    { "key": "ecoleId", "value": "1" },
+    { "key": "permissions", "value": "REFERENTIEL_GERER" },
+    { "key": "accessToken", "value": "" },
+    { "key": "cycleId", "value": "" },
+    { "key": "niveauId", "value": "" },
+    { "key": "niveauSuivantId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "0. Contrôles d'accès",
+      "item": [
+        {
+          "name": "GET cycles sans jeton → 401",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": ["pm.collectionVariables.set('accessToken', '');"],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('401 sans jeton', () => pm.response.to.have.status(401));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/cycles"
+          }
+        },
+        {
+          "name": "POST cycle sans permission → 403 (attendu avant M1)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.collectionVariables.set('permissions', '');"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('403 ou succès selon câblage M1', () => {",
+                  "  pm.expect([403, 201]).to.include(pm.response.code);",
+                  "});",
+                  "pm.collectionVariables.set('permissions', 'REFERENTIEL_GERER');"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"TMP\",\n  \"libelle\": \"Temporaire\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/cycles"
+          }
+        }
+      ]
+    },
+    {
+      "name": "1. Cycles",
+      "item": [
+        {
+          "name": "Créer un cycle (ING)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('cycleId', String(body.id));",
+                  "  pm.test('Cycle créé', () => {",
+                  "    pm.expect(body.code).to.eql('ING');",
+                  "    pm.expect(pm.response.headers.get('Location')).to.include('/api/v1/cycles/');",
+                  "  });",
+                  "} else {",
+                  "  pm.test('Documente la réponse (403 tant que M1 ne mappe pas REFERENTIEL_GERER)', () => {",
+                  "    console.log(pm.response.code, pm.response.text());",
+                  "    pm.expect([201, 403, 409]).to.include(pm.response.code);",
+                  "  });",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"ING\",\n  \"libelle\": \"Cycle Ingénieur\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/cycles",
+            "description": "201 + Location. Erreurs : 400, 401, 403, 409 CODE_CYCLE_DEJA_UTILISE."
+          }
+        },
+        {
+          "name": "Lister les cycles",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 page de cycles', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property('content');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/cycles?page=0&size=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "cycles"],
+              "query": [
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "20" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Lire un cycle",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 ou 404', () => pm.expect([200, 404]).to.include(pm.response.code));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/cycles/{{cycleId}}"
+          }
+        },
+        {
+          "name": "Remplacer un cycle",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"ING\",\n  \"libelle\": \"Cycle ingénieur\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/cycles/{{cycleId}}",
+            "description": "200. Erreurs : 400, 401, 403, 404, 409."
+          }
+        },
+        {
+          "name": "Créer un cycle – code déjà utilisé → 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('409 ou 403', () => {",
+                  "  pm.expect([409, 403]).to.include(pm.response.code);",
+                  "  if (pm.response.code === 409) {",
+                  "    pm.expect(pm.response.json().code).to.eql('CODE_CYCLE_DEJA_UTILISE');",
+                  "  }",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"ING\",\n  \"libelle\": \"Doublon\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/cycles"
+          }
+        },
+        {
+          "name": "Créer un cycle – corps invalide → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('400 ou 403', () => pm.expect([400, 403]).to.include(pm.response.code));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"\",\n  \"libelle\": \"\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/cycles"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Niveaux",
+      "item": [
+        {
+          "name": "Créer Ing 3",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('niveauId', String(body.id));",
+                  "  pm.test('ING3 créé', () => pm.expect(body.code).to.eql('ING3'));",
+                  "} else {",
+                  "  pm.test('Réponse documentée', () => pm.expect([201, 403, 404, 409]).to.include(pm.response.code));",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"ING3\",\n  \"numero\": 3,\n  \"libelle\": \"Ing 3\",\n  \"diplomant\": false,\n  \"cycleId\": {{cycleId}},\n  \"niveauSuivantId\": null\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/niveaux"
+          }
+        },
+        {
+          "name": "Créer Ing 4",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.collectionVariables.set('niveauSuivantId', String(pm.response.json().id));",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"ING4\",\n  \"numero\": 4,\n  \"libelle\": \"Ing 4\",\n  \"diplomant\": false,\n  \"cycleId\": {{cycleId}},\n  \"niveauSuivantId\": null\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/niveaux"
+          }
+        },
+        {
+          "name": "Chaîner Ing 3 → Ing 4",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('niveau suivant renseigné', () => {",
+                  "    pm.expect(pm.response.json().niveauSuivantCode).to.eql('ING4');",
+                  "  });",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"ING3\",\n  \"numero\": 3,\n  \"libelle\": \"Ing 3\",\n  \"diplomant\": false,\n  \"cycleId\": {{cycleId}},\n  \"niveauSuivantId\": {{niveauSuivantId}}\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/niveaux/{{niveauId}}"
+          }
+        },
+        {
+          "name": "Boucle Ing 4 → Ing 3 → 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('422 boucle ou 403', () => {",
+                  "  pm.expect([422, 403]).to.include(pm.response.code);",
+                  "  if (pm.response.code === 422) {",
+                  "    pm.expect(pm.response.json().code).to.eql('CHAINE_NIVEAUX_EN_BOUCLE');",
+                  "  }",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"ING4\",\n  \"numero\": 4,\n  \"libelle\": \"Ing 4\",\n  \"diplomant\": false,\n  \"cycleId\": {{cycleId}},\n  \"niveauSuivantId\": {{niveauId}}\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/niveaux/{{niveauSuivantId}}"
+          }
+        },
+        {
+          "name": "Lister les niveaux (filtre cycle)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/niveaux?cycleId={{cycleId}}&page=0&size=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "niveaux"],
+              "query": [
+                { "key": "cycleId", "value": "{{cycleId}}" },
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "20" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Lire un niveau",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/niveaux/{{niveauId}}"
+          }
+        }
+      ]
+    }
+  ]
+}

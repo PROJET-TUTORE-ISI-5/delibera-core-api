@@ -16,6 +16,8 @@ import com.delibera.securite.web.AuthDto.ConnexionRequete;
 import com.delibera.securite.web.AuthDto.JetonEtapeRequete;
 import com.delibera.securite.web.AuthDto.JetonsReponse;
 import com.delibera.securite.web.AuthDto.MotDePasseInitialRequete;
+import com.delibera.securite.web.AuthDto.MotDePasseOublieRequete;
+import com.delibera.securite.web.AuthDto.ReinitialisationRequete;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -66,6 +68,20 @@ class AuthController {
   @Operation(summary = "Activer un compte avec son lien et choisir le mot de passe")
   ResponseEntity<ConnexionReponse> activer(@RequestBody ActivationRequete requete) {
     return repondre(auth.activer(requete.jeton(), requete.motDePasse()));
+  }
+
+  @PostMapping("/mot-de-passe-oublie")
+  @Operation(summary = "Demander un lien de réinitialisation (réponse identique pour toute adresse)")
+  ResponseEntity<Void> demanderReinitialisation(@RequestBody MotDePasseOublieRequete requete) {
+    auth.demanderReinitialisation(requete.email());
+    return ResponseEntity.accepted().build();
+  }
+
+  @PostMapping("/reinitialisation")
+  @Operation(summary = "Choisir un nouveau mot de passe avec le lien de réinitialisation")
+  ResponseEntity<Void> reinitialiser(@RequestBody ReinitialisationRequete requete) {
+    auth.reinitialiser(requete.jeton(), requete.nouveauMotDePasse());
+    return ResponseEntity.noContent().build();
   }
 
   @PostMapping("/code")
