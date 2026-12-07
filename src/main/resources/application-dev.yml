@@ -20,7 +20,3 @@ delibera:
     cle: ZGV2LWNsZS1hZXMtMjU2LWEtbmUtamFtYWlzLXJldXQ=
   notification:
     expediteur: no-reply@delibera.local
-
-logging:
-  level:
-    com.delibera: DEBUG

@@ -4,6 +4,9 @@
 spring:
   application:
     name: delibera-core-api
+  mvc:
+    # Journaux de org.springframework.web : paramètres et en-têtes masqués (jetons, adresses).
+    log-request-details: false
   datasource:
     url: ${DELIBERA_DB_URL:jdbc:postgresql://localhost:5432/delibera}
     username: ${DELIBERA_DB_USER:delibera}
@@ -87,3 +90,15 @@ delibera:
     intervalle: 30s
     delais-nouvelle-tentative: 1m, 5m, 15m
     taille-lot: 20
+
+# Journaux verbeux dans tous les environnements (local, conteneur, production). Chaque niveau
+# se règle par sa variable (TRACE, DEBUG, INFO, WARN, ERROR). Aucune donnée personnelle :
+# le SQL est journalisé sans les valeurs des paramètres (ne jamais activer
+# org.hibernate.orm.jdbc.bind), et les paramètres et en-têtes des requêtes restent masqués.
+logging:
+  level:
+    com.delibera: ${DELIBERA_LOG_NIVEAU:DEBUG}
+    org.springframework.web: ${DELIBERA_LOG_WEB:DEBUG}
+    org.springframework.security: ${DELIBERA_LOG_SECURITE:DEBUG}
+    org.hibernate.SQL: ${DELIBERA_LOG_SQL:DEBUG}
+    org.flywaydb: ${DELIBERA_LOG_FLYWAY:INFO}
