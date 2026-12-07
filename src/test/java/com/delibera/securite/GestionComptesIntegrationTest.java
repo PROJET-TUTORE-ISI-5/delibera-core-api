@@ -1,8 +1,10 @@
 package com.delibera.securite;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -21,6 +23,7 @@ import com.delibera.securite.repository.SessionUtilisateurRepository;
 import com.delibera.securite.repository.UtilisateurRepository;
 import com.delibera.securite.service.EmetteurJetonAcces;
 import com.jayway.jsonpath.JsonPath;
+import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -39,8 +42,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Gestion des rôles (CU16) de bout en bout, sur PostgreSQL : permissions relues en base à chaque
- * requête (A8), refus 403, isolation des écoles.
+ * Gestion des comptes (CU12) et des rôles (CU16) de bout en bout, sur PostgreSQL :
+ * permissions relues en base à chaque requête (A8), refus 403, effet immédiat sur les sessions,
+ * isolation des écoles.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -59,6 +63,8 @@ class GestionComptesIntegrationTest {
   SessionUtilisateurRepository sessions;
   @Autowired
   RoleRepository roles;
+  @Autowired
+  EntityManager entityManager;
 
   Long sji;
   Long sjm;
@@ -80,6 +86,135 @@ class GestionComptesIntegrationTest {
     adminSji = session(compte("admin.sji@ecole.test", sji, adminEcole));
     adminSjm = session(compte("admin.sjm@ecole.test", sjm, adminEcole));
     sansRole = session(compte("sans.role@ecole.test", sji, null));
+  }
+
+  // --- CU12 : utilisateurs ---
+
+  @Test
+  void sansPermissionLesComptesSontRefuses() throws Exception {
+    mockMvc.perform(get("/api/v1/utilisateurs").with(jeton(sansRole)))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("ACCES_REFUSE"));
+    mockMvc.perform(post("/api/v1/utilisateurs/" + adminSji.getUtilisateur().getId()
+            + "/desactivation").with(jeton(sansRole)))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void unCompteSeCreeSeRetrouveEtSeCorrige() throws Exception {
+    // Quand
+    Long id = creerCompte(adminSji, "P.Mbida@Ecole.test", "{\"roleId\":" + idRole("AUDITEUR")
+        + ",\"typePerimetre\":\"ECOLE\",\"dateDebut\":\"2026-09-01\"}");
+
+    // Alors
+    mockMvc.perform(get("/api/v1/utilisateurs/" + id).with(jeton(adminSji)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.email").value("p.mbida@ecole.test"))
+        .andExpect(jsonPath("$.statut").value("EN_ATTENTE_ACTIVATION"))
+        .andExpect(jsonPath("$.affectations[0].roleCode").value("AUDITEUR"))
+        .andExpect(jsonPath("$.affectations[0].perimetreLibelle").value("École d'exemple I"));
+    mockMvc.perform(get("/api/v1/utilisateurs").param("recherche", "MBIDA")
+            .with(jeton(adminSji)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content.length()").value(1))
+        .andExpect(jsonPath("$.content[0].roles[0]").value("Auditeur"));
+    mockMvc.perform(patch("/api/v1/utilisateurs/" + id).with(jeton(adminSji))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"nom\":\"Mbida Essomba\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.nom").value("Mbida Essomba"))
+        .andExpect(jsonPath("$.prenom").value("Prénom"));
+    mockMvc.perform(post("/api/v1/utilisateurs/" + id + "/lien-activation")
+            .with(jeton(adminSji)))
+        .andExpect(status().isNoContent());
+  }
+
+  @Test
+  void uneAdresseDejaPriseDansUneAutreEcoleEstRefusee() throws Exception {
+    mockMvc.perform(post("/api/v1/utilisateurs").with(jeton(adminSji))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"email\":\"ADMIN.SJM@ecole.test\",\"prenom\":\"A\",\"nom\":\"B\"}"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("EMAIL_DEJA_UTILISE"));
+  }
+
+  @Test
+  void uneEcoleNeVoitNiNeModifieLesComptesDUneAutre() throws Exception {
+    Long compteSji = sansRole.getUtilisateur().getId();
+
+    mockMvc.perform(get("/api/v1/utilisateurs").with(jeton(adminSjm)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content[?(@.email == 'sans.role@ecole.test')]").isEmpty());
+    mockMvc.perform(get("/api/v1/utilisateurs/" + compteSji).with(jeton(adminSjm)))
+        .andExpect(status().isNotFound());
+    mockMvc.perform(post("/api/v1/utilisateurs/" + compteSji + "/desactivation")
+            .with(jeton(adminSjm)))
+        .andExpect(status().isNotFound());
+    assertThat(utilisateurs.findById(compteSji).orElseThrow().isActif()).isTrue();
+  }
+
+  @Test
+  void unCycleDUneAutreEcoleNePeutPasServirDePerimetre() throws Exception {
+    Long cycleSji = creerCycle(adminSji);
+    Long cycleSjm = creerCycle(adminSjm);
+    // Chaque requête réelle a sa propre session : on vide le cache de premier niveau.
+    entityManager.flush();
+    entityManager.clear();
+    Long compte = sansRole.getUtilisateur().getId();
+    String corps = "{\"roleId\":" + idRole("GESTIONNAIRE_ACADEMIQUE")
+        + ",\"typePerimetre\":\"CYCLE\",\"perimetreId\":%d,\"dateDebut\":\"2026-09-01\"}";
+
+    mockMvc.perform(post("/api/v1/utilisateurs/" + compte + "/affectations")
+            .with(jeton(adminSji)).contentType(MediaType.APPLICATION_JSON)
+            .content(corps.formatted(cycleSjm)))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("PERIMETRE_INTROUVABLE"));
+    mockMvc.perform(post("/api/v1/utilisateurs/" + compte + "/affectations")
+            .with(jeton(adminSji)).contentType(MediaType.APPLICATION_JSON)
+            .content(corps.formatted(cycleSji)))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.perimetreLibelle").value("Ingénieur"));
+  }
+
+  @Test
+  void desactiverUnCompteCoupeSaSessionDesLaRequeteSuivante() throws Exception {
+    // Étant donné un second administrateur connecté
+    Role adminEcole = roles.findByCodeAndEcoleIdIsNull("ADMIN_ECOLE").orElseThrow();
+    SessionUtilisateur autreAdmin = session(compte("autre.admin@ecole.test", sji, adminEcole));
+    mockMvc.perform(get("/api/v1/utilisateurs").with(jeton(autreAdmin)))
+        .andExpect(status().isOk());
+
+    // Quand il est désactivé
+    mockMvc.perform(post("/api/v1/utilisateurs/" + autreAdmin.getUtilisateur().getId()
+            + "/desactivation").with(jeton(adminSji)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.statut").value("DESACTIVE"))
+        .andExpect(jsonPath("$.sessionsOuvertes").value(0));
+
+    // Alors son jeton ne vaut plus rien
+    mockMvc.perform(get("/api/v1/utilisateurs").with(jeton(autreAdmin)))
+        .andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void retirerUnRoleCoupeLaSessionDuCompte() throws Exception {
+    Role adminEcole = roles.findByCodeAndEcoleIdIsNull("ADMIN_ECOLE").orElseThrow();
+    SessionUtilisateur autreAdmin = session(compte("autre.admin@ecole.test", sji, adminEcole));
+    Long affectation = autreAdmin.getUtilisateur().getAffectations().getFirst().getId();
+
+    mockMvc.perform(delete("/api/v1/utilisateurs/" + autreAdmin.getUtilisateur().getId()
+            + "/affectations/" + affectation).with(jeton(adminSji)))
+        .andExpect(status().isNoContent());
+
+    mockMvc.perform(get("/api/v1/utilisateurs").with(jeton(autreAdmin)))
+        .andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void deverrouillerUnCompteQuiNeLEstPasEstUnConflit() throws Exception {
+    mockMvc.perform(post("/api/v1/utilisateurs/" + sansRole.getUtilisateur().getId()
+            + "/deverrouillage").with(jeton(adminSji)))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("COMPTE_NON_VERROUILLE"));
   }
 
   // --- CU16 : rôles ---
@@ -214,6 +349,29 @@ class GestionComptesIntegrationTest {
   }
 
   // --- Outils ---
+
+  Long idRole(String code) {
+    return roles.findByCodeAndEcoleIdIsNull(code).orElseThrow().getId();
+  }
+
+  Long creerCompte(SessionUtilisateur admin, String email, String affectation) throws Exception {
+    String corps = mockMvc.perform(post("/api/v1/utilisateurs").with(jeton(admin))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"email\":\"" + email + "\",\"prenom\":\"Prénom\",\"nom\":\"Mbida\","
+                + "\"affectations\":[" + affectation + "]}"))
+        .andExpect(status().isCreated())
+        .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+    return ((Number) JsonPath.read(corps, "$.id")).longValue();
+  }
+
+  Long creerCycle(SessionUtilisateur admin) throws Exception {
+    String corps = mockMvc.perform(post("/api/v1/cycles").with(jeton(admin))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"code\":\"ING\",\"libelle\":\"Ingénieur\"}"))
+        .andExpect(status().isCreated())
+        .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+    return ((Number) JsonPath.read(corps, "$.id")).longValue();
+  }
 
   Long creerRole(SessionUtilisateur admin, String code, String permission) throws Exception {
     String corps = mockMvc.perform(post("/api/v1/roles").with(jeton(admin))

@@ -12,7 +12,7 @@ Spécification : [`SPEC.md`](SPEC.md). Décisions : `docs/decisions/0001` à `00
 | Connexion, étapes, sessions, renouvellement, déconnexion | CU00 | Terminée (sans test d'intégration) | feature/securite-connexion |
 | Réinitialisation du mot de passe | CU18 | Terminée (sans test d'intégration) | feature/securite-mot-de-passe-oublie |
 | Amorçage du premier administrateur de la plateforme, activation par lien | Décision 0003, CU12 (activation) | Terminée | feature/securite-amorcage |
-| Gestion des utilisateurs | CU12 | À faire | — |
+| Gestion des utilisateurs | CU12 | Terminée | feature/securite-utilisateurs |
 | Gestion des rôles | CU16 | Terminée | feature/securite-roles |
 | Contrôle d'accès A8 : session, compte et école (début de A8) | — | Terminée | feature/securite-connexion |
 | Contrôle d'accès A8 : permissions relues à chaque requête, périmètres, refus journalisés | — | Terminée (sans la partie jury, qui attend M7) | feature/securite-controle-acces |
@@ -45,6 +45,15 @@ Spécification : [`SPEC.md`](SPEC.md). Décisions : `docs/decisions/0001` à `00
 | DELETE | `/api/v1/roles/{id}` | `ROLE_GERER` | 204 ; 409 `ROLE_ATTRIBUE`, 422 `ROLE_PREDEFINI_NON_MODIFIABLE` |
 | POST | `/api/v1/roles/{id}/duplication` | `ROLE_GERER` | 201, copie dans l'école (`{ code, libelle }`) |
 | GET | `/api/v1/permissions` | `ROLE_GERER` | les 17 permissions proposées aux écoles (sans `ECOLE_GERER`) |
+| GET | `/api/v1/utilisateurs` | `UTILISATEUR_GERER` | page de comptes de l'école (`recherche` facultative dans nom, prénom, e-mail ; tri par défaut nom puis prénom) |
+| POST | `/api/v1/utilisateurs` | `UTILISATEUR_GERER` | 201 + `Location`, fiche ; lien d'activation de 72 h envoyé ; 409 `EMAIL_DEJA_UTILISE` |
+| GET, PATCH | `/api/v1/utilisateurs/{id}` | `UTILISATEUR_GERER` | fiche ; correction du nom, du prénom ou de l'e-mail (champ absent : inchangé) |
+| POST | `/api/v1/utilisateurs/{id}/desactivation`, `/reactivation` | `UTILISATEUR_GERER` | fiche ; la désactivation ferme les sessions |
+| POST | `/api/v1/utilisateurs/{id}/deverrouillage` | `UTILISATEUR_GERER` | fiche ; 409 `COMPTE_NON_VERROUILLE` |
+| POST | `/api/v1/utilisateurs/{id}/reinitialisation-double-authentification` | `UTILISATEUR_GERER` | fiche ; secret TOTP effacé, sessions fermées |
+| POST | `/api/v1/utilisateurs/{id}/lien-activation` | `UTILISATEUR_GERER` | 204 ; 409 `COMPTE_DEJA_ACTIVE` |
+| POST | `/api/v1/utilisateurs/{id}/affectations` | `UTILISATEUR_GERER` | 201 + `Location` ; 404 rôle inconnu, 422 `PERIMETRE_INTROUVABLE`, `PERIMETRE_INVALIDE`, `PERIODE_INVALIDE`, `ROLE_INCOMPATIBLE` |
+| DELETE | `/api/v1/utilisateurs/{id}/affectations/{affectationId}` | `UTILISATEUR_GERER` | 204 ; sessions du compte fermées |
 
 Cookie : `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api/v1/auth`, `Max-Age` = temps restant avant les 12 h de la session. Le jeton de renouvellement n'est jamais dans un corps de réponse.
 
@@ -105,9 +114,11 @@ Objet de valeur `Cible(ecoleId, cycleId, niveauId, deliberationId)` ; énumérat
 | `EmissionLienActivationTest` | 72 h, lien et courriel, un nouveau lien annule les précédents |
 | `VerificationSessionTest` | Contrôle de session de chaque requête ; permissions des seules affectations valables |
 | `RoleServiceImplTest` | Création, `ECOLE_GERER` refusée, permission inconnue, code déjà pris (école ou prédéfini), modification, prédéfinis en lecture seule, rôle attribué, suppression, duplication, rôle de la plateforme invisible, rôle d'une autre école, compte sans école |
+| `UtilisateurServiceImplTest` | Création avec affectation et lien, e-mail déjà pris (casse ignorée), rôle de la plateforme refusé, cycle hors école, compte sans école, compte d'une autre école, modification partielle, désactivation (sessions et jetons d'étape), déverrouillage, réinitialisation TOTP, renvoi du lien, retrait d'une affectation |
+| `UtilisateurControllerTest` (`@WebMvcTest`) | Routes de CU12 : 401 sans jeton, page, fiche, `Location`, validation (400), PATCH partiel, actions |
 | `RoleControllerTest` (`@WebMvcTest`) | Routes de CU16 : 401 sans jeton, réponses, `Location`, validation (400) |
 | `JournalRefusAccesTest` | Refus `@PreAuthorize` journalisé avec la méthode visée, requête anonyme ignorée, panne du journal sans erreur 500 |
-| `GestionComptesIntegrationTest` (Testcontainers) | CU16 de bout en bout : 401, 403 sans permission, autorités du jeton ignorées, rôles et permissions visibles, création, modification, suppression, `ECOLE_GERER`, code prédéfini, duplication, rôle attribué, changement de rôle appliqué dès la requête suivante, isolation des écoles |
+| `GestionComptesIntegrationTest` (Testcontainers) | CU12 de bout en bout : 403 sans permission, création, recherche, correction, renvoi du lien, e-mail d'une autre école, isolation des comptes, cycle d'une autre école refusé, désactivation et retrait de rôle qui coupent la session, déverrouillage sans verrou. CU16 : 401, 403 sans permission, autorités du jeton ignorées, rôles et permissions visibles, création, modification, suppression, `ECOLE_GERER`, code prédéfini, duplication, rôle attribué, changement de rôle appliqué dès la requête suivante, isolation des écoles |
 | `ControleAccesServiceImplTest` | A8 : cycle Licence refusé sur le cycle Master et refus journalisé, cycle qui couvre ses niveaux, niveau qui ne couvre pas l'école, autre école, permission absente, affectation expirée, administrateur de la plateforme |
 | `MonCompteServiceImplTest` | `GET /moi` : rôles valables à la date de l'école (fuseau), libellés des périmètres lus dans M3, périmètre disparu, permissions sans doublon, double authentification, compte disparu |
 | `MonCompteControllerTest` (`@WebMvcTest`) | `GET /moi` : 401 sans jeton, 401 `SESSION_REVOQUEE` avant le service, réponse JSON du compte du jeton. Actions : 401 sans jeton, compte et session du jeton, 422, 404, code de 6 chiffres (400) |
@@ -119,12 +130,21 @@ Objet de valeur `Cible(ecoleId, cycleId, niveauId, deliberationId)` ; énumérat
 `SecuriteIntegrationTest` (Testcontainers) : V4 et V5 ont été appliquées sur PostgreSQL le 05/12/2026, quand Docker tournait. **V6, le démarrage avec les nouveaux beans et les routes `/auth/**` ne sont pas vérifiés sur PostgreSQL** (Docker arrêté) ; le test attend maintenant 401 pour un jeton sans `sid`.
 
 ## Amorçage (décision 0003)
-`AmorcageAdministrateur` (`ApplicationRunner`, après Flyway) lit `delibera.amorcage.*` (`DELIBERA_ADMIN_EMAIL`, `DELIBERA_ADMIN_PRENOM`, `DELIBERA_ADMIN_NOM`). Le lien d'activation est `DELIBERA_URL_CLIENT` + `/app/activation?jeton=…` ; il est émis par `EmissionLienActivation`, qui sert aussi à CU18 et servira à CU12. Les journaux ne contiennent ni l'adresse ni le jeton.
+`AmorcageAdministrateur` (`ApplicationRunner`, après Flyway) lit `delibera.amorcage.*` (`DELIBERA_ADMIN_EMAIL`, `DELIBERA_ADMIN_PRENOM`, `DELIBERA_ADMIN_NOM`). Le lien d'activation est `DELIBERA_URL_CLIENT` + `/app/activation?jeton=…` ; il est émis par `EmissionLienActivation`, qui sert aussi à CU18 et à CU12. Les journaux ne contiennent ni l'adresse ni le jeton.
 
 ## Mot de passe oublié (CU18)
 - `demanderReinitialisation(email)` répond toujours 202 : adresse inconnue ou mal formée, compte désactivé et école suspendue n'envoient rien ; un compte non activé reçoit un nouveau lien d'activation (`EmissionLienActivation`) ; sinon un lien `DELIBERA_URL_CLIENT` + `/app/reinitialisation?jeton=…` (30 min) part et annule les précédents. Un compte verrouillé reçoit le lien.
 - `reinitialiser(jeton, nouveauMotDePasse)` : politique de mot de passe (dont `IDENTIQUE_ACTUEL`) ; un refus laisse le lien valable. Puis le jeton est consommé, les autres liens, les jetons d'étape et toutes les sessions ouvertes sont révoqués, et `MOT_DE_PASSE_REINITIALISE` est journalisé. Le verrouillage en cours n'est pas levé.
 - Pas de limitation du nombre de demandes par adresse ou par IP : à prévoir (Nginx ou applicatif) pour éviter l'envoi massif de courriels.
+
+## Utilisateurs (CU12)
+- L'école est celle du jeton (`ContexteEcole`) ; chaque lecture filtre `ecoleId` explicitement (`findByIdAndEcoleId`), car la table des comptes n'a pas de filtre d'isolation. Un compte d'une autre école répond 404 ; un compte sans école reçoit 403.
+- `EMAIL_DEJA_UTILISE` vaut pour toute la plateforme, sans tenir compte de la casse (adresse normalisée en minuscules).
+- Statut calculé : `DESACTIVE`, sinon `EN_ATTENTE_ACTIVATION` (pas de mot de passe), sinon `VERROUILLE` ou `ACTIF`.
+- Le cycle ou le niveau d'une affectation est cherché par `ReferentielService` (M3), sous le filtre d'isolation : un cycle d'une autre école est `PERIMETRE_INTROUVABLE`. Le rôle de la plateforme n'est jamais proposé (404).
+- Effet immédiat : désactivation, retrait d'un rôle et réinitialisation de la double authentification révoquent les sessions ouvertes et les jetons d'étape du compte. Un nouveau rôle s'applique dès la requête suivante (A8).
+- Journal : `COMPTE_CREE`, `COMPTE_MODIFIE` (avant et après), `COMPTE_DESACTIVE`, `COMPTE_REACTIVE`, `COMPTE_DEVERROUILLE`, `DOUBLE_AUTHENTIFICATION_REINITIALISEE`, `LIEN_ACTIVATION_RENVOYE`, `ROLE_AFFECTE`, `ROLE_RETIRE`. Ni e-mail ni jeton dans les journaux applicatifs.
+- La fiche renvoie `jurys` vide tant que M7 n'existe pas.
 
 ## Rôles (CU16)
 - L'école est celle du jeton (`ContexteEcole`) ; un compte sans école reçoit 403.
@@ -165,6 +185,9 @@ Objet de valeur `Cible(ecoleId, cycleId, niveauId, deliberationId)` ; énumérat
 - Jetons et sessions ne sont pas en cascade depuis `Utilisateur` (pas de collection chargée) : ils ont leurs propres dépôts.
 - `ControleAccesService.verifier(permission, cible)` lit l'utilisateur connecté au lieu de le recevoir (`verifier(Utilisateur, …)` dans le SPEC) : les autres modules n'ont pas accès à l'entité `Utilisateur` (AGENT.md, section 3.3).
 - `GET /api/v1/moi` renvoie `jurys` toujours vide tant que le module M7 (jurys) n'existe pas ; les permissions de jury n'y figurent pas encore.
+- CU12 : `activer` et `changerMotDePasse`, listés dans `UtilisateurService` par le SPEC, sont restés dans `AuthService` (`/auth/activation`) et `MonCompteService`, où ils étaient déjà.
+- CU12 : codes d'erreur ajoutés `COMPTE_NON_VERROUILLE` (409), `COMPTE_DEJA_ACTIVE` (409), `PERIMETRE_INTROUVABLE` (422), `ROLE_OBLIGATOIRE` (422). Désactiver un compte déjà désactivé, ou réactiver un compte actif, ne fait rien (200, sans journal).
+- CU12 : un administrateur peut se désactiver lui-même ou se retirer son propre rôle ; rien ne l'en empêche pour l'instant (question ouverte).
 - `GET /api/v1/roles` est ouverte aussi à `UTILISATEUR_GERER`, pour choisir le rôle d'une affectation (CU12) sans avoir `ROLE_GERER`.
 - Codes d'erreur ajoutés pour CU16 : `CODE_ROLE_DEJA_UTILISE` (409), `ROLE_ATTRIBUE` (409), `PERMISSION_INCONNUE` (422). Le SPEC dit seulement « refus ».
 - Dans les tests d'intégration `@Transactional`, le journal `REFUS_ACCES` (transaction séparée) ne voit pas l'école créée par le test : l'insertion échoue sur la clé étrangère, l'erreur est consignée et la réponse reste 403. Ce n'est pas le cas en fonctionnement réel.

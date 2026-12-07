@@ -280,14 +280,8 @@ class MonCompteServiceImpl implements MonCompteService {
 
   /** Libellé lu dans M3 pour un cycle ou un niveau (décision 0002), filtré par école. */
   private Perimetre perimetre(AffectationRole affectation, Optional<InfosEcole> ecole) {
-    Long id = affectation.getPerimetreId();
-    String libelle = switch (affectation.getTypePerimetre()) {
-      case ECOLE -> ecole.map(InfosEcole::nom).orElse(null);
-      case CYCLE -> referentiel.cycle(id).map(c -> c.libelle()).orElse(null);
-      case NIVEAU -> referentiel.niveau(id)
-          .map(n -> n.libelle() + " · " + n.libelleCycle()).orElse(null);
-    };
-    return new Perimetre(affectation.getTypePerimetre(), id, libelle);
+    return new Perimetre(affectation.getTypePerimetre(), affectation.getPerimetreId(),
+        LibellesPerimetres.libelle(referentiel, affectation, ecole));
   }
 
   private static Instant instant(LocalDateTime utc) {
