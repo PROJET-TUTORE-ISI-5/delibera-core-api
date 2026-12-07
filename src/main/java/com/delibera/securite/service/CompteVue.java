@@ -1,0 +1,50 @@
+package com.delibera.securite.service;
+
+import com.delibera.securite.domaine.TypePerimetre;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+
+/** Vues des comptes d'une école pour l'administrateur (CU12). Instants en UTC. */
+public final class CompteVue {
+
+  private CompteVue() {}
+
+  /**
+   * Ligne de la liste des utilisateurs.
+   *
+   * @param roles libellés des rôles valables aujourd'hui
+   */
+  public record Resume(Long id, String prenom, String nom, String email, StatutCompte statut,
+      Instant derniereConnexion, List<String> roles) {}
+
+  /**
+   * Fiche d'un compte ([Proposition] du SPEC, section 9, validée).
+   *
+   * @param nbEchecs échecs consécutifs depuis la dernière connexion réussie
+   * @param verrouilleJusqua fin du verrouillage ; nulle si le compte n'est pas verrouillé
+   * @param sessionsOuvertes sessions ni fermées ni expirées
+   * @param totpEnregistreLe enregistrement de l'application d'authentification ; nul sans
+   * @param affectations toutes les affectations, échues comprises
+   * @param jurys toujours vide tant que le module M7 n'existe pas
+   */
+  public record Fiche(Long id, String prenom, String nom, String email, StatutCompte statut,
+      Instant creeLe, Instant derniereConnexion, int nbEchecs, Instant verrouilleJusqua,
+      int sessionsOuvertes, boolean doubleAuthentificationExigee, Instant totpEnregistreLe,
+      List<Affectation> affectations, List<Object> jurys) {}
+
+  /**
+   * Affectation d'un rôle sur un périmètre.
+   *
+   * @param perimetreLibelle nom de l'école, du cycle ou « niveau · cycle » ; nul si le cycle ou
+   *     le niveau n'existe plus
+   * @param valide vraie si l'affectation vaut aujourd'hui (fuseau de l'école)
+   */
+  public record Affectation(Long id, Long roleId, String roleCode, String roleLibelle,
+      TypePerimetre typePerimetre, Long perimetreId, String perimetreLibelle,
+      LocalDate dateDebut, LocalDate dateFin, boolean valide) {}
+
+  /** Affectation demandée par l'administrateur ; {@code perimetreId} nul pour {@code ECOLE}. */
+  public record NouvelleAffectation(Long roleId, TypePerimetre typePerimetre, Long perimetreId,
+      LocalDate dateDebut, LocalDate dateFin) {}
+}
