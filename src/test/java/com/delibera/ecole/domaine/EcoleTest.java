@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.delibera.commun.erreur.RegleMetierException;
-import java.time.DateTimeException;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -65,6 +64,7 @@ class EcoleTest {
   void unFuseauHoraireInconnuEstRefuse() {
     assertThatThrownBy(() -> new Ecole("SJM", "Saint-Jean Management", "SJM", "Afrique/Douala",
         false, LocalDate.of(2026, 9, 1)))
-        .isInstanceOf(DateTimeException.class);
+        .isInstanceOfSatisfying(RegleMetierException.class,
+            e -> assertThat(e.getCode()).isEqualTo("FUSEAU_HORAIRE_INVALIDE"));
   }
 }

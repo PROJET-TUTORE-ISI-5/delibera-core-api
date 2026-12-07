@@ -1,0 +1,280 @@
+package com.delibera.ecole;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.delibera.TestcontainersConfiguration;
+import com.delibera.audit.service.AuditService;
+import com.delibera.commun.isolation.ContexteEcole;
+import com.delibera.ecole.domaine.Ecole;
+import com.delibera.ecole.repository.EcoleRepository;
+import com.delibera.ecole.service.EcoleService;
+import com.delibera.securite.config.ContexteEcoleFilter;
+import com.delibera.securite.domaine.Role;
+import com.delibera.securite.domaine.SessionUtilisateur;
+import com.delibera.securite.domaine.TypeJeton;
+import com.delibera.securite.domaine.TypePerimetre;
+import com.delibera.securite.domaine.Utilisateur;
+import com.delibera.securite.repository.JetonUtilisateurRepository;
+import com.delibera.securite.repository.RoleRepository;
+import com.delibera.securite.repository.SessionUtilisateurRepository;
+import com.delibera.securite.repository.UtilisateurRepository;
+import com.delibera.securite.service.EmetteurJetonAcces;
+import com.jayway.jsonpath.JsonPath;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Console de la plateforme (CU15) de bout en bout, sur PostgreSQL : création d'une école et de
+ * son administrateur, code et e-mail uniques, suspension qui coupe les sessions, réactivation,
+ * fiche et tableau de bord sans donnée académique, refus aux comptes d'école.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+@ActiveProfiles("test")
+@Transactional
+class EcoleIntegrationTest {
+
+  private static final String CREATION = """
+      {"code":"%s","nom":"Institut Saint-Jean Ingénieur","sigle":"SJI",%s
+       "doubleAuthentification":true,
+       "administrateur":{"email":"%s","prenom":"Awa","nom":"Ndongo"}}
+      """;
+
+  @Autowired
+  MockMvc mockMvc;
+  @Autowired
+  EcoleRepository ecoles;
+  @Autowired
+  EcoleService ecoleService;
+  @Autowired
+  UtilisateurRepository utilisateurs;
+  @Autowired
+  SessionUtilisateurRepository sessions;
+  @Autowired
+  JetonUtilisateurRepository jetons;
+  @Autowired
+  RoleRepository roles;
+  @Autowired
+  AuditService audit;
+
+  SessionUtilisateur plateforme;
+  SessionUtilisateur adminSjm;
+  Long sjm;
+  private int compteur;
+
+  @BeforeEach
+  void preparer() {
+    sjm = ecoles.save(new Ecole("SJM", "Saint-Jean Management", "SJM", "Africa/Douala", false,
+        LocalDate.of(2026, 9, 1))).getId();
+    plateforme = session(compte("plateforme@delibera.test", null, "ADMIN_PLATEFORME"));
+    adminSjm = session(compte("admin.sjm@ecole.test", sjm, "ADMIN_ECOLE"));
+  }
+
+  @Test
+  void unAdministrateurDEcoleNAccedePasALaConsole() throws Exception {
+    mockMvc.perform(get("/api/v1/ecoles")).andExpect(status().isUnauthorized());
+    mockMvc.perform(get("/api/v1/ecoles").with(jeton(adminSjm)))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("ACCES_REFUSE"));
+    mockMvc.perform(get("/api/v1/ecoles/" + sjm + "/fiche").with(jeton(adminSjm)))
+        .andExpect(status().isForbidden());
+    mockMvc.perform(get("/api/v1/plateforme/utilisation").with(jeton(adminSjm)))
+        .andExpect(status().isForbidden());
+    mockMvc.perform(post("/api/v1/ecoles/" + sjm + "/suspension").with(jeton(adminSjm))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"motif\":\"Essai\"}"))
+        .andExpect(status().isForbidden());
+    assertThat(ecoleService.estActive(sjm)).isTrue();
+  }
+
+  @Test
+  void creerUneEcoleCreeSonAdministrateurEtEnvoieSonLien() throws Exception {
+    // Quand
+    Long id = creerEcole("sji", "admin@sji.test");
+
+    // Alors : école active, fuseau par défaut, code en majuscules
+    mockMvc.perform(get("/api/v1/ecoles/" + id).with(jeton(plateforme)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.code").value("SJI"))
+        .andExpect(jsonPath("$.statut").value("ACTIVE"))
+        .andExpect(jsonPath("$.fuseauHoraire").value("Africa/Douala"))
+        .andExpect(jsonPath("$.doubleAuthentification").value(true));
+    // et un administrateur d'école en attente d'activation, avec son lien
+    Utilisateur admin = utilisateurs.findByEmail("admin@sji.test").orElseThrow();
+    assertThat(admin.getEcoleId()).isEqualTo(id);
+    assertThat(admin.getAffectations()).singleElement()
+        .satisfies(a -> assertThat(a.getRole().getCode()).isEqualTo("ADMIN_ECOLE"));
+    assertThat(jetons.findByUtilisateurIdAndTypeAndUtiliseFalse(admin.getId(),
+        TypeJeton.ACTIVATION)).hasSize(1);
+    mockMvc.perform(get("/api/v1/ecoles/" + id + "/fiche").with(jeton(plateforme)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.administrateur.email").value("admin@sji.test"))
+        .andExpect(jsonPath("$.administrateur.statut").value("EN_ATTENTE_ACTIVATION"))
+        .andExpect(jsonPath("$.utilisation.comptes.enAttenteActivation").value(1))
+        .andExpect(jsonPath("$.historique[0].action").value("ECOLE_CREEE"));
+  }
+
+  @Test
+  void unCodeOuUneAdresseDejaPrisNeCreentRien() throws Exception {
+    mockMvc.perform(post("/api/v1/ecoles").with(jeton(plateforme))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(CREATION.formatted("sjm", "", "autre@sjm.test")))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("CODE_ECOLE_DEJA_UTILISE"));
+    mockMvc.perform(post("/api/v1/ecoles").with(jeton(plateforme))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(CREATION.formatted("SJI", "", "ADMIN.SJM@ecole.test")))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("EMAIL_DEJA_UTILISE"));
+    assertThat(ecoles.existsByCode("SJI")).isFalse();
+  }
+
+  @Test
+  void unSigleManquantOuUnFuseauInconnuSontRefuses() throws Exception {
+    mockMvc.perform(post("/api/v1/ecoles").with(jeton(plateforme))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                {"code":"SJI","nom":"Institut","doubleAuthentification":false,
+                 "administrateur":{"email":"a@sji.test","prenom":"A","nom":"B"}}
+                """))
+        .andExpect(status().isBadRequest());
+    mockMvc.perform(post("/api/v1/ecoles").with(jeton(plateforme))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(CREATION.formatted("SJI", "\"fuseauHoraire\":\"Afrique/Douala\",",
+                "a@sji.test")))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("FUSEAU_HORAIRE_INVALIDE"));
+  }
+
+  @Test
+  void suspendreCoupeLesSessionsEtReactiverRendLAcces() throws Exception {
+    // Étant donné un administrateur de SJM connecté
+    mockMvc.perform(get("/api/v1/roles").with(jeton(adminSjm))).andExpect(status().isOk());
+
+    // Quand la plateforme suspend SJM sans motif, puis avec
+    mockMvc.perform(post("/api/v1/ecoles/" + sjm + "/suspension").with(jeton(plateforme))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"motif\":\" \"}"))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("MOTIF_OBLIGATOIRE"));
+    mockMvc.perform(post("/api/v1/ecoles/" + sjm + "/suspension").with(jeton(plateforme))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"motif\":\"Contrat échu\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.statut").value("SUSPENDUE"));
+
+    // Alors sa session ne vaut plus rien, mais ses données restent
+    mockMvc.perform(get("/api/v1/roles").with(jeton(adminSjm)))
+        .andExpect(status().isUnauthorized());
+    assertThat(sessions.findById(adminSjm.getId()).orElseThrow().isRevoquee()).isTrue();
+    assertThat(utilisateurs.findByEmail("admin.sjm@ecole.test")).isPresent();
+    assertThat(ecoleService.estActive(sjm)).isFalse();
+
+    // Et après réactivation, une nouvelle session de SJM est acceptée
+    mockMvc.perform(post("/api/v1/ecoles/" + sjm + "/reactivation").with(jeton(plateforme)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.statut").value("ACTIVE"));
+    SessionUtilisateur nouvelle = session(adminSjm.getUtilisateur());
+    mockMvc.perform(get("/api/v1/roles").with(jeton(nouvelle))).andExpect(status().isOk());
+    mockMvc.perform(get("/api/v1/ecoles/" + sjm + "/fiche").with(jeton(plateforme)))
+        .andExpect(jsonPath("$.historique[0].action").value("ECOLE_REACTIVEE"))
+        .andExpect(jsonPath("$.historique[1].action").value("ECOLE_SUSPENDUE"))
+        .andExpect(jsonPath("$.historique[1].motif").value("Contrat échu"));
+  }
+
+  @Test
+  void modifierUneEcoleEstJournaliseAvecAvantEtApres() throws Exception {
+    mockMvc.perform(patch("/api/v1/ecoles/" + sjm).with(jeton(plateforme))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"nom\":\"Saint-Jean Management School\",\"doubleAuthentification\":true}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.nom").value("Saint-Jean Management School"))
+        .andExpect(jsonPath("$.code").value("SJM"))
+        .andExpect(jsonPath("$.doubleAuthentification").value(true));
+    mockMvc.perform(get("/api/v1/ecoles/" + sjm + "/fiche").with(jeton(plateforme)))
+        .andExpect(jsonPath("$.historique[0].action").value("ECOLE_MODIFIEE"));
+  }
+
+  @Test
+  void leTableauDeBordNeMontreQueDesVolumes() throws Exception {
+    // Étant donné une connexion réussie d'un utilisateur de SJM
+    ContexteEcole.executerPour(sjm, () -> {
+      audit.journaliser("CONNEXION_REUSSIE", "Utilisateur", adminSjm.getUtilisateur().getId(),
+          null, null, null, null, null);
+      return null;
+    });
+
+    // Quand
+    String corps = mockMvc.perform(get("/api/v1/plateforme/utilisation").param("mois", "3")
+            .with(jeton(plateforme)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.mois.length()").value(3))
+        .andExpect(jsonPath("$.ecolesParStatut.ACTIVE").value(1))
+        .andExpect(jsonPath("$.ecoles[0].code").value("SJM"))
+        .andExpect(jsonPath("$.ecoles[0].comptes.actifs").value(0))
+        .andExpect(jsonPath("$.ecoles[0].comptes.enAttenteActivation").value(1))
+        .andExpect(jsonPath("$.ecoles[0].connexionsParMois[2]").value(1))
+        .andExpect(jsonPath("$.sourcesEnAttente.length()").value(2))
+        .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+
+    // Alors aucune identité de compte ni donnée académique
+    assertThat(corps).doesNotContain("admin.sjm@ecole.test").doesNotContain("note");
+    mockMvc.perform(get("/api/v1/plateforme/utilisation").param("mois", "0")
+            .with(jeton(plateforme)))
+        .andExpect(status().isUnprocessableContent());
+  }
+
+  // --- Outils ---
+
+  Long creerEcole(String code, String email) throws Exception {
+    String corps = mockMvc.perform(post("/api/v1/ecoles").with(jeton(plateforme))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(CREATION.formatted(code, "", email)))
+        .andExpect(status().isCreated())
+        .andExpect(header().exists("Location"))
+        .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+    return ((Number) JsonPath.read(corps, "$.id")).longValue();
+  }
+
+  Utilisateur compte(String email, Long ecoleId, String codeRole) {
+    Role role = roles.findByCodeAndEcoleIdIsNull(codeRole).orElseThrow();
+    Utilisateur utilisateur = new Utilisateur(email, "Prénom", "Nom", ecoleId);
+    utilisateur.affecter(role, TypePerimetre.ECOLE, null, LocalDate.of(2020, 1, 1), null);
+    return utilisateurs.save(utilisateur);
+  }
+
+  SessionUtilisateur session(Utilisateur utilisateur) {
+    compteur++;
+    return sessions.save(new SessionUtilisateur(utilisateur, "%064d".formatted(compteur),
+        LocalDateTime.now(ZoneOffset.UTC), "192.0.2.10", "Navigateur de test"));
+  }
+
+  static JwtRequestPostProcessor jeton(SessionUtilisateur session) {
+    Utilisateur utilisateur = session.getUtilisateur();
+    return jwt().jwt(j -> {
+      j.subject(utilisateur.getId().toString())
+          .claim(EmetteurJetonAcces.CLAIM_SESSION, session.getId());
+      if (utilisateur.getEcoleId() != null) {
+        j.claim(ContexteEcoleFilter.CLAIM_ECOLE, utilisateur.getEcoleId());
+      }
+    });
+  }
+}

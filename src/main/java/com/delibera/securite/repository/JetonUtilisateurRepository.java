@@ -14,4 +14,8 @@ public interface JetonUtilisateurRepository extends JpaRepository<JetonUtilisate
   /** Jetons encore utilisables d'un compte, pour les révoquer (nouveau lien, verrouillage). */
   List<JetonUtilisateur> findByUtilisateurIdAndTypeAndUtiliseFalse(Long utilisateurId,
       TypeJeton type);
+
+  /** Jetons encore utilisables, d'un type donné, des comptes d'une école (suspension, CU15). */
+  List<JetonUtilisateur> findByUtilisateurEcoleIdAndTypeAndUtiliseFalse(Long ecoleId,
+      TypeJeton type);
 }

@@ -1,0 +1,88 @@
+package com.delibera.ecole.service;
+
+import com.delibera.ecole.domaine.StatutEcole;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Vues des écoles pour la console de la plateforme (CU15). Des volumes seulement : ni note, ni
+ * décision, ni identité d'étudiant (BNF13). Instants en UTC.
+ */
+public final class VuesEcole {
+
+  /** Fuseau proposé à la création quand aucun n'est saisi (question ouverte n° 2). */
+  public static final String FUSEAU_PAR_DEFAUT = "Africa/Douala";
+
+  /** Sources pas encore livrées : leurs chiffres valent 0. */
+  public static final List<String> SOURCES_EN_ATTENTE =
+      List.of("Délibérations (M7)", "Documents (M8)");
+
+  private VuesEcole() {}
+
+  /** École cliente. */
+  public record EcoleVue(Long id, String code, String nom, String sigle, StatutEcole statut,
+      LocalDate dateAdhesion, String fuseauHoraire, boolean doubleAuthentification) {}
+
+  /**
+   * École à créer.
+   *
+   * @param fuseauHoraire nul ou vide : {@link #FUSEAU_PAR_DEFAUT}
+   */
+  public record NouvelleEcole(String code, String nom, String sigle, String fuseauHoraire,
+      boolean doubleAuthentification) {}
+
+  /** Premier administrateur de l'école, qui reçoit un lien d'activation. */
+  public record AdministrateurInitial(String email, String prenom, String nom) {}
+
+  /** Comptes d'une école par état. */
+  public record Comptes(long actifs, long enAttenteActivation, long desactives, long total) {}
+
+  /**
+   * Fiche d'une école.
+   *
+   * @param administrateur nul si l'école n'a encore aucun compte
+   * @param historique actions {@code ECOLE_*}, de la plus récente à la plus ancienne
+   */
+  public record FicheEcole(EcoleVue ecole, Administrateur administrateur, Utilisation utilisation,
+      List<Historique> historique) {}
+
+  /** Administrateur initial vu dans la fiche. */
+  public record Administrateur(Long id, String prenom, String nom, String email, String statut,
+      Instant derniereConnexion, boolean applicationEnregistree) {}
+
+  /**
+   * Utilisation d'une école.
+   *
+   * @param connexions30Jours connexions réussies des 30 derniers jours
+   * @param deliberationsParStatut vide tant que M7 n'existe pas
+   * @param volumeDocumentsOctets 0 tant que M8 n'existe pas
+   * @param sourcesEnAttente modules dont les chiffres ne sont pas encore disponibles
+   */
+  public record Utilisation(Comptes comptes, long connexions30Jours,
+      Map<String, Long> deliberationsParStatut, long volumeDocumentsOctets,
+      List<String> sourcesEnAttente) {}
+
+  /** Action du journal sur l'école. */
+  public record Historique(String action, Instant date, Long auteurId, String resume,
+      String motif) {}
+
+  /**
+   * Tableau de bord de la console.
+   *
+   * @param mois mois couverts, du plus ancien au plus récent
+   */
+  public record UtilisationPlateforme(Map<StatutEcole, Long> ecolesParStatut,
+      List<YearMonth> mois, List<UtilisationEcole> ecoles, List<String> sourcesEnAttente) {}
+
+  /**
+   * Ligne du tableau de bord.
+   *
+   * @param connexionsParMois connexions réussies, dans l'ordre de {@code mois}
+   * @param deliberationsEnCours 0 tant que M7 n'existe pas
+   */
+  public record UtilisationEcole(Long id, String code, String nom, StatutEcole statut,
+      Comptes comptes, long deliberationsEnCours, List<Long> connexionsParMois) {}
+}

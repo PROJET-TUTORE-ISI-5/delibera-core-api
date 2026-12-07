@@ -7,6 +7,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
+import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Objects;
@@ -54,17 +55,38 @@ public class Ecole extends EntiteBase {
   /**
    * Crée une école active.
    *
-   * @throws IllegalArgumentException si le fuseau horaire n'est pas un identifiant IANA connu
+   * @throws RegleMetierException {@code FUSEAU_HORAIRE_INVALIDE} si le fuseau n'est pas un
+   *     identifiant IANA connu ; {@code NOM_OBLIGATOIRE}, {@code SIGLE_INVALIDE}
    */
   public Ecole(String code, String nom, String sigle, String fuseauHoraire,
       boolean doubleAuthentification, LocalDate dateAdhesion) {
     this.code = Objects.requireNonNull(code, "code");
-    this.nom = Objects.requireNonNull(nom, "nom");
-    this.sigle = Objects.requireNonNull(sigle, "sigle");
+    this.nom = nomValide(nom);
+    this.sigle = sigleValide(sigle);
     this.fuseauHoraire = fuseauValide(fuseauHoraire);
     this.doubleAuthentification = doubleAuthentification;
     this.dateAdhesion = Objects.requireNonNull(dateAdhesion, "dateAdhesion");
     this.statut = StatutEcole.ACTIVE;
+  }
+
+  /**
+   * Modifie l'école depuis la console de la plateforme (CU15). Le code, le sigle et la date
+   * d'adhésion ne changent pas ici.
+   */
+  public void modifier(String nom, String fuseauHoraire, boolean doubleAuthentification) {
+    this.nom = nomValide(nom);
+    this.fuseauHoraire = fuseauValide(fuseauHoraire);
+    this.doubleAuthentification = doubleAuthentification;
+  }
+
+  /**
+   * Réglages de l'administrateur de l'école (« Paramétrer son école »). Le code et le statut
+   * restent réservés à la plateforme.
+   */
+  public void parametrer(String nom, String sigle, String fuseauHoraire,
+      boolean doubleAuthentification) {
+    modifier(nom, fuseauHoraire, doubleAuthentification);
+    this.sigle = sigleValide(sigle);
   }
 
   /** Rend l'école de nouveau accessible à ses utilisateurs (CU15). */
@@ -92,8 +114,28 @@ public class Ecole extends EntiteBase {
   }
 
   private static String fuseauValide(String fuseauHoraire) {
-    Objects.requireNonNull(fuseauHoraire, "fuseauHoraire");
-    return ZoneId.of(fuseauHoraire).getId();
+    try {
+      return ZoneId.of(Objects.requireNonNull(fuseauHoraire, "fuseauHoraire").strip()).getId();
+    } catch (DateTimeException e) {
+      throw new RegleMetierException("FUSEAU_HORAIRE_INVALIDE",
+          "Le fuseau horaire « " + fuseauHoraire + " » n'existe pas (exemple : Africa/Douala).");
+    }
+  }
+
+  private static String nomValide(String nom) {
+    if (nom == null || nom.isBlank()) {
+      throw new RegleMetierException("NOM_OBLIGATOIRE", "Le nom de l'école est obligatoire.");
+    }
+    return nom.strip();
+  }
+
+  private static String sigleValide(String sigle) {
+    String s = sigle == null ? "" : sigle.strip();
+    if (s.length() < 2 || s.length() > 12) {
+      throw new RegleMetierException("SIGLE_INVALIDE",
+          "Le sigle compte de 2 à 12 caractères.");
+    }
+    return s;
   }
 
   public String getCode() {
