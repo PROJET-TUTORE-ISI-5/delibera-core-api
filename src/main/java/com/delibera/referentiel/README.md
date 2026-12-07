@@ -42,7 +42,7 @@ Spécification : [`SPEC.md`](SPEC.md).
 - Un niveau a au plus un précédent (`NIVEAU_DEJA_PRECEDE` / contrainte `uk_niveau_suivant`).
 - La chaîne des niveaux suivants ne forme pas de boucle (`CHAINE_NIVEAUX_EN_BOUCLE`, proposition du SPEC validée le 05/12/2026).
 - Isolation : `EntiteEcole` + filtre Hibernate (BNF12).
-- Écriture protégée par `REFERENTIEL_GERER` (décision 0002). Tant que M1 n'est pas livré, seuls les tests qui posent la permission dans le jeton réussissent l'écriture.
+- Écriture protégée par `REFERENTIEL_GERER` (décision 0002). La permission est relue en base à chaque requête (M1, A8) : il faut un rôle qui l'accorde, affecté au compte. Les autorités posées dans un jeton sont ignorées.
 
 ## Codes d'erreur
 | Code | Statut HTTP | Situation |

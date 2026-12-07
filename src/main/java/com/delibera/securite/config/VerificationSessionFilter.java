@@ -11,7 +11,11 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -22,6 +26,10 @@ import tools.jackson.databind.json.JsonMapper;
  * Refuse (401) toute requête dont le jeton d'accès appartient à une session qui n'est plus
  * ouverte, ou dont le compte ou l'école n'est plus actif. Un jeton d'accès sans session
  * ({@code sid}) est refusé.
+ *
+ * <p>Une fois la session vérifiée, l'authentification reçoit comme autorités les codes des
+ * permissions du compte, relus en base (algorithme A8, CU16) : {@code @PreAuthorize} les compare
+ * à la permission exigée. Les autorités éventuellement présentes dans le jeton sont ignorées.
  *
  * <p>Les routes {@code /api/v1/auth/**} ne sont pas vérifiées : on peut se déconnecter ou se
  * reconnecter avec un jeton d'accès dont la session a expiré. Ajouté par {@link SecuriteConfig},
@@ -45,7 +53,7 @@ public class VerificationSessionFilter extends OncePerRequestFilter {
     if (SecurityContextHolder.getContext().getAuthentication() instanceof JwtAuthenticationToken j
         && !requete.getRequestURI().startsWith(requete.getContextPath() + ROUTES_AUTH)) {
       try {
-        verifier(j);
+        SecurityContextHolder.getContext().setAuthentication(avecPermissions(j, verifier(j)));
       } catch (EchecAuthentificationException refus) {
         SecurityContextHolder.clearContext();
         ecrire(requete, reponse, refus);
@@ -55,7 +63,16 @@ public class VerificationSessionFilter extends OncePerRequestFilter {
     chaine.doFilter(requete, reponse);
   }
 
-  private void verifier(JwtAuthenticationToken jeton) {
+  private static JwtAuthenticationToken avecPermissions(JwtAuthenticationToken jeton,
+      Set<String> permissions) {
+    List<GrantedAuthority> autorites = permissions.stream()
+        .sorted()
+        .<GrantedAuthority>map(SimpleGrantedAuthority::new)
+        .toList();
+    return new JwtAuthenticationToken(jeton.getToken(), autorites, jeton.getName());
+  }
+
+  private Set<String> verifier(JwtAuthenticationToken jeton) {
     Object session = jeton.getToken().getClaims().get(EmetteurJetonAcces.CLAIM_SESSION);
     if (!(session instanceof Number sessionId)) {
       throw EchecAuthentificationException.sessionRevoquee();
@@ -66,7 +83,9 @@ public class VerificationSessionFilter extends OncePerRequestFilter {
     } catch (NumberFormatException | NullPointerException e) {
       throw EchecAuthentificationException.sessionRevoquee();
     }
-    verification.verifier(sessionId.longValue(), utilisateurId);
+    Set<String> permissions =
+        verification.verifier(sessionId.longValue(), utilisateurId);
+    return permissions == null ? Set.of() : permissions;
   }
 
   /** Corps RFC 9457, comme ceux de {@code GestionnaireErreurs}. */
