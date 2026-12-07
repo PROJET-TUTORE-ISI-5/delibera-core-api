@@ -58,6 +58,7 @@ class AuthServiceImpl implements AuthService {
   private final EmetteurJetonAcces emetteur;
   private final AuditService audit;
   private final NotificationService notifications;
+  private final EmissionLienActivation liensActivation;
   private final SecuriteProprietes proprietes;
   private final Clock horloge;
   private final String empreinteFactice;
@@ -66,16 +67,17 @@ class AuthServiceImpl implements AuthService {
   AuthServiceImpl(UtilisateurRepository utilisateurs, JetonUtilisateurRepository jetons,
       SessionUtilisateurRepository sessions, EcoleService ecoles, PasswordEncoder encodeur,
       PolitiqueMotDePasse politique, ChiffrementAes chiffrement, EmetteurJetonAcces emetteur,
-      AuditService audit, NotificationService notifications, SecuriteProprietes proprietes) {
+      AuditService audit, NotificationService notifications,
+      EmissionLienActivation liensActivation, SecuriteProprietes proprietes) {
     this(utilisateurs, jetons, sessions, ecoles, encodeur, politique, chiffrement, emetteur, audit,
-        notifications, proprietes, Clock.systemUTC());
+        notifications, liensActivation, proprietes, Clock.systemUTC());
   }
 
   AuthServiceImpl(UtilisateurRepository utilisateurs, JetonUtilisateurRepository jetons,
       SessionUtilisateurRepository sessions, EcoleService ecoles, PasswordEncoder encodeur,
       PolitiqueMotDePasse politique, ChiffrementAes chiffrement, EmetteurJetonAcces emetteur,
-      AuditService audit, NotificationService notifications, SecuriteProprietes proprietes,
-      Clock horloge) {
+      AuditService audit, NotificationService notifications,
+      EmissionLienActivation liensActivation, SecuriteProprietes proprietes, Clock horloge) {
     this.utilisateurs = utilisateurs;
     this.jetons = jetons;
     this.sessions = sessions;
@@ -86,6 +88,7 @@ class AuthServiceImpl implements AuthService {
     this.emetteur = emetteur;
     this.audit = audit;
     this.notifications = notifications;
+    this.liensActivation = liensActivation;
     this.proprietes = proprietes;
     this.horloge = horloge;
     this.empreinteFactice = encodeur.encode("mot-de-passe-factice-delibera");
@@ -153,6 +156,59 @@ class AuthServiceImpl implements AuthService {
     return poursuivre(utilisateur,
         etapeSuivante(utilisateur, EtapeConnexion.CHANGEMENT_MOT_DE_PASSE),
         ContexteRequete.adresseIp());
+  }
+
+  // --- Mot de passe oublié (CU18) ---
+
+  @Override
+  public void demanderReinitialisation(String email) {
+    Optional<Utilisateur> compte = trouverParEmail(email);
+    if (compte.isEmpty() || !accesOuvert(compte.get())) {
+      // Adresse inconnue, compte désactivé ou école suspendue : rien ne part, même réponse.
+      return;
+    }
+    Utilisateur utilisateur = compte.get();
+    if (utilisateur.estEnAttenteActivation()) {
+      liensActivation.emettre(utilisateur);
+      return;
+    }
+    LocalDateTime maintenant = maintenant();
+    jetons.findByUtilisateurIdAndTypeAndUtiliseFalse(utilisateur.getId(),
+        TypeJeton.REINITIALISATION).forEach(JetonUtilisateur::revoquer);
+    String jeton = JetonsAleatoires.nouveau();
+    LocalDateTime expireLe = maintenant.plus(TypeJeton.REINITIALISATION.validiteParDefaut());
+    jetons.save(new JetonUtilisateur(utilisateur, TypeJeton.REINITIALISATION,
+        JetonsAleatoires.empreinte(jeton), expireLe));
+    envoyerCourrielReinitialisation(utilisateur, jeton, maintenant, expireLe);
+  }
+
+  @Override
+  public void reinitialiser(String jetonReinitialisation, String nouveauMotDePasse) {
+    if (jetonReinitialisation == null || jetonReinitialisation.isBlank()) {
+      throw EchecAuthentificationException.lienInvalide();
+    }
+    LocalDateTime maintenant = maintenant();
+    JetonUtilisateur jeton = jetons
+        .findByEmpreinteAndType(JetonsAleatoires.empreinte(jetonReinitialisation),
+            TypeJeton.REINITIALISATION)
+        .filter(j -> j.estValide(maintenant))
+        .orElseThrow(EchecAuthentificationException::lienInvalide);
+    Utilisateur utilisateur = jeton.getUtilisateur();
+    if (utilisateur.estEnAttenteActivation()) {
+      jeton.revoquer();
+      throw EchecAuthentificationException.lienInvalide();
+    }
+    verifierAcces(utilisateur);
+    politique.exigerConforme(nouveauMotDePasse, utilisateur);
+    // Le verrouillage en cours n'est pas levé (CU18) : seul l'administrateur peut le lever.
+    utilisateur.changerMotDePasse(encodeur.encode(nouveauMotDePasse), maintenant);
+    jeton.consommer();
+    jetons.findByUtilisateurIdAndTypeAndUtiliseFalse(utilisateur.getId(),
+        TypeJeton.REINITIALISATION).forEach(JetonUtilisateur::revoquer);
+    revoquerJetonsEtape(utilisateur);
+    sessions.findByUtilisateurIdAndRevoqueeFalseOrderByDerniereActiviteDesc(utilisateur.getId())
+        .forEach(SessionUtilisateur::revoquer);
+    journaliser(utilisateur, "MOT_DE_PASSE_REINITIALISE", "Sessions ouvertes révoquées");
   }
 
   // --- Étapes intermédiaires ---
@@ -460,6 +516,29 @@ class AuthServiceImpl implements AuthService {
     ContexteEcole.executerPour(utilisateur.getEcoleId(), () -> {
       notifications.envoyer(new DemandeCourriel(utilisateur.getEmail(),
           TypeCourriel.COMPTE_VERROUILLE, variables));
+      return null;
+    });
+  }
+
+  /** Courriel « Réinitialisation du mot de passe » ; le jeton n'apparaît que dans le lien. */
+  private void envoyerCourrielReinitialisation(Utilisateur utilisateur, String jeton,
+      LocalDateTime demandeLe, LocalDateTime expireLe) {
+    Optional<InfosEcole> ecole = ecoles.infos(utilisateur.getEcoleId());
+    ZoneId zone = ZoneId.of(ecole.map(InfosEcole::fuseauHoraire)
+        .orElse(proprietes.fuseauHorairePlateforme()));
+    Map<String, Object> variables = new HashMap<>();
+    variables.put("nomComplet", utilisateur.getPrenom() + " " + utilisateur.getNom());
+    variables.put("email", utilisateur.getEmail());
+    ecole.ifPresent(e -> {
+      variables.put("nomEcole", e.nom());
+      variables.put("sigleEcole", e.sigle());
+    });
+    variables.put("demandeLe", FormatDates.dateHeure(demandeLe, zone));
+    variables.put("heureLimite", FormatDates.heure(expireLe, zone));
+    variables.put("lien", LiensClient.vers(proprietes, "/reinitialisation?jeton=" + jeton));
+    ContexteEcole.executerPour(utilisateur.getEcoleId(), () -> {
+      notifications.envoyer(new DemandeCourriel(utilisateur.getEmail(),
+          TypeCourriel.REINITIALISATION, variables));
       return null;
     });
   }

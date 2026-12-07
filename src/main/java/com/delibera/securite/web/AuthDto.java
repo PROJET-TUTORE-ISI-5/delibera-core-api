@@ -29,6 +29,24 @@ final class AuthDto {
     }
   }
 
+  /** {@code POST /auth/mot-de-passe-oublie}. */
+  record MotDePasseOublieRequete(String email) {
+
+    @Override
+    public String toString() {
+      return "MotDePasseOublieRequete[…]";
+    }
+  }
+
+  /** {@code POST /auth/reinitialisation} : jeton du lien et nouveau mot de passe. */
+  record ReinitialisationRequete(String jeton, String nouveauMotDePasse) {
+
+    @Override
+    public String toString() {
+      return "ReinitialisationRequete[…]";
+    }
+  }
+
   /** {@code POST /auth/code} et {@code /auth/enrolement/confirmation}. */
   record CodeRequete(String jetonEtape, String code) {
 

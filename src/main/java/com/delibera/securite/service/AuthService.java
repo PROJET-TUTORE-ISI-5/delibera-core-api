@@ -29,6 +29,26 @@ public interface AuthService {
    */
   ResultatConnexion activer(String jetonActivation, String motDePasse);
 
+  /**
+   * Mot de passe oublié (CU18) : met en file un lien de réinitialisation (30 min, usage unique)
+   * qui annule les précédents. Compte non activé : un nouveau lien d'activation part à la place.
+   * Adresse inconnue, compte désactivé ou école suspendue : rien ne part. Ne lève jamais
+   * d'exception métier, pour ne pas révéler les comptes.
+   */
+  void demanderReinitialisation(String email);
+
+  /**
+   * Choisit un nouveau mot de passe avec le lien de réinitialisation (CU18) : le jeton est
+   * consommé, les autres liens, les jetons d'étape et les sessions ouvertes sont révoqués. Un
+   * verrouillage en cours n'est pas levé.
+   *
+   * @throws EchecAuthentificationException {@code LIEN_INVALIDE}, {@code COMPTE_DESACTIVE} ou
+   *     {@code ECOLE_SUSPENDUE}
+   * @throws MotDePasseNonConformeException si le mot de passe ne respecte pas la politique ; le
+   *     lien reste alors valable
+   */
+  void reinitialiser(String jetonReinitialisation, String nouveauMotDePasse);
+
   /** Étape {@code CODE_TOTP}. */
   ResultatConnexion verifierCode(String jetonEtape, String codeTotp);
 
