@@ -10,7 +10,7 @@ Spécification : [`SPEC.md`](SPEC.md). Décisions : `docs/decisions/0001` à `00
 | --- | --- | --- | --- |
 | Modèle de données (tables, entités, dépôts, permissions et rôles prédéfinis) | CU00, CU12, CU16, CU18 | Terminée | feature/securite-modele |
 | Connexion, étapes, sessions, renouvellement, déconnexion | CU00 | Terminée (sans test d'intégration) | feature/securite-connexion |
-| Réinitialisation du mot de passe | CU18 | À faire | — |
+| Réinitialisation du mot de passe | CU18 | Terminée (sans test d'intégration) | feature/securite-mot-de-passe-oublie |
 | Amorçage du premier administrateur de la plateforme, activation par lien | Décision 0003, CU12 (activation) | Terminée | feature/securite-amorcage |
 | Gestion des utilisateurs | CU12 | À faire | — |
 | Gestion des rôles | CU16 | À faire | — |
@@ -23,6 +23,8 @@ Spécification : [`SPEC.md`](SPEC.md). Décisions : `docs/decisions/0001` à `00
 | --- | --- | --- | --- |
 | POST | `/api/v1/auth/connexion` | publique | `SESSION_OUVERTE` (jeton d'accès, cookie) ou `ETAPE_REQUISE` (étape, `jetonEtape`, identité) |
 | POST | `/api/v1/auth/activation` | jeton du lien d'activation | comme `/connexion` (en général `ENROLEMENT_TOTP` si l'école exige la double authentification) |
+| POST | `/api/v1/auth/mot-de-passe-oublie` | publique, `{ email }` | 202 pour toute adresse, même inconnue (CU18) |
+| POST | `/api/v1/auth/reinitialisation` | jeton du lien de réinitialisation, `{ jeton, nouveauMotDePasse }` | 204 ; sessions ouvertes fermées |
 | POST | `/api/v1/auth/code` | jeton d'étape `CODE_TOTP` | idem |
 | POST | `/api/v1/auth/mot-de-passe-initial` | jeton d'étape `CHANGEMENT_MOT_DE_PASSE` | idem |
 | POST | `/api/v1/auth/enrolement` | jeton d'étape `ENROLEMENT_TOTP` | `{ secret, uri }` (le client dessine le QR code) |
@@ -61,7 +63,7 @@ Objet de valeur `Cible(ecoleId, cycleId, niveauId, deliberationId)` ; énumérat
 | `CODE_INVALIDE` | 422 | Code TOTP faux, avec `tentativesRestantes` |
 | `COMPTE_VERROUILLE` | 423 | Code TOTP faux de trop, avec `verrouilleJusqua` (UTC) |
 | `ENROLEMENT_NON_DEMARRE` | 409 | Confirmation sans QR code demandé |
-| `LIEN_INVALIDE` | 401 | Lien d'activation inconnu, expiré (72 h), déjà utilisé, remplacé par un plus récent, ou compte déjà activé |
+| `LIEN_INVALIDE` | 401 | Lien d'activation ou de réinitialisation inconnu, expiré (72 h ou 30 min), déjà utilisé, remplacé par un plus récent, ou compte déjà activé (activation) |
 | `MOT_DE_PASSE_NON_CONFORME` | 422 | Avec `reglesNonRespectees` |
 | `SESSION_EXPIREE`, `SESSION_REVOQUEE`, `RENOUVELLEMENT_CONCURRENT` | 401 | Renouvellement et requêtes authentifiées |
 | `ORIGINE_NON_AUTORISEE` | 403 | `/renouvellement` ou `/deconnexion` avec le cookie, sans `Origin` autorisée |
@@ -89,7 +91,12 @@ Objet de valeur `Cible(ecoleId, cycleId, niveauId, deliberationId)` ; énumérat
 `SecuriteIntegrationTest` (Testcontainers) : V4 et V5 ont été appliquées sur PostgreSQL le 05/12/2026, quand Docker tournait. **V6, le démarrage avec les nouveaux beans et les routes `/auth/**` ne sont pas vérifiés sur PostgreSQL** (Docker arrêté) ; le test attend maintenant 401 pour un jeton sans `sid`.
 
 ## Amorçage (décision 0003)
-`AmorcageAdministrateur` (`ApplicationRunner`, après Flyway) lit `delibera.amorcage.*` (`DELIBERA_ADMIN_EMAIL`, `DELIBERA_ADMIN_PRENOM`, `DELIBERA_ADMIN_NOM`). Le lien d'activation est `DELIBERA_URL_CLIENT` + `/activation?jeton=…` ; il est émis par `EmissionLienActivation`, qui servira aussi à CU12 et CU18. Les journaux ne contiennent ni l'adresse ni le jeton.
+`AmorcageAdministrateur` (`ApplicationRunner`, après Flyway) lit `delibera.amorcage.*` (`DELIBERA_ADMIN_EMAIL`, `DELIBERA_ADMIN_PRENOM`, `DELIBERA_ADMIN_NOM`). Le lien d'activation est `DELIBERA_URL_CLIENT` + `/activation?jeton=…` ; il est émis par `EmissionLienActivation`, qui sert aussi à CU18 et servira à CU12. Les journaux ne contiennent ni l'adresse ni le jeton.
+
+## Mot de passe oublié (CU18)
+- `demanderReinitialisation(email)` répond toujours 202 : adresse inconnue ou mal formée, compte désactivé et école suspendue n'envoient rien ; un compte non activé reçoit un nouveau lien d'activation (`EmissionLienActivation`) ; sinon un lien `DELIBERA_URL_CLIENT` + `/reinitialisation?jeton=…` (30 min) part et annule les précédents. Un compte verrouillé reçoit le lien.
+- `reinitialiser(jeton, nouveauMotDePasse)` : politique de mot de passe (dont `IDENTIQUE_ACTUEL`) ; un refus laisse le lien valable. Puis le jeton est consommé, les autres liens, les jetons d'étape et toutes les sessions ouvertes sont révoqués, et `MOT_DE_PASSE_REINITIALISE` est journalisé. Le verrouillage en cours n'est pas levé.
+- Pas de limitation du nombre de demandes par adresse ou par IP : à prévoir (Nginx ou applicatif) pour éviter l'envoi massif de courriels.
 
 ## Écarts avec le SPEC.md
 - `enregistrerEchec(maxEchecs, duree, maintenant)` et `changerMotDePasse(empreinte, maintenant)` reçoivent l'heure courante (horloge injectée par les services, comme `Courriel`). `enregistrerEchec` renvoie vrai quand il verrouille le compte, pour l'e-mail « Compte verrouillé ».
@@ -105,6 +112,7 @@ Objet de valeur `Cible(ecoleId, cycleId, niveauId, deliberationId)` ; énumérat
 - M2 : `EcoleService.infos(ecoleId)` (nom, sigle, fuseau, état, double authentification), pour l'identité, l'émetteur TOTP « Délibéra (SJI) » et les dates des courriels.
 - Un code TOTP juste peut resservir dans sa fenêtre de 90 s (pas de mémoire du dernier pas utilisé).
 - `activer(jeton, motDePasse)` est dans `AuthService`, et non dans `UtilisateurService` (qui n'existe pas encore) : l'activation est la première étape du parcours de connexion, dont elle réutilise les étapes et l'ouverture de session.
-- Code d'erreur ajouté `LIEN_INVALIDE` (401) et action de journal `COMPTE_ACTIVE`.
+- Code d'erreur ajouté `LIEN_INVALIDE` (401, activation et réinitialisation) et action de journal `COMPTE_ACTIVE`.
+- `/auth/mot-de-passe-oublie` répond 202 (demande prise en compte, courriel en file) et `/auth/reinitialisation` 204 : le SPEC ne fixe pas ces statuts.
 - Le jeton est dans la chaîne de requête du lien (`?jeton=`) : Nginx ne doit pas journaliser les requêtes du client avec leur chaîne de requête (le client appelle ensuite l'API avec le jeton dans le corps).
 - Jetons et sessions ne sont pas en cascade depuis `Utilisateur` (pas de collection chargée) : ils ont leurs propres dépôts.

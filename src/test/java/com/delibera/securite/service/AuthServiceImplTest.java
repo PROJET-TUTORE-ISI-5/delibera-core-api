@@ -20,6 +20,7 @@ import com.delibera.commun.erreur.ExceptionMetier;
 import com.delibera.ecole.service.EcoleService;
 import com.delibera.ecole.service.InfosEcole;
 import com.delibera.notification.domaine.TypeCourriel;
+import com.delibera.notification.service.DemandeCourriel;
 import com.delibera.notification.service.NotificationService;
 import com.delibera.securite.domaine.EtapeConnexion;
 import com.delibera.securite.domaine.JetonUtilisateur;
@@ -60,6 +61,7 @@ class AuthServiceImplTest {
   private EcoleService ecoles;
   private AuditService audit;
   private NotificationService notifications;
+  private EmissionLienActivation liensActivation;
   private AuthServiceImpl service;
   private Utilisateur paul;
   private boolean doubleAuthentification;
@@ -70,6 +72,7 @@ class AuthServiceImplTest {
     ecoles = mock(EcoleService.class);
     audit = mock(AuditService.class);
     notifications = mock(NotificationService.class);
+    liensActivation = mock(EmissionLienActivation.class);
     EmetteurJetonAcces emetteur = mock(EmetteurJetonAcces.class);
     when(emetteur.emettre(any(), any(), any()))
         .thenReturn(new EmetteurJetonAcces.JetonAcces("jwt", 900));
@@ -84,7 +87,7 @@ class AuthServiceImplTest {
 
     service = new AuthServiceImpl(utilisateurs, jetonsEnMemoire(), sessionsEnMemoire(), ecoles,
         encodeur, new PolitiqueMotDePasse(ProprietesDeTest.SECURITE, encodeur), chiffrement,
-        emetteur, audit, notifications, ProprietesDeTest.SECURITE, horloge);
+        emetteur, audit, notifications, liensActivation, ProprietesDeTest.SECURITE, horloge);
   }
 
   // --- Connexion simple ---
@@ -363,6 +366,134 @@ class AuthServiceImplTest {
     return jeton;
   }
 
+  // --- Mot de passe oublié (CU18) ---
+
+  @Test
+  void laDemandeMetEnFileUnLienDeTrenteMinutesQuiAnnuleLePrecedent() {
+    service.demanderReinitialisation(" Paul@SJI.cm ");
+    service.demanderReinitialisation("paul@sji.cm");
+
+    List<JetonUtilisateur> liens = jetonsEnBase.stream()
+        .filter(j -> j.getType() == TypeJeton.REINITIALISATION).toList();
+    assertThat(liens).hasSize(2);
+    assertThat(liens.get(0).estValide(maintenant())).isFalse();
+    assertThat(liens.get(1).getExpireLe()).isEqualTo(maintenant().plusMinutes(30));
+    org.mockito.ArgumentCaptor<DemandeCourriel> courriel =
+        org.mockito.ArgumentCaptor.forClass(DemandeCourriel.class);
+    verify(notifications, times(2)).envoyer(courriel.capture());
+    DemandeCourriel dernier = courriel.getValue();
+    assertThat(dernier.type()).isEqualTo(TypeCourriel.REINITIALISATION);
+    assertThat(dernier.destinataire()).isEqualTo("paul@sji.cm");
+    assertThat(dernier.variables())
+        .containsEntry("nomComplet", "Paul Mbida")
+        .containsEntry("demandeLe", "5 décembre 2026 à 10 h 00")
+        .containsEntry("heureLimite", "10 h 30")
+        .containsEntry("nomEcole", "Saint Jean Ingénieur");
+    assertThat((String) dernier.variables().get("lien"))
+        .startsWith("http://localhost:5173/reinitialisation?jeton=");
+  }
+
+  @Test
+  void uneAdresseInconnueUnCompteDesactiveOuUneEcoleSuspendueNeRecoiventRien() {
+    service.demanderReinitialisation("inconnu@sji.cm");
+    service.demanderReinitialisation("pas-une-adresse");
+    service.demanderReinitialisation(null);
+    paul.desactiver();
+    service.demanderReinitialisation("paul@sji.cm");
+    paul.reactiver();
+    when(ecoles.estActive(ECOLE)).thenReturn(false);
+    service.demanderReinitialisation("paul@sji.cm");
+
+    assertThat(jetonsEnBase).isEmpty();
+    verify(notifications, never()).envoyer(any());
+  }
+
+  @Test
+  void unCompteNonActiveRecoitUnNouveauLienDActivation() {
+    Utilisateur nouveau = nouveauCompte(ECOLE);
+    when(utilisateurs.findByEmail("neo@sji.cm")).thenReturn(Optional.of(nouveau));
+
+    service.demanderReinitialisation("neo@sji.cm");
+
+    verify(liensActivation).emettre(nouveau);
+    assertThat(jetonsEnBase).isEmpty();
+    verify(notifications, never()).envoyer(any());
+  }
+
+  @Test
+  void laReinitialisationChangeLeMotDePasseEtFermeLesSessions() {
+    service.connecter("paul@sji.cm", MOT_DE_PASSE, null);
+    String lien = lienReinitialisation();
+    String autre = lienReinitialisation();
+
+    service.reinitialiser(lien, "Nouveau2026x");
+
+    assertThat(encodeur.matches("Nouveau2026x", paul.getMotDePasseHache())).isTrue();
+    assertThat(sessionsEnBase).allMatch(SessionUtilisateur::isRevoquee);
+    verifierJournal("MOT_DE_PASSE_REINITIALISE");
+    assertCode(() -> service.reinitialiser(lien, "Encore2026x"), "LIEN_INVALIDE");
+    assertCode(() -> service.reinitialiser(autre, "Encore2026x"), "LIEN_INVALIDE");
+    assertThat(service.connecter("paul@sji.cm", "Nouveau2026x", null).estOuverte()).isTrue();
+  }
+
+  @Test
+  void unMotDePasseNonConformeOuIdentiqueLaisseLeLienValable() {
+    String lien = lienReinitialisation();
+
+    assertThatThrownBy(() -> service.reinitialiser(lien, "nouveau2026"))
+        .isInstanceOf(MotDePasseNonConformeException.class);
+    assertThatThrownBy(() -> service.reinitialiser(lien, MOT_DE_PASSE))
+        .isInstanceOf(MotDePasseNonConformeException.class);
+
+    service.reinitialiser(lien, "Nouveau2026x");
+  }
+
+  @Test
+  void unLienExpireInconnuOuDActivationEstRefuse() {
+    String lien = lienReinitialisation();
+    horloge.avancer(Duration.ofMinutes(30));
+
+    assertCode(() -> service.reinitialiser(lien, "Nouveau2026x"), "LIEN_INVALIDE");
+    assertCode(() -> service.reinitialiser("inconnu", "Nouveau2026x"), "LIEN_INVALIDE");
+    assertCode(() -> service.reinitialiser(null, "Nouveau2026x"), "LIEN_INVALIDE");
+    assertCode(() -> service.reinitialiser(lienActivation(paul), "Nouveau2026x"),
+        "LIEN_INVALIDE");
+    assertThat(encodeur.matches(MOT_DE_PASSE, paul.getMotDePasseHache())).isTrue();
+  }
+
+  @Test
+  void laReinitialisationNeLevePasLeVerrouillage() {
+    for (int i = 0; i < 5; i++) {
+      assertCode(() -> service.connecter("paul@sji.cm", "Mauvais2026", null),
+          "IDENTIFIANTS_INVALIDES");
+    }
+    service.demanderReinitialisation("paul@sji.cm");
+    String lien = lienReinitialisation();
+
+    service.reinitialiser(lien, "Nouveau2026x");
+
+    assertThat(paul.estVerrouille(maintenant())).isTrue();
+    assertCode(() -> service.connecter("paul@sji.cm", "Nouveau2026x", null),
+        "IDENTIFIANTS_INVALIDES");
+    horloge.avancer(Duration.ofMinutes(15));
+    assertThat(service.connecter("paul@sji.cm", "Nouveau2026x", null).estOuverte()).isTrue();
+  }
+
+  @Test
+  void unCompteDesactiveNePeutPasReinitialiser() {
+    String lien = lienReinitialisation();
+    paul.desactiver();
+
+    assertCode(() -> service.reinitialiser(lien, "Nouveau2026x"), "COMPTE_DESACTIVE");
+  }
+
+  private String lienReinitialisation() {
+    String jeton = JetonsAleatoires.nouveau();
+    jetonsEnBase.add(new JetonUtilisateur(paul, TypeJeton.REINITIALISATION,
+        JetonsAleatoires.empreinte(jeton), maintenant().plusMinutes(30)));
+    return jeton;
+  }
+
   // --- Renouvellement ---
 
   @Test
@@ -503,6 +634,11 @@ class AuthServiceImplTest {
         .filter(s -> s.getId().equals(i.getArgument(0))).findFirst());
     when(depot.findByEmpreinteJetonRenouvellement(any())).thenAnswer(i -> sessionsEnBase.stream()
         .filter(s -> s.getEmpreinteJetonRenouvellement().equals(i.getArgument(0))).findFirst());
+    when(depot.findByUtilisateurIdAndRevoqueeFalseOrderByDerniereActiviteDesc(any()))
+        .thenAnswer(i -> sessionsEnBase.stream()
+            .filter(s -> s.getUtilisateur().getId().equals(i.getArgument(0))
+                && !s.isRevoquee())
+            .toList());
     when(depot.findByEmpreinteJetonPrecedent(any())).thenAnswer(i -> sessionsEnBase.stream()
         .filter(s -> i.getArgument(0).equals(s.getEmpreinteJetonPrecedent())).findFirst());
     return depot;
