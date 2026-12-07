@@ -10,10 +10,11 @@ import static org.mockito.Mockito.when;
 
 import com.delibera.commun.erreur.ConflitException;
 import com.delibera.commun.erreur.RessourceIntrouvableException;
-import com.delibera.referentiel.depot.CycleRepository;
-import com.delibera.referentiel.depot.NiveauRepository;
 import com.delibera.referentiel.domaine.Cycle;
 import com.delibera.referentiel.domaine.Niveau;
+import com.delibera.referentiel.repository.CycleRepository;
+import com.delibera.referentiel.repository.NiveauRepository;
+
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

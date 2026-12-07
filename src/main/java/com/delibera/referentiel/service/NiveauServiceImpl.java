@@ -2,10 +2,11 @@ package com.delibera.referentiel.service;
 
 import com.delibera.commun.erreur.ConflitException;
 import com.delibera.commun.erreur.RessourceIntrouvableException;
-import com.delibera.referentiel.depot.CycleRepository;
-import com.delibera.referentiel.depot.NiveauRepository;
 import com.delibera.referentiel.domaine.Cycle;
 import com.delibera.referentiel.domaine.Niveau;
+import com.delibera.referentiel.repository.CycleRepository;
+import com.delibera.referentiel.repository.NiveauRepository;
+
 import java.util.Objects;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
