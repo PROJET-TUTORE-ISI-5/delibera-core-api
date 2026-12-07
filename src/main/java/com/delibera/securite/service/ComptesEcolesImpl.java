@@ -1,6 +1,7 @@
 package com.delibera.securite.service;
 
 import com.delibera.audit.service.AuditService;
+import com.delibera.commun.erreur.AccesRefuseException;
 import com.delibera.commun.erreur.ConflitException;
 import com.delibera.commun.isolation.ContexteEcole;
 import com.delibera.ecole.service.EcoleService;
@@ -135,6 +136,14 @@ class ComptesEcolesImpl implements ComptesEcoles {
   @Override
   public NombreComptes comptes(Long ecoleId) {
     return comptesParEcole().getOrDefault(ecoleId, NombreComptes.AUCUN);
+  }
+
+  @Override
+  public long nombreComptesActifsEcoleCourante() {
+    Long ecoleId = ContexteEcole.ecoleCourante().orElseThrow(() ->
+        new AccesRefuseException("Réservé aux comptes d'une école."));
+    NombreComptes n = comptes(ecoleId);
+    return n.actifs() + n.enAttenteActivation();
   }
 
   @Override

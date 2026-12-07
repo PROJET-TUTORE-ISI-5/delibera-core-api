@@ -242,6 +242,65 @@ class EcoleIntegrationTest {
         .andExpect(status().isUnprocessableContent());
   }
 
+  // --- Paramétrer son école ---
+
+  @Test
+  void chaqueUtilisateurLitSonEcoleEtSeulLAdministrateurVoitLesComptes() throws Exception {
+    SessionUtilisateur sansRole = session(utilisateurs.save(
+        new Utilisateur("sans.role@sjm.test", "Prénom", "Nom", sjm)));
+
+    mockMvc.perform(get("/api/v1/ecoles/courante").with(jeton(adminSjm)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.code").value("SJM"))
+        .andExpect(jsonPath("$.logo").value(false))
+        .andExpect(jsonPath("$.nombreComptesActifs").value(2));
+    mockMvc.perform(get("/api/v1/ecoles/courante").with(jeton(sansRole)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.sigle").value("SJM"))
+        .andExpect(jsonPath("$.nombreComptesActifs").doesNotExist());
+    mockMvc.perform(get("/api/v1/ecoles/courante").with(jeton(plateforme)))
+        .andExpect(status().isForbidden());
+    mockMvc.perform(patch("/api/v1/ecoles/courante").with(jeton(sansRole))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"nom\":\"Pirate\"}"))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void lAdministrateurParametreSonEcoleSansFermerLesSessions() throws Exception {
+    // Quand l'administrateur de SJM change le sigle et active la double authentification
+    mockMvc.perform(patch("/api/v1/ecoles/courante").with(jeton(adminSjm))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"sigle\":\"SJMS\",\"doubleAuthentification\":true}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.sigle").value("SJMS"))
+        .andExpect(jsonPath("$.nom").value("Saint-Jean Management"))
+        .andExpect(jsonPath("$.doubleAuthentification").value(true));
+
+    // Alors sa session reste ouverte, le code sera demandé à la connexion suivante
+    mockMvc.perform(get("/api/v1/ecoles/courante").with(jeton(adminSjm)))
+        .andExpect(status().isOk());
+    assertThat(ecoleService.exigeDoubleAuthentification(sjm)).isTrue();
+    // et le changement est au journal, visible de la plateforme
+    mockMvc.perform(get("/api/v1/ecoles/" + sjm + "/fiche").with(jeton(plateforme)))
+        .andExpect(jsonPath("$.historique[0].action").value("ECOLE_MODIFIEE"));
+    // mais l'école ne touche ni à son code ni à son statut
+    mockMvc.perform(patch("/api/v1/ecoles/" + sjm).with(jeton(adminSjm))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"nom\":\"X\"}"))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void desReglagesInvalidesSontRefuses() throws Exception {
+    mockMvc.perform(patch("/api/v1/ecoles/courante").with(jeton(adminSjm))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"sigle\":\"S\"}"))
+        .andExpect(status().isBadRequest());
+    mockMvc.perform(patch("/api/v1/ecoles/courante").with(jeton(adminSjm))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"fuseauHoraire\":\"Mars/Olympus\"}"))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("FUSEAU_HORAIRE_INVALIDE"));
+  }
+
   // --- Outils ---
 
   Long creerEcole(String code, String email) throws Exception {
