@@ -19,8 +19,12 @@ import com.delibera.referentiel.repository.CycleRepository;
 import com.delibera.referentiel.repository.NiveauRepository;
 import com.delibera.referentiel.service.ReferentielService;
 import com.delibera.securite.config.ContexteEcoleFilter;
+import com.delibera.securite.domaine.Role;
 import com.delibera.securite.domaine.SessionUtilisateur;
+import com.delibera.securite.domaine.TypePerimetre;
 import com.delibera.securite.domaine.Utilisateur;
+import com.delibera.securite.repository.PermissionRepository;
+import com.delibera.securite.repository.RoleRepository;
 import com.delibera.securite.repository.SessionUtilisateurRepository;
 import com.delibera.securite.repository.UtilisateurRepository;
 import com.delibera.securite.service.EmetteurJetonAcces;
@@ -37,7 +41,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -70,12 +73,18 @@ class ReferentielCyclesNiveauxIntegrationTest {
   @Autowired
   private SessionUtilisateurRepository sessions;
   @Autowired
+  private RoleRepository roles;
+  @Autowired
+  private PermissionRepository permissions;
+  @Autowired
   private EntityManager entityManager;
 
   private Long ecoleSji;
   private Long ecoleSjm;
   /** Compte et session ouverte par école : chaque jeton d'accès porte {@code sub} et {@code sid}. */
   private final Map<Long, SessionUtilisateur> sessionsParEcole = new HashMap<>();
+  /** Même chose pour un compte qui a REFERENTIEL_GERER sur toute son école. */
+  private final Map<Long, SessionUtilisateur> sessionsAvecPermission = new HashMap<>();
 
   @BeforeEach
   void preparerEcoles() {
@@ -88,6 +97,16 @@ class ReferentielCyclesNiveauxIntegrationTest {
           "gestionnaire" + ecoleId + "@ecole.test", "Gestion", "Naire", ecoleId));
       sessionsParEcole.put(ecoleId, sessions.save(new SessionUtilisateur(gestionnaire,
           "%064d".formatted(ecoleId), LocalDateTime.now(ZoneOffset.UTC), null, null)));
+      // Les permissions sont relues en base à chaque requête (A8) : un vrai rôle est affecté.
+      Role role = new Role("REFERENTIEL", "Référentiel", ecoleId);
+      role.accorder(permissions.findByCode(PERMISSION).orElseThrow());
+      roles.save(role);
+      Utilisateur responsable = new Utilisateur(
+          "responsable" + ecoleId + "@ecole.test", "Respon", "Sable", ecoleId);
+      responsable.affecter(role, TypePerimetre.ECOLE, null, LocalDate.of(2020, 1, 1), null);
+      utilisateurs.save(responsable);
+      sessionsAvecPermission.put(ecoleId, sessions.save(new SessionUtilisateur(responsable,
+          "%063dA".formatted(ecoleId), LocalDateTime.now(ZoneOffset.UTC), null, null)));
     }
   }
 
@@ -242,15 +261,17 @@ class ReferentielCyclesNiveauxIntegrationTest {
     });
   }
 
+  /**
+   * Jeton d'accès d'un compte de l'école : avec une permission, celui qui a le rôle
+   * {@code REFERENTIEL_GERER}. Les autorités ne viennent pas du jeton, elles sont relues en base.
+   */
   private RequestPostProcessor jeton(Long ecoleId, String... permissions) {
-    SessionUtilisateur session = sessionsParEcole.get(ecoleId);
+    SessionUtilisateur session = permissions.length == 0 ? sessionsParEcole.get(ecoleId)
+        : sessionsAvecPermission.get(ecoleId);
     return jwt().jwt(jeton -> jeton
-            .subject(session.getUtilisateur().getId().toString())
-            .claim(ContexteEcoleFilter.CLAIM_ECOLE, ecoleId)
-            .claim(EmetteurJetonAcces.CLAIM_SESSION, session.getId()))
-        .authorities(java.util.Arrays.stream(permissions)
-            .map(SimpleGrantedAuthority::new)
-            .toArray(SimpleGrantedAuthority[]::new));
+        .subject(session.getUtilisateur().getId().toString())
+        .claim(ContexteEcoleFilter.CLAIM_ECOLE, ecoleId)
+        .claim(EmetteurJetonAcces.CLAIM_SESSION, session.getId()));
   }
 
   private static Long lireId(String json) {

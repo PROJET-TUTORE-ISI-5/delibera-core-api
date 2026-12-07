@@ -12,7 +12,11 @@ import com.delibera.ecole.service.EcoleService;
 import com.delibera.securite.domaine.SessionUtilisateur;
 import com.delibera.securite.domaine.Utilisateur;
 import com.delibera.securite.repository.SessionUtilisateurRepository;
+import com.delibera.securite.domaine.Permission;
+import com.delibera.securite.domaine.Role;
+import com.delibera.securite.domaine.TypePerimetre;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Optional;
@@ -30,13 +34,14 @@ class VerificationSessionTest {
   private EcoleService ecoles;
   private VerificationSession verification;
   private SessionUtilisateur session;
+  private Utilisateur paul;
 
   @BeforeEach
   void preparer() {
     sessions = mock(SessionUtilisateurRepository.class);
     ecoles = mock(EcoleService.class);
     when(ecoles.estActive(7L)).thenReturn(true);
-    Utilisateur paul = new Utilisateur("paul@sji.cm", "Paul", "Mbida", 7L);
+    paul = new Utilisateur("paul@sji.cm", "Paul", "Mbida", 7L);
     ReflectionTestUtils.setField(paul, "id", 1L);
     session = new SessionUtilisateur(paul, "a".repeat(64), T0, null, null);
     when(sessions.findById(10L)).thenReturn(Optional.of(session));
@@ -79,6 +84,30 @@ class VerificationSessionTest {
 
     assertCode(() -> verification.verifier(10L, 1L), "SESSION_REVOQUEE");
     assertThat(session.isRevoquee()).isTrue();
+  }
+
+  @Test
+  void lesPermissionsDesAffectationsValablesAujourdhuiSontRenvoyees() {
+    // Étant donné un rôle valable et un rôle expiré la veille
+    Role actuel = new Role("GESTION", "Gestion", 7L);
+    actuel.accorder(new Permission("DONNEES_IMPORTER", "Importer", "M5"));
+    actuel.accorder(new Permission("STATS_CONSULTER", "Statistiques", "M8"));
+    Role expire = new Role("ANCIEN", "Ancien", 7L);
+    expire.accorder(new Permission("AUDIT_CONSULTER", "Journal", "M9"));
+    paul.affecter(actuel, TypePerimetre.ECOLE, null, LocalDate.of(2026, 9, 1), null);
+    paul.affecter(expire, TypePerimetre.ECOLE, null, LocalDate.of(2026, 9, 1),
+        LocalDate.of(2026, 12, 4));
+
+    // Quand
+    var permissions = verification.verifier(10L, 1L);
+
+    // Alors seules celles du rôle valable sont accordées
+    assertThat(permissions).containsExactlyInAnyOrder("DONNEES_IMPORTER", "STATS_CONSULTER");
+  }
+
+  @Test
+  void unCompteSansRoleNAAucunePermission() {
+    assertThat(verification.verifier(10L, 1L)).isEmpty();
   }
 
   private static void assertCode(org.assertj.core.api.ThrowableAssert.ThrowingCallable appel,

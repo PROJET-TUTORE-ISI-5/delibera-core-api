@@ -7,8 +7,9 @@ final class DocumentationSecurite {
   static final String TAG = "M1 – Sécurité et accès";
 
   static final String TAG_DESCRIPTION = "Connexion, double authentification, sessions, "
-      + "activation et réinitialisation du mot de passe (CU00, CU18), et « Mon compte ». Les "
-      + "routes /api/v1/auth/** sont publiques ; les autres exigent un jeton d'accès.";
+      + "activation et réinitialisation du mot de passe (CU00, CU18), « Mon compte », gestion "
+      + "des utilisateurs (CU12) et des rôles (CU16). Les routes /api/v1/auth/** sont "
+      + "publiques ; les autres exigent un jeton d'accès.";
 
   static final String PROBLEME = "application/problem+json";
 
