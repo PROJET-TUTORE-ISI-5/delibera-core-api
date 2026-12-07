@@ -13,7 +13,7 @@ Spécification : [`SPEC.md`](SPEC.md). Décisions : `docs/decisions/0001` à `00
 | Réinitialisation du mot de passe | CU18 | Terminée (sans test d'intégration) | feature/securite-mot-de-passe-oublie |
 | Amorçage du premier administrateur de la plateforme, activation par lien | Décision 0003, CU12 (activation) | Terminée | feature/securite-amorcage |
 | Gestion des utilisateurs | CU12 | À faire | — |
-| Gestion des rôles | CU16 | À faire | — |
+| Gestion des rôles | CU16 | Terminée | feature/securite-roles |
 | Contrôle d'accès A8 : session, compte et école (début de A8) | — | Terminée | feature/securite-connexion |
 | Contrôle d'accès A8 : permissions relues à chaque requête, périmètres, refus journalisés | — | Terminée (sans la partie jury, qui attend M7) | feature/securite-controle-acces |
 | Mon compte : lecture du compte (`GET /api/v1/moi`) | [Proposition] validée | Terminée | feature/securite-mon-compte |
@@ -39,6 +39,12 @@ Spécification : [`SPEC.md`](SPEC.md). Décisions : `docs/decisions/0001` à `00
 | POST | `/api/v1/moi/sessions/fermeture-des-autres` | jeton d'accès | `{ sessionsFermees }` |
 | POST | `/api/v1/moi/application-authentification` | jeton d'accès, `{ code }` de l'application actuelle | `{ secret, uri }` de la nouvelle ; 409 `AUCUNE_APPLICATION_AUTHENTIFICATION`, 422 `CODE_INVALIDE`, 423 `COMPTE_VERROUILLE` |
 | POST | `/api/v1/moi/application-authentification/confirmation` | jeton d'accès, `{ code }` de la nouvelle | 204 ; 409 `ENROLEMENT_NON_DEMARRE`, 422 `CODE_INVALIDE`, 423 `COMPTE_VERROUILLE` |
+| GET | `/api/v1/roles` | `ROLE_GERER` ou `UTILISATEUR_GERER` | rôles prédéfinis puis rôles de l'école (`id`, `code`, `libelle`, `predefini`, `permissions`) ; jamais le rôle de la plateforme |
+| POST | `/api/v1/roles` | `ROLE_GERER` | 201 + `Location` ; 409 `CODE_ROLE_DEJA_UTILISE`, 422 `PERMISSION_INCONNUE`, `PERMISSION_RESERVEE_PLATEFORME` |
+| PUT | `/api/v1/roles/{id}` | `ROLE_GERER` | libellé et permissions remplacés ; 404, 422 `ROLE_PREDEFINI_NON_MODIFIABLE` |
+| DELETE | `/api/v1/roles/{id}` | `ROLE_GERER` | 204 ; 409 `ROLE_ATTRIBUE`, 422 `ROLE_PREDEFINI_NON_MODIFIABLE` |
+| POST | `/api/v1/roles/{id}/duplication` | `ROLE_GERER` | 201, copie dans l'école (`{ code, libelle }`) |
+| GET | `/api/v1/permissions` | `ROLE_GERER` | les 17 permissions proposées aux écoles (sans `ECOLE_GERER`) |
 
 Cookie : `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api/v1/auth`, `Max-Age` = temps restant avant les 12 h de la session. Le jeton de renouvellement n'est jamais dans un corps de réponse.
 
@@ -98,6 +104,10 @@ Objet de valeur `Cible(ecoleId, cycleId, niveauId, deliberationId)` ; énumérat
 | `AmorcageAdministrateurTest` | Création, variables ignorées si un administrateur existe, nouveau lien si non activé et sans lien valable, valeurs absentes ou invalides, adresse déjà prise, démarrage jamais bloqué |
 | `EmissionLienActivationTest` | 72 h, lien et courriel, un nouveau lien annule les précédents |
 | `VerificationSessionTest` | Contrôle de session de chaque requête ; permissions des seules affectations valables |
+| `RoleServiceImplTest` | Création, `ECOLE_GERER` refusée, permission inconnue, code déjà pris (école ou prédéfini), modification, prédéfinis en lecture seule, rôle attribué, suppression, duplication, rôle de la plateforme invisible, rôle d'une autre école, compte sans école |
+| `RoleControllerTest` (`@WebMvcTest`) | Routes de CU16 : 401 sans jeton, réponses, `Location`, validation (400) |
+| `JournalRefusAccesTest` | Refus `@PreAuthorize` journalisé avec la méthode visée, requête anonyme ignorée, panne du journal sans erreur 500 |
+| `GestionComptesIntegrationTest` (Testcontainers) | CU16 de bout en bout : 401, 403 sans permission, autorités du jeton ignorées, rôles et permissions visibles, création, modification, suppression, `ECOLE_GERER`, code prédéfini, duplication, rôle attribué, changement de rôle appliqué dès la requête suivante, isolation des écoles |
 | `ControleAccesServiceImplTest` | A8 : cycle Licence refusé sur le cycle Master et refus journalisé, cycle qui couvre ses niveaux, niveau qui ne couvre pas l'école, autre école, permission absente, affectation expirée, administrateur de la plateforme |
 | `MonCompteServiceImplTest` | `GET /moi` : rôles valables à la date de l'école (fuseau), libellés des périmètres lus dans M3, périmètre disparu, permissions sans doublon, double authentification, compte disparu |
 | `MonCompteControllerTest` (`@WebMvcTest`) | `GET /moi` : 401 sans jeton, 401 `SESSION_REVOQUEE` avant le service, réponse JSON du compte du jeton. Actions : 401 sans jeton, compte et session du jeton, 422, 404, code de 6 chiffres (400) |
@@ -115,6 +125,13 @@ Objet de valeur `Cible(ecoleId, cycleId, niveauId, deliberationId)` ; énumérat
 - `demanderReinitialisation(email)` répond toujours 202 : adresse inconnue ou mal formée, compte désactivé et école suspendue n'envoient rien ; un compte non activé reçoit un nouveau lien d'activation (`EmissionLienActivation`) ; sinon un lien `DELIBERA_URL_CLIENT` + `/app/reinitialisation?jeton=…` (30 min) part et annule les précédents. Un compte verrouillé reçoit le lien.
 - `reinitialiser(jeton, nouveauMotDePasse)` : politique de mot de passe (dont `IDENTIQUE_ACTUEL`) ; un refus laisse le lien valable. Puis le jeton est consommé, les autres liens, les jetons d'étape et toutes les sessions ouvertes sont révoqués, et `MOT_DE_PASSE_REINITIALISE` est journalisé. Le verrouillage en cours n'est pas levé.
 - Pas de limitation du nombre de demandes par adresse ou par IP : à prévoir (Nginx ou applicatif) pour éviter l'envoi massif de courriels.
+
+## Rôles (CU16)
+- L'école est celle du jeton (`ContexteEcole`) ; un compte sans école reçoit 403.
+- Rôles visibles : prédéfinis (école nulle) et ceux de l'école ; le rôle qui accorde `ECOLE_GERER` (administrateur de la plateforme) n'est jamais montré ni duplicable (404).
+- Code mis en majuscules ; il ne peut reprendre ni le code d'un rôle de l'école, ni celui d'un rôle prédéfini (`CODE_ROLE_DEJA_UTILISE`). Le code ne change pas à la modification.
+- `ROLE_ATTRIBUE` : le rôle a encore une affectation, même échue (l'historique des affectations est conservé).
+- Journal : `ROLE_CREE` (création et duplication), `ROLE_MODIFIE` (avant et après), `ROLE_SUPPRIME`.
 
 ## Mon compte (actions)
 - Le compte et la session sont ceux du jeton (`sub`, `sid`), jamais un identifiant envoyé par le client.
@@ -148,6 +165,9 @@ Objet de valeur `Cible(ecoleId, cycleId, niveauId, deliberationId)` ; énumérat
 - Jetons et sessions ne sont pas en cascade depuis `Utilisateur` (pas de collection chargée) : ils ont leurs propres dépôts.
 - `ControleAccesService.verifier(permission, cible)` lit l'utilisateur connecté au lieu de le recevoir (`verifier(Utilisateur, …)` dans le SPEC) : les autres modules n'ont pas accès à l'entité `Utilisateur` (AGENT.md, section 3.3).
 - `GET /api/v1/moi` renvoie `jurys` toujours vide tant que le module M7 (jurys) n'existe pas ; les permissions de jury n'y figurent pas encore.
+- `GET /api/v1/roles` est ouverte aussi à `UTILISATEUR_GERER`, pour choisir le rôle d'une affectation (CU12) sans avoir `ROLE_GERER`.
+- Codes d'erreur ajoutés pour CU16 : `CODE_ROLE_DEJA_UTILISE` (409), `ROLE_ATTRIBUE` (409), `PERMISSION_INCONNUE` (422). Le SPEC dit seulement « refus ».
+- Dans les tests d'intégration `@Transactional`, le journal `REFUS_ACCES` (transaction séparée) ne voit pas l'école créée par le test : l'insertion échoue sur la clé étrangère, l'erreur est consignée et la réponse reste 403. Ce n'est pas le cas en fonctionnement réel.
 - Codes d'erreur ajoutés : `AUCUNE_APPLICATION_AUTHENTIFICATION` (409, changement d'application sans application enregistrée) ; `COMPTE_VERROUILLE` (423) aussi dans « Mon compte », pendant un verrouillage. Un code TOTP faux dans « Mon compte » compte dans les échecs, comme le mot de passe actuel faux.
 - `PUT /moi/mot-de-passe` et la confirmation de l'application répondent 204 (rien à renvoyer) ; `fermeture-des-autres` renvoie le nombre de sessions fermées.
 - Une session fermée depuis « Mon compte » est journalisée `SESSION_FERMEE` ; un mot de passe actuel ou un code faux est journalisé `CONNEXION_ECHOUEE`, avec « (Mon compte) » dans le résumé.
