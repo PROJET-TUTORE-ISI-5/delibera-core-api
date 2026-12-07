@@ -77,7 +77,7 @@ class EmissionLienActivationTest {
     assertThat(courriel.type()).isEqualTo(TypeCourriel.ACTIVATION);
     assertThat(courriel.destinataire()).isEqualTo("paul@sji.cm");
     String lien = (String) courriel.variables().get("lien");
-    assertThat(lien).startsWith("http://localhost:5173/activation?jeton=");
+    assertThat(lien).startsWith("http://localhost:5173/app/activation?jeton=");
     assertThat(JetonsAleatoires.empreinte(lien.substring(lien.indexOf('=') + 1)))
         .isEqualTo(jeton.getEmpreinte());
     assertThat(courriel.variables())

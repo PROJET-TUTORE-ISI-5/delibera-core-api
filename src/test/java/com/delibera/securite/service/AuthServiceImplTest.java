@@ -140,7 +140,7 @@ class AuthServiceImplTest {
         d.type() == TypeCourriel.COMPTE_VERROUILLE
             && d.variables().get("heureFin").equals("10 h 15")
             && d.variables().get("lienMotDePasseOublie")
-                .equals("http://localhost:5173/mot-de-passe-oublie")));
+                .equals("http://localhost:5173/app/mot-de-passe-oublie")));
     verifierJournal("COMPTE_VERROUILLE");
 
     // Pendant le verrouillage, même le bon mot de passe reçoit la réponse neutre, sans compter.
@@ -390,7 +390,7 @@ class AuthServiceImplTest {
         .containsEntry("heureLimite", "10 h 30")
         .containsEntry("nomEcole", "Saint Jean Ingénieur");
     assertThat((String) dernier.variables().get("lien"))
-        .startsWith("http://localhost:5173/reinitialisation?jeton=");
+        .startsWith("http://localhost:5173/app/reinitialisation?jeton=");
   }
 
   @Test
