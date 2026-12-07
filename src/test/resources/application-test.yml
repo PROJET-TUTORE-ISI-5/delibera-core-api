@@ -9,3 +9,11 @@ delibera:
     expediteur: no-reply@delibera.test
     # Pas d'envoi planifié pendant les tests : chaque test déclenche l'envoi lui-même.
     envoi-actif: false
+
+# Tests automatisés : journaux sobres, pour que la sortie du CI reste lisible.
+logging:
+  level:
+    com.delibera: INFO
+    org.springframework.web: INFO
+    org.springframework.security: INFO
+    org.hibernate.SQL: INFO
