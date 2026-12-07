@@ -11,7 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.delibera.TestcontainersConfiguration;
 import com.delibera.commun.isolation.ContexteEcole;
-import com.delibera.ecole.depot.EcoleRepository;
+import com.delibera.ecole.repository.EcoleRepository;
 import com.delibera.ecole.domaine.Ecole;
 import com.delibera.referentiel.depot.CycleRepository;
 import com.delibera.referentiel.depot.NiveauRepository;

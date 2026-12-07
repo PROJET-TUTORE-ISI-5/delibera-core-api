@@ -26,7 +26,7 @@ Spécification : [`SPEC.md`](SPEC.md).
 ## Modèle
 - **`Cycle`** (`domaine`) : `code`, `libelle` ; hérite de `EntiteEcole`.
 - **`Niveau`** (`domaine`) : `code`, `numero`, `libelle`, `diplomant`, cycle, niveau suivant (relation « précéder » 0..1 / 0..1, éventuellement d'un autre cycle).
-- **Tables** `cycle` et `niveau` (migration `V2__creer_tables_cycle_niveau.sql`) : séquences `*_seq` (pas de 50), unicité `(ecole_id, code)`, FK composées `(id, ecole_id)` pour garantir la même école, `uk_niveau_suivant` (un précédent au plus), `ck_niveau_pas_son_propre_suivant`.
+- **Tables** `cycle` et `niveau` (migration `V7__creer_tables_cycle_niveau.sql`) : séquences `*_seq` (pas de 50), unicité `(ecole_id, code)`, FK composées `(id, ecole_id)` pour garantir la même école, `uk_niveau_suivant` (un précédent au plus), `ck_niveau_pas_son_propre_suivant`.
 
 ## Interface de service
 | Interface | Méthodes | Appelant |
