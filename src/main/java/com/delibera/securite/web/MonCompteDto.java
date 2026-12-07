@@ -2,7 +2,12 @@ package com.delibera.securite.web;
 
 import com.delibera.securite.domaine.TypePerimetre;
 import com.delibera.securite.service.CompteCourant;
+import com.delibera.securite.service.EnrolementTotp;
+import com.delibera.securite.service.SessionOuverte;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -93,4 +98,56 @@ final class MonCompteDto {
       @Schema(description = "Confirmation de l'application d'authentification ; nulle sans "
           + "application", nullable = true, example = "2026-09-02T10:20:00Z")
           Instant enregistreeLe) {}
+
+  @Schema(description = "Changement du mot de passe depuis « Mon compte ». La politique de mot "
+      + "de passe s'applique au nouveau ; les autres sessions du compte sont fermées.")
+  record ChangerMotDePasseRequete(
+      @Schema(description = "Mot de passe actuel", example = "Ancien2026Mdp")
+          @NotNull(message = "Le mot de passe actuel est obligatoire.") String motDePasseActuel,
+      @Schema(description = "Nouveau mot de passe", example = "Nouveau2026Mdp")
+          @NotNull(message = "Le nouveau mot de passe est obligatoire.")
+          String nouveauMotDePasse) {}
+
+  @Schema(description = "Code à 6 chiffres d'une application d'authentification")
+  record CodeTotpRequete(
+      @Schema(description = "Code affiché par l'application", example = "123456")
+          @NotBlank(message = "Le code est obligatoire.")
+          @Pattern(regexp = "[0-9]{6}", message = "Le code compte 6 chiffres.") String code) {}
+
+  @Schema(description = "Nouvelle application d'authentification à enregistrer : le client "
+      + "dessine le QR code à partir de l'URI")
+  record ApplicationReponse(
+      @Schema(description = "Clé secrète en base32, pour la saisie manuelle",
+          example = "JBSWY3DPEHPK3PXP") String secret,
+      @Schema(description = "URI otpauth:// du QR code",
+          example = "otpauth://totp/D%C3%A9lib%C3%A9ra%20(EDE):a.ndongo%40ecole.test"
+              + "?secret=JBSWY3DPEHPK3PXP&issuer=D%C3%A9lib%C3%A9ra%20(EDE)") String uri) {
+
+    static ApplicationReponse de(EnrolementTotp enrolement) {
+      return new ApplicationReponse(enrolement.secret(), enrolement.uri());
+    }
+  }
+
+  @Schema(description = "Session ouverte du compte. Instants en UTC.")
+  record SessionReponse(
+      @Schema(description = "Identifiant de la session", example = "48") Long id,
+      @Schema(description = "Navigateur et système (en-tête User-Agent)", nullable = true,
+          example = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Firefox/133.0") String appareil,
+      @Schema(description = "Adresse IP de la connexion", nullable = true,
+          example = "192.0.2.10") String adresseIp,
+      @Schema(description = "Ouverture", example = "2026-12-07T08:00:00Z") Instant ouverteLe,
+      @Schema(description = "Dernière activité", example = "2026-12-07T08:25:00Z")
+          Instant derniereActivite,
+      @Schema(description = "Vrai pour la session de cette requête", example = "true")
+          boolean courante) {
+
+    static SessionReponse de(SessionOuverte session) {
+      return new SessionReponse(session.id(), session.appareil(), session.adresseIp(),
+          session.ouverteLe(), session.derniereActivite(), session.courante());
+    }
+  }
+
+  @Schema(description = "Résultat de la fermeture des autres sessions")
+  record FermetureReponse(
+      @Schema(description = "Nombre de sessions fermées", example = "2") int sessionsFermees) {}
 }

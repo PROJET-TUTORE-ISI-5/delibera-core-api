@@ -7,7 +7,11 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.mockito.ArgumentMatchers.any;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -16,6 +20,8 @@ import com.delibera.securite.config.SecuriteProprietes;
 import com.delibera.securite.domaine.TypePerimetre;
 import com.delibera.securite.service.CompteCourant;
 import com.delibera.securite.service.EchecAuthentificationException;
+import com.delibera.securite.service.EnrolementTotp;
+import com.delibera.securite.service.SessionOuverte;
 import com.delibera.securite.service.MonCompteService;
 import com.delibera.securite.service.VerificationSession;
 import java.time.Instant;
@@ -26,6 +32,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -93,6 +100,116 @@ class MonCompteControllerTest {
         .andExpect(jsonPath("$.jurys").isEmpty())
         .andExpect(jsonPath("$.doubleAuthentification.exigee").value(true));
     verify(verification).verifier(10L, 1L);
+  }
+
+  // --- Actions de « Mon compte » ---
+
+  @Test
+  void sansJetonAucuneActionNEstPossible() throws Exception {
+    mockMvc.perform(put("/api/v1/moi/mot-de-passe").contentType(MediaType.APPLICATION_JSON)
+        .content("{}")).andExpect(status().isUnauthorized());
+    mockMvc.perform(get("/api/v1/moi/sessions")).andExpect(status().isUnauthorized());
+    mockMvc.perform(delete("/api/v1/moi/sessions/12")).andExpect(status().isUnauthorized());
+    mockMvc.perform(post("/api/v1/moi/sessions/fermeture-des-autres"))
+        .andExpect(status().isUnauthorized());
+    mockMvc.perform(post("/api/v1/moi/application-authentification")
+        .contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"123456\"}"))
+        .andExpect(status().isUnauthorized());
+    mockMvc.perform(post("/api/v1/moi/application-authentification/confirmation")
+        .contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"123456\"}"))
+        .andExpect(status().isUnauthorized());
+    verify(monCompte, never()).changerMotDePasse(any(), any(), any(), any());
+    verify(monCompte, never()).fermerSession(any(), any());
+  }
+
+  @Test
+  void leMotDePasseSeChangePourLaSessionDuJeton() throws Exception {
+    // Étant donné un mot de passe actuel et un nouveau
+    // Quand
+    mockMvc.perform(put("/api/v1/moi/mot-de-passe").with(jeton())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                {"motDePasseActuel":"Ancien2026Mdp","nouveauMotDePasse":"Nouveau2026Mdp"}
+                """))
+        .andExpect(status().isNoContent());
+
+    // Alors le compte et la session sont ceux du jeton
+    verify(monCompte).changerMotDePasse(1L, 10L, "Ancien2026Mdp", "Nouveau2026Mdp");
+  }
+
+  @Test
+  void unMotDePasseActuelFauxDonne422() throws Exception {
+    doThrow(new com.delibera.commun.erreur.RegleMetierException("MOT_DE_PASSE_ACTUEL_INCORRECT",
+        "Le mot de passe actuel est incorrect."))
+        .when(monCompte).changerMotDePasse(any(), any(), any(), any());
+
+    mockMvc.perform(put("/api/v1/moi/mot-de-passe").with(jeton())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                {"motDePasseActuel":"Faux","nouveauMotDePasse":"Nouveau2026Mdp"}
+                """))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("MOT_DE_PASSE_ACTUEL_INCORRECT"));
+  }
+
+  @Test
+  void lesSessionsDuCompteSontListees() throws Exception {
+    when(monCompte.listerSessions(1L, 10L)).thenReturn(List.of(new SessionOuverte(10L,
+        "Firefox", "192.0.2.10", Instant.parse("2026-12-07T08:00:00Z"),
+        Instant.parse("2026-12-07T08:25:00Z"), true)));
+
+    mockMvc.perform(get("/api/v1/moi/sessions").with(jeton()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].id").value(10))
+        .andExpect(jsonPath("$[0].courante").value(true))
+        .andExpect(jsonPath("$[0].ouverteLe").value("2026-12-07T08:00:00Z"));
+  }
+
+  @Test
+  void uneSessionSeFermeEtLesAutresAussi() throws Exception {
+    when(monCompte.fermerAutresSessions(1L, 10L)).thenReturn(2);
+
+    mockMvc.perform(delete("/api/v1/moi/sessions/12").with(jeton()))
+        .andExpect(status().isNoContent());
+    mockMvc.perform(post("/api/v1/moi/sessions/fermeture-des-autres").with(jeton()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.sessionsFermees").value(2));
+
+    verify(monCompte).fermerSession(1L, 12L);
+  }
+
+  @Test
+  void laSessionDUnAutreCompteDonne404() throws Exception {
+    doThrow(new com.delibera.commun.erreur.RessourceIntrouvableException("Session", 20L))
+        .when(monCompte).fermerSession(1L, 20L);
+
+    mockMvc.perform(delete("/api/v1/moi/sessions/20").with(jeton()))
+        .andExpect(status().isNotFound());
+  }
+
+  @Test
+  void lApplicationDAuthentificationSeChangeEnDeuxEtapes() throws Exception {
+    when(monCompte.demarrerChangementApplication(1L, "123456"))
+        .thenReturn(new EnrolementTotp("JBSWY3DPEHPK3PXP", "otpauth://totp/x"));
+
+    mockMvc.perform(post("/api/v1/moi/application-authentification").with(jeton())
+            .contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"123456\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.secret").value("JBSWY3DPEHPK3PXP"))
+        .andExpect(jsonPath("$.uri").value("otpauth://totp/x"));
+    mockMvc.perform(post("/api/v1/moi/application-authentification/confirmation").with(jeton())
+            .contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"654321\"}"))
+        .andExpect(status().isNoContent());
+
+    verify(monCompte).confirmerChangementApplication(1L, "654321");
+  }
+
+  @Test
+  void unCodeQuiNAPasSixChiffresDonne400() throws Exception {
+    mockMvc.perform(post("/api/v1/moi/application-authentification").with(jeton())
+            .contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"12ab\"}"))
+        .andExpect(status().isBadRequest());
+    verify(monCompte, never()).demarrerChangementApplication(any(), any());
   }
 
   /** Jeton d'accès du compte 1, session 10, école 3, sans permission particulière. */
