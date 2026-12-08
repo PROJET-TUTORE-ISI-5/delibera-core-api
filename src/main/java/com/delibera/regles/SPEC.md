@@ -81,7 +81,8 @@ Toutes les entités persistées héritent de `EntiteEcole`.
 | `code` | `String` | Le couple (`code`, `version`) est unique dans l'école |
 | `libelle` | `String` | |
 | `version` | `int` | Version métier, distincte de `verrou` |
-| `active` | `boolean` | |
+| `statut` | `StatutVersion` | `BROUILLON`, `ACTIVE` ou `ARCHIVEE` (décision 0007, au lieu de `active : boolean`) |
+| `dateActivation` | `LocalDateTime` | Nulle seulement pour un brouillon |
 | `dateEffet` | `LocalDate` | |
 | `combinaison` | `OperateurLogique` | `ET` ou `OU`. Les mélanges du type `(A ET B) OU C` ne sont pas prévus. |
 
@@ -89,8 +90,9 @@ Méthodes :
 - `couvre(InscriptionAnnuelle ia) : boolean`
 - `getPrecision() : int`
 - `evaluer(ContexteEvaluation ctx) : ResultatEvaluation`
-- `activer() : void`
+- `activer() : void`, `archiver() : void`
 - `nouvelleVersion() : ReglePassage`
+- `estModifiable() : boolean` : vrai pour un brouillon
 
 Associations :
 - fixée par une `Ecole` ;
@@ -125,7 +127,7 @@ Associations :
 | Attribut | Type | Règle |
 | --- | --- | --- |
 | `version` | `int` | Version métier |
-| `actif` | `boolean` | |
+| `statut` | `StatutVersion` | Comme pour les règles (décision 0007) |
 | `creditsAnnee` | `int` | Par exemple 60 |
 | `noteValidation` | `BigDecimal` | Entre 0 et 20, par exemple 10 |
 | `noteEliminatoire` | `BigDecimal` | Entre 0 et 20 et `< noteValidation`, par exemple 7 (à confirmer) |
@@ -137,7 +139,7 @@ Associations :
 | `delaiReclamationJours` | `int` | Délai après publication (M7) |
 | `historiqueAnnees` | `int` | Profondeur des acquis importés : 2 à 3 ans |
 
-Méthodes : `getPrecision() : int`, `nouvelleVersion() : ParametreDeliberation`.
+Méthodes : `getPrecision() : int`, `nouvelleVersion() : ParametreDeliberation`, `estModifiable(figee) : boolean` (brouillon, ou jeu actif qu'aucune délibération n'a figé).
 
 Associations : régi par une `AnneeAcademique` (1) ; peut cibler un `Cycle` (0..1) ou un `Niveau` (0..1). Sans cible, le jeu porte sur toute l'école.
 
@@ -155,6 +157,8 @@ Associations : régi par une `AnneeAcademique` (1) ; peut cibler un `Cycle` (0..
 | `VariableRegle` | `CREDITS_ANNUELS`, `CREDITS_CUMULES`, `DETTE_NIVEAU`, `UE_VALIDEE`, `MOYENNE_ANNUELLE` |
 | `OperateurComparaison` | `SUP_EGAL`, `SUP`, `INF_EGAL`, `INF`, `EGAL`, `DIFFERENT` |
 | `OperateurLogique` | `ET`, `OU` |
+| `StatutVersion` | `BROUILLON`, `ACTIVE`, `ARCHIVEE` |
+| `PorteeParametres` | `ECOLE`, `CYCLE`, `NIVEAU` (déduite de la cible, non stockée) |
 | `ModeRattrapage` | `REMPLACE_SN`, `MEILLEURE_NOTE` |
 | `ModeMoyenne` | `PONDEREE_PAR_CREDITS`, `ARITHMETIQUE` |
 | `CombinaisonCC` | `MOYENNE`, `MEILLEURE_NOTE` |
@@ -173,17 +177,18 @@ context ConditionRegle inv:
   self.seuilLimite->notEmpty() implies self.derogeable
 
 context ReglePassage inv porteeUnique:
-  self.active implies ReglePassage.allInstances()->select(r |
-      r <> self and r.active and r.ecole = self.ecole and r.niveau = self.niveau
+  self.statut = ACTIVE implies ReglePassage.allInstances()->select(r |
+      r <> self and r.statut = ACTIVE and r.ecole = self.ecole and r.niveau = self.niveau
       and r.filiere = self.filiere and r.specialite = self.specialite)->isEmpty()
 ```
 
 Autres règles :
-- Pour une condition de type `>=` ou `>`, le seuil limite est strictement inférieur à la valeur. Inversement pour `<=` ou `<` **[Proposition]**.
+- Pour une condition de type `>=` ou `>`, le seuil limite est strictement inférieur à la valeur. Inversement pour `<=` ou `<` (validé le 08/12/2026). Pour `=` et `≠`, le seuil limite diffère seulement de la valeur (voir question 5).
 - Une filière de portée doit couvrir le niveau de départ, et une spécialité de portée doit appartenir à cette filière.
 - Une condition `DETTE_NIVEAU` désigne un niveau ; une condition `UE_VALIDEE` désigne une UE ; les autres n'en désignent pas.
-- Une règle ou un jeu de paramètres déjà figé par une délibération **ne se modifie jamais** : toute modification crée une nouvelle version (T09).
-- Deux jeux de paramètres actifs n'ont pas la même portée pour la même année **[Proposition, par analogie avec les règles]**.
+- Une règle ou un jeu de paramètres déjà figé par une délibération **ne se modifie jamais** : toute modification crée une nouvelle version (T09). Une règle active ne se modifie pas non plus ; un jeu actif non figé se modifie sur place (décision 0007).
+- Un seul brouillon par code de règle, et par portée et par année pour les jeux.
+- Deux jeux de paramètres actifs n'ont pas la même portée pour la même année (validé le 08/12/2026).
 
 ## 8. Algorithme A2 – Choix des paramètres et de la règle applicables
 
@@ -213,31 +218,38 @@ L'évaluation de la règle et la proposition de décision (A5) relèvent de M6, 
 
 ```java
 public interface ResolutionService {                       // cahier de conception, §6.1.8
-    ParametreDeliberation parametresApplicables(AnneeAcademique annee, Niveau niveau);
-    Optional<ReglePassage> regleApplicable(InscriptionAnnuelle ia, Deliberation d);
+    ParametreDeliberation parametresApplicables(Long anneeId, Long niveauId);
+    Optional<ReglePassage> regleApplicable(Long niveauId, Long filiereId, Long specialiteId);
 }
 ```
 
-**[Proposition]** Services de gestion pour CU02 et CU13 :
-- `RegleService` : `creer`, `ajouterCondition`, `activer`, `nouvelleVersion`, `reglesActives(niveauId)`, `historique(code)` ;
-- `ParametreService` : `creer`, `activer`, `nouvelleVersion`, `jeuApplicable(anneeId, niveauId)`.
+Signatures simplifiées (décision 0007) : M6 et M7 n'existent pas encore. M6 passera les identifiants de l'inscription ; une surcharge avec la délibération cherchera parmi les règles figées (A1) quand M7 existera.
 
-## 10. API REST [Proposition]
+Services de gestion pour CU02 et CU13 (validés le 08/12/2026) :
+- `RegleService` : `lister`, `lire`, `versions(code)`, `creer`, `modifier` (brouillon), `nouvelleVersion`, `activer` ;
+- `ParametreService` : `lister`, `lire`, `applicable(anneeId, niveauId)`, `creer`, `modifier`, `nouvelleVersion`, `activer`.
+
+## 10. API REST
+
+Contrat validé le 08/12/2026, aligné sur le SPEC du front-office (décision 0007).
 
 | Verbe | Route | Permission |
 | --- | --- | --- |
-| GET, POST | `/api/v1/regles-passage` | Lecture : `REGLE_GERER` ou `DOSSIER_CONSULTER` ; écriture : `REGLE_GERER` |
-| GET | `/api/v1/regles-passage/{code}/versions` | Idem |
+| GET | `/api/v1/regles-passage`, `/{id}`, `/{code}/versions` | `REGLE_GERER` ou `DOSSIER_CONSULTER` |
+| POST | `/api/v1/regles-passage` | `REGLE_GERER` |
+| PUT | `/api/v1/regles-passage/{id}` (brouillon) | `REGLE_GERER` |
 | POST | `/api/v1/regles-passage/{id}/activation` | `REGLE_GERER` |
 | POST | `/api/v1/regles-passage/{id}/nouvelle-version` | `REGLE_GERER` |
-| GET, POST | `/api/v1/parametres-deliberation` | `PARAM_GERER` |
-| POST | `/api/v1/parametres-deliberation/{id}/activation` | `PARAM_GERER` |
+| GET, POST | `/api/v1/parametres-deliberation`, `/{id}` | `PARAM_GERER` |
+| PUT | `/api/v1/parametres-deliberation/{id}` | `PARAM_GERER` |
+| POST | `/api/v1/parametres-deliberation/{id}/activation`, `/nouvelle-version` | `PARAM_GERER` |
 | GET | `/api/v1/parametres-deliberation/applicable?anneeId=&niveauId=` | `PARAM_GERER` ou `PREDELIB_LANCER` |
 
 ## 11. Dépendances
 
 | Vers | Pour |
 | --- | --- |
+| M1 Sécurité | Vérification du périmètre de `REGLE_GERER` (A8, `ControleAccesService`) |
 | M3 Référentiel | Niveaux, filières, spécialités, UE, cycles, années |
 | M9 Audit | Création, activation, versions |
 
@@ -245,7 +257,7 @@ Appelé par : M6 (`ReglePassage.evaluer` et `ResolutionService`) et M7 (figer le
 
 ## 12. Journal d'audit
 
-`REGLE_CREEE`, `REGLE_ACTIVEE`, `REGLE_NOUVELLE_VERSION`, `PARAMETRES_CREES`, `PARAMETRES_ACTIVES`, `PARAMETRES_NOUVELLE_VERSION` **[Proposition]**, avec l'ancienne et la nouvelle valeur (BNF03).
+`REGLE_CREEE`, `REGLE_MODIFIEE`, `REGLE_NOUVELLE_VERSION`, `REGLE_ACTIVEE`, `REGLE_ARCHIVEE`, `PARAMETRES_CREES`, `PARAMETRES_MODIFIES`, `PARAMETRES_NOUVELLE_VERSION`, `PARAMETRES_ACTIVES`, `PARAMETRES_ARCHIVES` (validé le 08/12/2026), avec l'ancienne et la nouvelle valeur (BNF03).
 
 ## 13. Tests d'acceptation
 
@@ -274,3 +286,5 @@ Appelé par : M6 (`ReglePassage.evaluer` et `ResolutionService`) et M7 (figer le
 2. La note éliminatoire est-elle bien de 7 ?
 3. Règles réelles de SJI et SJM (document du président du jury) pour les tests d'acceptation.
 4. Une condition `MOYENNE_ANNUELLE` peut-elle être dérogeable avec un seuil limite ? A5 n'ouvre la marge qu'aux crédits.
+5. Pour une condition `=` ou `≠` dérogeable, quel sens donner au seuil limite ? L'API exige seulement qu'il diffère de la valeur.
+6. Champ `deliberations` des vues : 0 tant que M7 n'existe pas ; à brancher sur les délibérations qui figent la version.

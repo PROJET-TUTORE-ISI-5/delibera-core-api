@@ -1,11 +1,13 @@
 package com.delibera.referentiel.service;
 
 import com.delibera.referentiel.domaine.AnneeAcademique;
+import com.delibera.referentiel.domaine.Cycle;
 import com.delibera.referentiel.domaine.EC;
 import com.delibera.referentiel.domaine.Filiere;
 import com.delibera.referentiel.domaine.MaquetteUE;
 import com.delibera.referentiel.domaine.Niveau;
 import com.delibera.referentiel.domaine.SessionEvaluation;
+import com.delibera.referentiel.domaine.Specialite;
 import com.delibera.referentiel.domaine.TypeSession;
 import com.delibera.referentiel.domaine.UE;
 import java.util.List;
@@ -66,4 +68,27 @@ public interface ReferentielService {
 
   /** @throws com.delibera.commun.erreur.RessourceIntrouvableException session non définie */
   SessionEvaluation session(Long anneeId, TypeSession type);
+
+  // --- Par identifiant, pour M4 (règles et paramètres) ---
+
+  /** @throws com.delibera.commun.erreur.RessourceIntrouvableException année inconnue */
+  AnneeAcademique anneeParId(Long anneeId);
+
+  /** @throws com.delibera.commun.erreur.RessourceIntrouvableException cycle inconnu */
+  Cycle cycleParId(Long cycleId);
+
+  /** @throws com.delibera.commun.erreur.RessourceIntrouvableException niveau inconnu */
+  Niveau niveauParId(Long niveauId);
+
+  /** @throws com.delibera.commun.erreur.RessourceIntrouvableException filière inconnue */
+  Filiere filiereParId(Long filiereId);
+
+  /** @throws com.delibera.commun.erreur.RessourceIntrouvableException spécialité inconnue */
+  Specialite specialiteParId(Long specialiteId);
+
+  /** @throws com.delibera.commun.erreur.RessourceIntrouvableException UE inconnue */
+  UE ueParId(Long ueId);
+
+  /** Niveaux de l'école, avec leur cycle, dans l'ordre des cycles puis des numéros. */
+  List<Niveau> niveaux();
 }

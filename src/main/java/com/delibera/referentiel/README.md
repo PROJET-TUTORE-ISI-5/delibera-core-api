@@ -56,6 +56,7 @@ Toutes les entités héritent de `EntiteEcole` (filtre d'isolation). Tables : `V
 | --- | --- | --- |
 | `ReferentielService` | `cycle`, `niveau` → `Optional` de `CycleResume` / `NiveauResume` | M1 (périmètres) |
 | `ReferentielService` | `anneeParCode`, `niveauParCode`, `niveauSuivant`, `filiereParCode`, `ueParCode`, `ecParCode`, `maquettes(anneeId, niveauId)`, `filiereCouvre`, `session(anneeId, type)` | M5, M6 (à venir) |
+| `ReferentielService` | `anneeParId`, `cycleParId`, `niveauParId`, `filiereParId`, `specialiteParId`, `ueParId` (404 si inconnu), `niveaux()` | M4 |
 | `AnneeAcademiqueService` | années, transitions, semestres, sessions | Routes `/annees-academiques` |
 | `CycleService`, `NiveauService` | `lister`, `lire`, `creer`, `modifier` | Routes `/cycles`, `/niveaux` |
 | `FiliereService` | filières, niveaux couverts, spécialités | Routes `/filieres`, `/specialites` |
