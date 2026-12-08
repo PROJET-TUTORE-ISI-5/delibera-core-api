@@ -6,9 +6,10 @@ import java.util.Optional;
 import org.springframework.security.access.prepost.PreAuthorize;
 
 /**
- * Comptes vus depuis la console de la plateforme (CU15, M2) : premier administrateur d'une école,
- * révocation des sessions à la suspension, volumes de comptes. Appelée par M2 seulement ; aucune
- * route ne l'expose. Ne renvoie que des nombres et l'identité de l'administrateur initial (BNF13).
+ * Comptes vus par M2 : premier administrateur d'une école, révocation des sessions à la suspension,
+ * volumes de comptes pour la console (CU15) et pour les réglages de l'école. Appelée par M2
+ * seulement ; aucune route ne l'expose. Ne renvoie que des nombres et l'identité de
+ * l'administrateur initial (BNF13).
  */
 public interface ComptesEcoles {
 
@@ -46,6 +47,13 @@ public interface ComptesEcoles {
   /** Comptes de l'école, par état. */
   @PreAuthorize("hasAuthority('ECOLE_GERER')")
   NombreComptes comptes(Long ecoleId);
+
+  /**
+   * Comptes non désactivés de l'école du jeton, activés ou non : nombre affiché avant d'activer la
+   * double authentification (« Paramétrer son école »).
+   */
+  @PreAuthorize("hasAuthority('PARAM_GERER')")
+  long nombreComptesActifsEcoleCourante();
 
   /** Premier compte créé dans l'école : son administrateur initial. */
   @PreAuthorize("hasAuthority('ECOLE_GERER')")
