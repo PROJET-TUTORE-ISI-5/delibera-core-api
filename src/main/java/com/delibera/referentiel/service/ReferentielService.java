@@ -1,14 +1,25 @@
 package com.delibera.referentiel.service;
 
+import com.delibera.referentiel.domaine.AnneeAcademique;
+import com.delibera.referentiel.domaine.EC;
+import com.delibera.referentiel.domaine.Filiere;
+import com.delibera.referentiel.domaine.MaquetteUE;
+import com.delibera.referentiel.domaine.Niveau;
+import com.delibera.referentiel.domaine.SessionEvaluation;
+import com.delibera.referentiel.domaine.TypeSession;
+import com.delibera.referentiel.domaine.UE;
+import java.util.List;
 import java.util.Optional;
 
 /**
  * Lecture du référentiel par les autres modules (interface {@code IReferentiel} du cahier de
  * conception).
  *
- * <p>Seules les méthodes utiles à M1 sont livrées pour l'instant (décision 0002). Elles renvoient
- * des {@code record}, jamais des entités, et ne connaissent pas les types de M1 : M3 ne dépend pas
- * de M1. Elles ne sont exposées par aucune route, d'où l'absence de {@code @PreAuthorize}.
+ * <p>{@code cycle} et {@code niveau} servent à M1 (décision 0002) : elles renvoient des
+ * {@code record} et ne connaissent pas les types de M1, M3 ne dépend pas de M1. Les autres
+ * méthodes, pour M5 et M6, renvoient les entités comme le prévoit le SPEC (section 7) : à
+ * utiliser dans la transaction de l'appelant. Aucune route ne les expose, d'où l'absence de
+ * {@code @PreAuthorize}. Toutes ne voient que l'école courante (filtre d'isolation).
  */
 public interface ReferentielService {
 
@@ -25,4 +36,34 @@ public interface ReferentielService {
    * @return vide si le niveau n'existe pas ou appartient à une autre école (filtre d'isolation)
    */
   Optional<NiveauResume> niveau(Long niveauId);
+
+  /** @throws com.delibera.commun.erreur.RessourceIntrouvableException année inconnue */
+  AnneeAcademique anneeParCode(String code);
+
+  /** @throws com.delibera.commun.erreur.RessourceIntrouvableException niveau inconnu */
+  Niveau niveauParCode(String code);
+
+  /** Niveau suivant dans le parcours ; vide pour une sortie de parcours ou un niveau inconnu. */
+  Optional<Niveau> niveauSuivant(Long niveauId);
+
+  /** @throws com.delibera.commun.erreur.RessourceIntrouvableException filière inconnue */
+  Filiere filiereParCode(String code);
+
+  /** @throws com.delibera.commun.erreur.RessourceIntrouvableException UE inconnue */
+  UE ueParCode(String codeUE);
+
+  /** @throws com.delibera.commun.erreur.RessourceIntrouvableException EC inconnu */
+  EC ecParCode(String codeEC);
+
+  /**
+   * UE programmées pour l'année et le niveau, avec leurs filières, spécialités, enseignements et
+   * types d'évaluation déjà chargés.
+   */
+  List<MaquetteUE> maquettes(Long anneeId, Long niveauId);
+
+  /** La filière couvre le niveau. */
+  boolean filiereCouvre(Long filiereId, Long niveauId);
+
+  /** @throws com.delibera.commun.erreur.RessourceIntrouvableException session non définie */
+  SessionEvaluation session(Long anneeId, TypeSession type);
 }

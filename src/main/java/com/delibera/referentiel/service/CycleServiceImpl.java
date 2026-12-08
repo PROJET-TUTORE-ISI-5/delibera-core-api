@@ -18,9 +18,11 @@ class CycleServiceImpl implements CycleService {
   static final String CODE_CYCLE_DEJA_UTILISE = "CODE_CYCLE_DEJA_UTILISE";
 
   private final CycleRepository cycles;
+  private final JournalReferentiel journal;
 
-  CycleServiceImpl(CycleRepository cycles) {
+  CycleServiceImpl(CycleRepository cycles, JournalReferentiel journal) {
     this.cycles = cycles;
+    this.journal = journal;
   }
 
   @Override
@@ -40,7 +42,10 @@ class CycleServiceImpl implements CycleService {
     if (cycles.existsByCode(code)) {
       throw codeDejaUtilise(code);
     }
-    return cycles.save(new Cycle(code, libelle));
+    Cycle cycle = cycles.save(new Cycle(code, libelle));
+    journal.ecrire("CYCLE", JournalReferentiel.CREATION, "Cycle", cycle.getId(), null,
+        VuesReferentiel.Reference.de(cycle));
+    return cycle;
   }
 
   @Override
@@ -50,7 +55,12 @@ class CycleServiceImpl implements CycleService {
     if (cycles.existsByCodeAndIdNot(code, cycleId)) {
       throw codeDejaUtilise(code);
     }
+    var avant = VuesReferentiel.Reference.de(cycle);
     cycle.modifier(code, libelle);
+    var apres = VuesReferentiel.Reference.de(cycle);
+    if (!apres.equals(avant)) {
+      journal.ecrire("CYCLE", JournalReferentiel.MODIFICATION, "Cycle", cycleId, avant, apres);
+    }
     return cycle;
   }
 
