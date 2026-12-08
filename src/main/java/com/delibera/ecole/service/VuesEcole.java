@@ -22,9 +22,14 @@ public final class VuesEcole {
 
   private VuesEcole() {}
 
-  /** École cliente. */
+  /**
+   * École cliente.
+   *
+   * @param comptes comptes de l'école par état (colonne « Comptes » de la console)
+   */
   public record EcoleVue(Long id, String code, String nom, String sigle, StatutEcole statut,
-      LocalDate dateAdhesion, String fuseauHoraire, boolean doubleAuthentification) {}
+      LocalDate dateAdhesion, String fuseauHoraire, boolean doubleAuthentification,
+      Comptes comptes) {}
 
   /**
    * École à créer.
