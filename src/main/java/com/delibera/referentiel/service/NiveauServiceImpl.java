@@ -6,7 +6,8 @@ import com.delibera.referentiel.domaine.Cycle;
 import com.delibera.referentiel.domaine.Niveau;
 import com.delibera.referentiel.repository.CycleRepository;
 import com.delibera.referentiel.repository.NiveauRepository;
-
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -23,10 +24,13 @@ class NiveauServiceImpl implements NiveauService {
 
   private final NiveauRepository niveaux;
   private final CycleRepository cycles;
+  private final JournalReferentiel journal;
 
-  NiveauServiceImpl(NiveauRepository niveaux, CycleRepository cycles) {
+  NiveauServiceImpl(NiveauRepository niveaux, CycleRepository cycles,
+      JournalReferentiel journal) {
     this.niveaux = niveaux;
     this.cycles = cycles;
+    this.journal = journal;
   }
 
   @Override
@@ -49,7 +53,10 @@ class NiveauServiceImpl implements NiveauService {
     Niveau niveau = new Niveau(donnees.code(), donnees.numero(), donnees.libelle(),
         donnees.diplomant(), cycle(donnees.cycleId()));
     niveau.definirNiveauSuivant(niveauSuivant(null, donnees.niveauSuivantId()));
-    return niveaux.save(niveau);
+    Niveau enregistre = niveaux.save(niveau);
+    journal.ecrire("NIVEAU", JournalReferentiel.CREATION, "Niveau", enregistre.getId(), null,
+        etat(enregistre));
+    return enregistre;
   }
 
   @Override
@@ -59,10 +66,27 @@ class NiveauServiceImpl implements NiveauService {
     if (niveaux.existsByCodeAndIdNot(donnees.code(), niveauId)) {
       throw codeDejaUtilise(donnees.code());
     }
+    Map<String, Object> avant = etat(niveau);
     niveau.modifier(donnees.code(), donnees.numero(), donnees.libelle(), donnees.diplomant(),
         cycle(donnees.cycleId()));
     niveau.definirNiveauSuivant(niveauSuivant(niveauId, donnees.niveauSuivantId()));
+    Map<String, Object> apres = etat(niveau);
+    if (!apres.equals(avant)) {
+      journal.ecrire("NIVEAU", JournalReferentiel.MODIFICATION, "Niveau", niveauId, avant, apres);
+    }
     return niveau;
+  }
+
+  private static Map<String, Object> etat(Niveau n) {
+    Map<String, Object> etat = new LinkedHashMap<>();
+    etat.put("code", n.getCode());
+    etat.put("numero", n.getNumero());
+    etat.put("libelle", n.getLibelle());
+    etat.put("diplomant", n.isDiplomant());
+    etat.put("cycle", n.getCycle().getCode());
+    etat.put("niveauSuivant", n.getNiveauSuivant() == null ? null
+        : n.getNiveauSuivant().getCode());
+    return etat;
   }
 
   private Cycle cycle(Long cycleId) {
