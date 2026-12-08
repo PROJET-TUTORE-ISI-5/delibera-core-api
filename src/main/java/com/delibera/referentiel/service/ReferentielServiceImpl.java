@@ -2,12 +2,14 @@ package com.delibera.referentiel.service;
 
 import com.delibera.commun.erreur.RessourceIntrouvableException;
 import com.delibera.referentiel.domaine.AnneeAcademique;
+import com.delibera.referentiel.domaine.Cycle;
 import com.delibera.referentiel.domaine.EC;
 import com.delibera.referentiel.domaine.Enseignement;
 import com.delibera.referentiel.domaine.Filiere;
 import com.delibera.referentiel.domaine.MaquetteUE;
 import com.delibera.referentiel.domaine.Niveau;
 import com.delibera.referentiel.domaine.SessionEvaluation;
+import com.delibera.referentiel.domaine.Specialite;
 import com.delibera.referentiel.domaine.TypeSession;
 import com.delibera.referentiel.domaine.UE;
 import com.delibera.referentiel.repository.AnneeAcademiqueRepository;
@@ -17,7 +19,9 @@ import com.delibera.referentiel.repository.FiliereRepository;
 import com.delibera.referentiel.repository.MaquetteUERepository;
 import com.delibera.referentiel.repository.NiveauRepository;
 import com.delibera.referentiel.repository.SessionEvaluationRepository;
+import com.delibera.referentiel.repository.SpecialiteRepository;
 import com.delibera.referentiel.repository.UERepository;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -33,14 +37,17 @@ class ReferentielServiceImpl implements ReferentielService {
   /** Dépôts lus par le service. */
   record Depots(CycleRepository cycles, NiveauRepository niveaux,
       AnneeAcademiqueRepository annees, FiliereRepository filieres, UERepository ues,
-      ECRepository ecs, MaquetteUERepository maquettes, SessionEvaluationRepository sessions) {}
+      ECRepository ecs, MaquetteUERepository maquettes, SessionEvaluationRepository sessions,
+      SpecialiteRepository specialites) {}
 
   private final Depots depots;
 
   ReferentielServiceImpl(CycleRepository cycles, NiveauRepository niveaux,
       AnneeAcademiqueRepository annees, FiliereRepository filieres, UERepository ues,
-      ECRepository ecs, MaquetteUERepository maquettes, SessionEvaluationRepository sessions) {
-    this.depots = new Depots(cycles, niveaux, annees, filieres, ues, ecs, maquettes, sessions);
+      ECRepository ecs, MaquetteUERepository maquettes, SessionEvaluationRepository sessions,
+      SpecialiteRepository specialites) {
+    this.depots = new Depots(cycles, niveaux, annees, filieres, ues, ecs, maquettes, sessions,
+        specialites);
   }
 
   @Override
@@ -127,5 +134,43 @@ class ReferentielServiceImpl implements ReferentielService {
     return depots.sessions().findByAnneeAcademiqueIdAndType(anneeId, type)
         .orElseThrow(() -> new RessourceIntrouvableException("Session " + type + " de l'année",
             anneeId));
+  }
+
+  @Override
+  public AnneeAcademique anneeParId(Long anneeId) {
+    return Chargement.un(depots.annees(), anneeId, "Année académique");
+  }
+
+  @Override
+  public Cycle cycleParId(Long cycleId) {
+    return Chargement.un(depots.cycles(), cycleId, "Cycle");
+  }
+
+  @Override
+  public Niveau niveauParId(Long niveauId) {
+    return Chargement.un(depots.niveaux(), niveauId, "Niveau");
+  }
+
+  @Override
+  public Filiere filiereParId(Long filiereId) {
+    return Chargement.un(depots.filieres(), filiereId, "Filière");
+  }
+
+  @Override
+  public Specialite specialiteParId(Long specialiteId) {
+    return Chargement.un(depots.specialites(), specialiteId, "Spécialité");
+  }
+
+  @Override
+  public UE ueParId(Long ueId) {
+    return Chargement.un(depots.ues(), ueId, "UE");
+  }
+
+  @Override
+  public List<Niveau> niveaux() {
+    return depots.niveaux().findAll().stream()
+        .sorted(Comparator.comparing((Niveau n) -> n.getCycle().getCode())
+            .thenComparingInt(Niveau::getNumero))
+        .toList();
   }
 }
