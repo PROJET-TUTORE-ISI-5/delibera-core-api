@@ -17,7 +17,7 @@ Console : réservée à l'administrateur de la plateforme (`ECOLE_GERER`) ; un c
 
 | Verbe | Route | Réponse |
 | --- | --- | --- |
-| GET | `/api/v1/ecoles` | page d'écoles (tri par défaut : code) |
+| GET | `/api/v1/ecoles` | page d'écoles (tri par défaut : code), chacune avec `comptes` (`actifs`, `enAttenteActivation`, `desactives`, `total`), lus en une seule requête pour toute la page |
 | POST | `/api/v1/ecoles` | 201 + `Location` ; école active et premier administrateur (lien d'activation de 72 h) ; 409 `CODE_ECOLE_DEJA_UTILISE`, `EMAIL_DEJA_UTILISE` ; 422 `FUSEAU_HORAIRE_INVALIDE`, `SIGLE_INVALIDE` ; 400 sigle manquant |
 | GET, PATCH | `/api/v1/ecoles/{id}` | école ; PATCH : nom, fuseau, double authentification (champ absent : inchangé) |
 | POST | `/api/v1/ecoles/{id}/suspension` | `{ motif }` ; 422 `MOTIF_OBLIGATOIRE` ; sessions de l'école fermées |
@@ -49,6 +49,8 @@ Ces méthodes ne sont exposées par aucune route : elles n'ont pas de `@PreAutho
 
 `GestionEcolesService` (CU15, `@PreAuthorize("hasAuthority('ECOLE_GERER')")`) : `creer`, `lister`, `lire`, `modifier`, `suspendre`, `reactiver`, `fiche`, `utilisationPlateforme`. `EcoleCouranteService` (« Paramétrer son école ») : `lire()` (`isAuthenticated()`) et `parametrer(nom, sigle, fuseau, doubleAuthentification)` (`PARAM_GERER`), toujours sur l'école du jeton (`ContexteEcole`).
 
+Toute `EcoleReponse` (liste, lecture, création, modification, suspension, réactivation, et `ecole` de la fiche) porte `comptes` : des nombres seulement (BNF13), la colonne « Comptes » de la console. La liste les lit pour toutes les écoles avec `ComptesEcoles.comptesParEcole()` ; une route sur une seule école les lit avec `ComptesEcoles.comptes(id)`.
+
 `GestionEcolesService` est séparée d'`EcoleService` : M1 dépend d'`EcoleService`, et `GestionEcolesService` dépend de M1 (`ComptesEcoles`) et de M9 (`StatistiquesAudit`) ; les séparer évite un cycle entre beans. Les vues sont des `record` de `VuesEcole`.
 
 ## Règles métier appliquées
@@ -79,8 +81,8 @@ Ces méthodes ne sont exposées par aucune route : elles n'ont pas de `@PreAutho
 | --- | --- |
 | `EcoleTest` | École créée active ; suspension avec motif ; motif absent ou vide refusé ; réactivation ; fuseau horaire inconnu refusé |
 | `EcoleServiceImplTest` | `estActive` (active, suspendue, inconnue, `null`) ; `exigeDoubleAuthentification` (réglage, école inconnue) |
-| `GestionEcolesServiceImplTest` | Création avec administrateur, fuseau par défaut, date dans le fuseau de l'école, code ou adresse déjà pris (rien n'est créé), fuseau inconnu, modification journalisée seulement si elle change quelque chose, suspension (motif, sessions), réactivation, tableau de bord par mois |
-| `EcoleIntegrationTest` (Testcontainers) | CU15 de bout en bout : 401, 403 pour un compte d'école, création (administrateur, lien d'activation, fiche), code et adresse déjà pris, sigle manquant (400), fuseau inconnu, suspension qui coupe la session et garde les données, réactivation, historique, modification journalisée, tableau de bord sans identité ni donnée académique ; paramétrage : lecture par tout compte de l'école, nombre de comptes réservé à `PARAM_GERER`, 403 pour la plateforme et sans `PARAM_GERER`, sigle et double authentification modifiés sans fermer la session, `ECOLE_MODIFIEE`, code et statut hors d'atteinte, réglages invalides |
+| `GestionEcolesServiceImplTest` | Création avec administrateur, fuseau par défaut, date dans le fuseau de l'école, code ou adresse déjà pris (rien n'est créé), fuseau inconnu, modification journalisée seulement si elle change quelque chose, suspension (motif, sessions), réactivation, comptes de chaque école dans la liste (une seule lecture) et dans une école seule, tableau de bord par mois |
+| `EcoleIntegrationTest` (Testcontainers) | CU15 de bout en bout : 401, 403 pour un compte d'école, création (administrateur, lien d'activation, fiche, comptes de l'école et de la liste), code et adresse déjà pris, sigle manquant (400), fuseau inconnu, suspension qui coupe la session et garde les données, réactivation, historique, modification journalisée, tableau de bord sans identité ni donnée académique ; paramétrage : lecture par tout compte de l'école, nombre de comptes réservé à `PARAM_GERER`, 403 pour la plateforme et sans `PARAM_GERER`, sigle et double authentification modifiés sans fermer la session, `ECOLE_MODIFIEE`, code et statut hors d'atteinte, réglages invalides |
 
 ## Écarts avec le SPEC.md
 - [Proposition] de M2 validées telles qu'écrites par l'utilisateur le 08/12/2026.

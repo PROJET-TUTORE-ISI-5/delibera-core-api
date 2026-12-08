@@ -88,19 +88,22 @@ class GestionEcolesServiceImpl implements GestionEcolesService {
         etat(ecole));
     comptes.creerAdministrateurInitial(ecole.getId(), administrateur.email(),
         administrateur.prenom(), administrateur.nom());
-    return vue(ecole);
+    return vue(ecole, compter(ecole));
   }
 
   @Override
   public Page<EcoleVue> lister(Pageable page) {
     Pageable triee = page.getSort().isSorted() ? page
         : PageRequest.of(page.getPageNumber(), page.getPageSize(), Sort.by("code"));
-    return ecoles.findAll(triee).map(GestionEcolesServiceImpl::vue);
+    Map<Long, NombreComptes> parEcole = comptes.comptesParEcole();
+    return ecoles.findAll(triee).map(e ->
+        vue(e, comptes(parEcole.getOrDefault(e.getId(), NombreComptes.AUCUN))));
   }
 
   @Override
   public EcoleVue lire(Long ecoleId) {
-    return vue(ecole(ecoleId));
+    Ecole ecole = ecole(ecoleId);
+    return vue(ecole, compter(ecole));
   }
 
   @Override
@@ -118,7 +121,7 @@ class GestionEcolesServiceImpl implements GestionEcolesService {
       audit.journaliser("ECOLE_MODIFIEE", ENTITE, ecole.getId(), null, ecole.getCode(), null,
           avant, apres);
     }
-    return vue(ecole);
+    return vue(ecole, compter(ecole));
   }
 
   @Override
@@ -133,7 +136,7 @@ class GestionEcolesServiceImpl implements GestionEcolesService {
           ecole.getCode() + " ; " + sessions + " session(s) fermée(s)", motif.strip(), null,
           null);
     }
-    return vue(ecole);
+    return vue(ecole, compter(ecole));
   }
 
   @Override
@@ -145,7 +148,7 @@ class GestionEcolesServiceImpl implements GestionEcolesService {
       audit.journaliser("ECOLE_REACTIVEE", ENTITE, ecole.getId(), null, ecole.getCode(), null,
           null, null);
     }
-    return vue(ecole);
+    return vue(ecole, compter(ecole));
   }
 
   @Override
@@ -155,14 +158,15 @@ class GestionEcolesServiceImpl implements GestionEcolesService {
         .map(a -> new Administrateur(a.id(), a.prenom(), a.nom(), a.email(), a.statut().name(),
             a.derniereConnexion(), a.applicationEnregistree()))
         .orElse(null);
-    Utilisation utilisation = new Utilisation(comptes(comptes.comptes(ecole.getId())),
+    Comptes nombres = compter(ecole);
+    Utilisation utilisation = new Utilisation(nombres,
         statistiques.connexions(ecole.getId(), LocalDateTime.now(horloge).minusDays(30)),
         Map.of(), 0, VuesEcole.SOURCES_EN_ATTENTE);
     List<Historique> historique = statistiques.historique(ENTITE, ecole.getId(), "ECOLE_")
         .stream()
         .map(e -> new Historique(e.action(), e.date(), e.auteurId(), e.resume(), e.motif()))
         .toList();
-    return new FicheEcole(vue(ecole), administrateur, utilisation, historique);
+    return new FicheEcole(vue(ecole, nombres), administrateur, utilisation, historique);
   }
 
   @Override
@@ -207,13 +211,17 @@ class GestionEcolesServiceImpl implements GestionEcolesService {
     }
   }
 
+  private Comptes compter(Ecole ecole) {
+    return comptes(comptes.comptes(ecole.getId()));
+  }
+
   private static Comptes comptes(NombreComptes n) {
     return new Comptes(n.actifs(), n.enAttenteActivation(), n.desactives(), n.total());
   }
 
-  static EcoleVue vue(Ecole e) {
+  static EcoleVue vue(Ecole e, Comptes comptes) {
     return new EcoleVue(e.getId(), e.getCode(), e.getNom(), e.getSigle(), e.getStatut(),
-        e.getDateAdhesion(), e.getFuseauHoraire(), e.isDoubleAuthentification());
+        e.getDateAdhesion(), e.getFuseauHoraire(), e.isDoubleAuthentification(), comptes);
   }
 
   private static Map<String, Object> etat(Ecole e) {

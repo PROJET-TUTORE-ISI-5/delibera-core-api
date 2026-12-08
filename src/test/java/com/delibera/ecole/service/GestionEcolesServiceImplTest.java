@@ -35,6 +35,9 @@ import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -61,6 +64,7 @@ class GestionEcolesServiceImplTest {
       return ecole;
     });
     comptes = mock(ComptesEcoles.class);
+    when(comptes.comptes(any())).thenReturn(NombreComptes.AUCUN);
     audit = mock(AuditService.class);
     statistiques = mock(StatistiquesAudit.class);
     service = new GestionEcolesServiceImpl(ecoles, comptes, audit, statistiques,
@@ -144,6 +148,31 @@ class GestionEcolesServiceImplTest {
 
     assertThat(service.reactiver(5L).statut()).isEqualTo(StatutEcole.ACTIVE);
     verify(audit).journaliser("ECOLE_REACTIVEE", "Ecole", 5L, null, "SJM", null, null, null);
+  }
+
+  @Test
+  void laListeDonneLesComptesDeChaqueEcoleEnUneSeuleLecture() {
+    Ecole sjm = ecole();
+    Ecole sji = new Ecole("SJI", "Saint-Jean Ingénieur", "SJI", "Africa/Douala", true,
+        LocalDate.of(2026, 9, 1));
+    ReflectionTestUtils.setField(sji, "id", 6L);
+    when(ecoles.findAll(any(Pageable.class))).thenReturn(new PageImpl<>(List.of(sji, sjm)));
+    when(comptes.comptesParEcole()).thenReturn(Map.of(5L, new NombreComptes(2, 1, 1)));
+
+    List<EcoleVue> liste = service.lister(PageRequest.of(0, 20)).getContent();
+
+    assertThat(liste).extracting(e -> e.comptes().total()).containsExactly(0L, 4L);
+    assertThat(liste.get(1).comptes().actifs()).isEqualTo(2);
+    verify(comptes).comptesParEcole();
+    verify(comptes, never()).comptes(any());
+  }
+
+  @Test
+  void uneEcoleSeuleDonneAussiSesComptes() {
+    when(ecoles.findById(5L)).thenReturn(Optional.of(ecole()));
+    when(comptes.comptes(5L)).thenReturn(new NombreComptes(3, 0, 1));
+
+    assertThat(service.lire(5L).comptes().total()).isEqualTo(4);
   }
 
   @Test
