@@ -25,6 +25,9 @@ public interface NiveauRepository extends JpaRepository<Niveau, Long> {
   @EntityGraph(attributePaths = {"cycle", "niveauSuivant"})
   Page<Niveau> findByCycleId(Long cycleId, Pageable page);
 
+  @EntityGraph(attributePaths = {"cycle", "niveauSuivant"})
+  Optional<Niveau> findByCode(String code);
+
   boolean existsByCode(String code);
 
   boolean existsByCodeAndIdNot(String code, Long id);

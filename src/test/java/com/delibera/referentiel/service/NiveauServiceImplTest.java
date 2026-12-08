@@ -30,7 +30,7 @@ class NiveauServiceImplTest {
   void preparer() {
     niveaux = mock(NiveauRepository.class);
     cycles = mock(CycleRepository.class);
-    service = new NiveauServiceImpl(niveaux, cycles);
+    service = new NiveauServiceImpl(niveaux, cycles, mock(JournalReferentiel.class));
   }
 
   @Test

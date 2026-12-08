@@ -6,8 +6,14 @@ import static org.mockito.Mockito.when;
 
 import com.delibera.referentiel.domaine.Cycle;
 import com.delibera.referentiel.domaine.Niveau;
+import com.delibera.referentiel.repository.AnneeAcademiqueRepository;
 import com.delibera.referentiel.repository.CycleRepository;
+import com.delibera.referentiel.repository.ECRepository;
+import com.delibera.referentiel.repository.FiliereRepository;
+import com.delibera.referentiel.repository.MaquetteUERepository;
 import com.delibera.referentiel.repository.NiveauRepository;
+import com.delibera.referentiel.repository.SessionEvaluationRepository;
+import com.delibera.referentiel.repository.UERepository;
 
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,7 +29,9 @@ class ReferentielServiceImplTest {
   void preparer() {
     cycles = mock(CycleRepository.class);
     niveaux = mock(NiveauRepository.class);
-    service = new ReferentielServiceImpl(cycles, niveaux);
+    service = new ReferentielServiceImpl(cycles, niveaux, mock(AnneeAcademiqueRepository.class),
+        mock(FiliereRepository.class), mock(UERepository.class), mock(ECRepository.class),
+        mock(MaquetteUERepository.class), mock(SessionEvaluationRepository.class));
   }
 
   @Test

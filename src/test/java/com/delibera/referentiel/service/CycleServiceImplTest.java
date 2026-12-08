@@ -29,7 +29,7 @@ class CycleServiceImplTest {
   @BeforeEach
   void preparer() {
     cycles = mock(CycleRepository.class);
-    service = new CycleServiceImpl(cycles);
+    service = new CycleServiceImpl(cycles, mock(JournalReferentiel.class));
   }
 
   @Test
