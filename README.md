@@ -79,7 +79,7 @@ Relancer la même commande `up -d --build` après une modification du code recon
 ./mvnw verify
 ```
 
-Les tests d'intégration démarrent PostgreSQL dans Docker. Le rapport de couverture est produit dans `target/site/jacoco/index.html`. Le pipeline (`.github/workflows/ci-cd.yml`) lance la même commande à chaque push sur `main` ou `develop` et à chaque demande de fusion vers ces branches, puis construit l'image Docker et vérifie qu'elle démarre avec la configuration de production.
+Les tests d'intégration démarrent PostgreSQL dans Docker. Un lancement passe environ trois minutes à démarrer (conteneurs, Flyway, Spring) avant les premiers tests ; pour garder la base allumée d'un lancement à l'autre en local, ajouter `testcontainers.reuse.enable=true` dans `~/.testcontainers.properties` (le conteneur reste ensuite actif : `docker stop` pour l'arrêter). Sans ce réglage, et en CI, chaque lancement crée une base neuve. Le rapport de couverture est produit dans `target/site/jacoco/index.html`. Le pipeline (`.github/workflows/ci-cd.yml`) lance la même commande à chaque push sur `main` ou `develop` et à chaque demande de fusion vers ces branches, puis construit l'image Docker et vérifie qu'elle démarre avec la configuration de production.
 
 ## Organisation du code
 

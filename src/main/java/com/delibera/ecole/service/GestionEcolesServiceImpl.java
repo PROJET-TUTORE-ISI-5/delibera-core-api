@@ -1,0 +1,228 @@
+package com.delibera.ecole.service;
+
+import com.delibera.audit.service.AuditService;
+import com.delibera.audit.service.StatistiquesAudit;
+import com.delibera.commun.erreur.ConflitException;
+import com.delibera.commun.erreur.RegleMetierException;
+import com.delibera.commun.erreur.RessourceIntrouvableException;
+import com.delibera.ecole.domaine.Ecole;
+import com.delibera.ecole.domaine.StatutEcole;
+import com.delibera.ecole.repository.EcoleRepository;
+import com.delibera.ecole.service.VuesEcole.Administrateur;
+import com.delibera.ecole.service.VuesEcole.AdministrateurInitial;
+import com.delibera.ecole.service.VuesEcole.Comptes;
+import com.delibera.ecole.service.VuesEcole.EcoleVue;
+import com.delibera.ecole.service.VuesEcole.FicheEcole;
+import com.delibera.ecole.service.VuesEcole.Historique;
+import com.delibera.ecole.service.VuesEcole.NouvelleEcole;
+import com.delibera.ecole.service.VuesEcole.Utilisation;
+import com.delibera.ecole.service.VuesEcole.UtilisationEcole;
+import com.delibera.ecole.service.VuesEcole.UtilisationPlateforme;
+import com.delibera.securite.service.ComptesEcoles;
+import com.delibera.securite.service.ComptesEcoles.NombreComptes;
+import java.time.Clock;
+import java.time.DateTimeException;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.YearMonth;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Implémentation de {@link GestionEcolesService} (CU15). Séparée de {@link EcoleServiceImpl}, que
+ * M1 appelle à chaque requête : ce service appelle M1 à son tour, sans créer de cycle.
+ */
+@Service
+@Transactional(readOnly = true)
+class GestionEcolesServiceImpl implements GestionEcolesService {
+
+  private static final String ENTITE = "Ecole";
+
+  private final EcoleRepository ecoles;
+  private final ComptesEcoles comptes;
+  private final AuditService audit;
+  private final StatistiquesAudit statistiques;
+  private final Clock horloge;
+
+  @Autowired
+  GestionEcolesServiceImpl(EcoleRepository ecoles, ComptesEcoles comptes, AuditService audit,
+      StatistiquesAudit statistiques) {
+    this(ecoles, comptes, audit, statistiques, Clock.systemUTC());
+  }
+
+  GestionEcolesServiceImpl(EcoleRepository ecoles, ComptesEcoles comptes, AuditService audit,
+      StatistiquesAudit statistiques, Clock horloge) {
+    this.ecoles = ecoles;
+    this.comptes = comptes;
+    this.audit = audit;
+    this.statistiques = statistiques;
+    this.horloge = horloge;
+  }
+
+  @Override
+  @Transactional
+  public EcoleVue creer(NouvelleEcole nouvelle, AdministrateurInitial administrateur) {
+    String code = nouvelle.code() == null ? "" : nouvelle.code().strip().toUpperCase(Locale.ROOT);
+    if (ecoles.existsByCode(code)) {
+      throw new ConflitException("CODE_ECOLE_DEJA_UTILISE",
+          "Le code d'école " + code + " est déjà utilisé.");
+    }
+    comptes.exigerAdresseLibre(administrateur.email());
+    String fuseau = nouvelle.fuseauHoraire() == null || nouvelle.fuseauHoraire().isBlank()
+        ? VuesEcole.FUSEAU_PAR_DEFAUT : nouvelle.fuseauHoraire();
+    Ecole ecole = ecoles.saveAndFlush(new Ecole(code, nouvelle.nom(), nouvelle.sigle(), fuseau,
+        nouvelle.doubleAuthentification(), aujourdhui(fuseau)));
+    audit.journaliser("ECOLE_CREEE", ENTITE, ecole.getId(), null, ecole.getCode(), null, null,
+        etat(ecole));
+    comptes.creerAdministrateurInitial(ecole.getId(), administrateur.email(),
+        administrateur.prenom(), administrateur.nom());
+    return vue(ecole);
+  }
+
+  @Override
+  public Page<EcoleVue> lister(Pageable page) {
+    Pageable triee = page.getSort().isSorted() ? page
+        : PageRequest.of(page.getPageNumber(), page.getPageSize(), Sort.by("code"));
+    return ecoles.findAll(triee).map(GestionEcolesServiceImpl::vue);
+  }
+
+  @Override
+  public EcoleVue lire(Long ecoleId) {
+    return vue(ecole(ecoleId));
+  }
+
+  @Override
+  @Transactional
+  public EcoleVue modifier(Long ecoleId, String nom, String fuseauHoraire,
+      Boolean doubleAuthentification) {
+    Ecole ecole = ecole(ecoleId);
+    Map<String, Object> avant = etat(ecole);
+    ecole.modifier(nom == null ? ecole.getNom() : nom,
+        fuseauHoraire == null ? ecole.getFuseauHoraire() : fuseauHoraire,
+        doubleAuthentification == null ? ecole.isDoubleAuthentification()
+            : doubleAuthentification);
+    Map<String, Object> apres = etat(ecole);
+    if (!avant.equals(apres)) {
+      audit.journaliser("ECOLE_MODIFIEE", ENTITE, ecole.getId(), null, ecole.getCode(), null,
+          avant, apres);
+    }
+    return vue(ecole);
+  }
+
+  @Override
+  @Transactional
+  public EcoleVue suspendre(Long ecoleId, String motif) {
+    Ecole ecole = ecole(ecoleId);
+    boolean etaitActive = ecole.estActive();
+    ecole.suspendre(motif); // MOTIF_OBLIGATOIRE, même pour une école déjà suspendue
+    if (etaitActive) {
+      int sessions = comptes.revoquerSessions(ecole.getId());
+      audit.journaliser("ECOLE_SUSPENDUE", ENTITE, ecole.getId(), null,
+          ecole.getCode() + " ; " + sessions + " session(s) fermée(s)", motif.strip(), null,
+          null);
+    }
+    return vue(ecole);
+  }
+
+  @Override
+  @Transactional
+  public EcoleVue reactiver(Long ecoleId) {
+    Ecole ecole = ecole(ecoleId);
+    if (!ecole.estActive()) {
+      ecole.activer();
+      audit.journaliser("ECOLE_REACTIVEE", ENTITE, ecole.getId(), null, ecole.getCode(), null,
+          null, null);
+    }
+    return vue(ecole);
+  }
+
+  @Override
+  public FicheEcole fiche(Long ecoleId) {
+    Ecole ecole = ecole(ecoleId);
+    Administrateur administrateur = comptes.administrateurInitial(ecole.getId())
+        .map(a -> new Administrateur(a.id(), a.prenom(), a.nom(), a.email(), a.statut().name(),
+            a.derniereConnexion(), a.applicationEnregistree()))
+        .orElse(null);
+    Utilisation utilisation = new Utilisation(comptes(comptes.comptes(ecole.getId())),
+        statistiques.connexions(ecole.getId(), LocalDateTime.now(horloge).minusDays(30)),
+        Map.of(), 0, VuesEcole.SOURCES_EN_ATTENTE);
+    List<Historique> historique = statistiques.historique(ENTITE, ecole.getId(), "ECOLE_")
+        .stream()
+        .map(e -> new Historique(e.action(), e.date(), e.auteurId(), e.resume(), e.motif()))
+        .toList();
+    return new FicheEcole(vue(ecole), administrateur, utilisation, historique);
+  }
+
+  @Override
+  public UtilisationPlateforme utilisationPlateforme(int nombreDeMois) {
+    if (nombreDeMois < 1 || nombreDeMois > 24) {
+      throw new RegleMetierException("NOMBRE_DE_MOIS_INVALIDE",
+          "Le nombre de mois va de 1 à 24.");
+    }
+    YearMonth courant = YearMonth.now(horloge);
+    List<YearMonth> mois = new ArrayList<>();
+    for (int i = nombreDeMois - 1; i >= 0; i--) {
+      mois.add(courant.minusMonths(i));
+    }
+    Map<Long, Map<YearMonth, Long>> connexions = statistiques.connexionsParEcoleEtMois(
+        mois.getFirst().atDay(1).atStartOfDay());
+    Map<Long, NombreComptes> parEcole = comptes.comptesParEcole();
+    Map<StatutEcole, Long> parStatut = new EnumMap<>(StatutEcole.class);
+    for (StatutEcole statut : StatutEcole.values()) {
+      parStatut.put(statut, ecoles.countByStatut(statut));
+    }
+    List<UtilisationEcole> lignes = ecoles.findAll(Sort.by("code")).stream()
+        .map(e -> new UtilisationEcole(e.getId(), e.getCode(), e.getNom(), e.getStatut(),
+            comptes(parEcole.getOrDefault(e.getId(), NombreComptes.AUCUN)), 0,
+            mois.stream()
+                .map(m -> connexions.getOrDefault(e.getId(), Map.of()).getOrDefault(m, 0L))
+                .toList()))
+        .toList();
+    return new UtilisationPlateforme(parStatut, mois, lignes, VuesEcole.SOURCES_EN_ATTENTE);
+  }
+
+  private Ecole ecole(Long ecoleId) {
+    return ecoles.findById(ecoleId)
+        .orElseThrow(() -> new RessourceIntrouvableException("École", ecoleId));
+  }
+
+  /** Jour courant dans le fuseau de l'école ; un fuseau inconnu sera refusé par l'école. */
+  private LocalDate aujourdhui(String fuseau) {
+    try {
+      return LocalDate.now(horloge.withZone(ZoneId.of(fuseau.strip())));
+    } catch (DateTimeException e) {
+      return LocalDate.now(horloge);
+    }
+  }
+
+  private static Comptes comptes(NombreComptes n) {
+    return new Comptes(n.actifs(), n.enAttenteActivation(), n.desactives(), n.total());
+  }
+
+  static EcoleVue vue(Ecole e) {
+    return new EcoleVue(e.getId(), e.getCode(), e.getNom(), e.getSigle(), e.getStatut(),
+        e.getDateAdhesion(), e.getFuseauHoraire(), e.isDoubleAuthentification());
+  }
+
+  private static Map<String, Object> etat(Ecole e) {
+    Map<String, Object> etat = new LinkedHashMap<>();
+    etat.put("code", e.getCode());
+    etat.put("nom", e.getNom());
+    etat.put("sigle", e.getSigle());
+    etat.put("fuseauHoraire", e.getFuseauHoraire());
+    etat.put("doubleAuthentification", e.isDoubleAuthentification());
+    return etat;
+  }
+}

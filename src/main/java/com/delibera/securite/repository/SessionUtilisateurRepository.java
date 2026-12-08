@@ -30,4 +30,11 @@ public interface SessionUtilisateurRepository extends JpaRepository<SessionUtili
       where s.id = :id and s.derniereActivite < :maintenant
       """)
   int enregistrerActivite(Long id, LocalDateTime maintenant);
+
+  /** Sessions non révoquées des comptes d'une école (suspension, CU15). */
+  @Query("""
+      select s from SessionUtilisateur s
+      where s.revoquee = false and s.utilisateur.ecoleId = :ecoleId
+      """)
+  List<SessionUtilisateur> nonRevoqueesDeLEcole(Long ecoleId);
 }
