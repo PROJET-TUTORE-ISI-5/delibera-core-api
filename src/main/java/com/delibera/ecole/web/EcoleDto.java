@@ -29,11 +29,13 @@ final class EcoleDto {
       @Schema(description = "Fuseau horaire IANA", example = "Africa/Douala")
           String fuseauHoraire,
       @Schema(description = "Code TOTP exigé à la connexion", example = "true")
-          boolean doubleAuthentification) {
+          boolean doubleAuthentification,
+      @Schema(description = "Comptes de l'école par état : des nombres seulement (BNF13)")
+          VuesEcole.Comptes comptes) {
 
     static EcoleReponse de(VuesEcole.EcoleVue e) {
       return new EcoleReponse(e.id(), e.code(), e.nom(), e.sigle(), e.statut(),
-          e.dateAdhesion(), e.fuseauHoraire(), e.doubleAuthentification());
+          e.dateAdhesion(), e.fuseauHoraire(), e.doubleAuthentification(), e.comptes());
     }
   }
 

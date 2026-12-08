@@ -118,7 +118,14 @@ class EcoleIntegrationTest {
         .andExpect(jsonPath("$.code").value("SJI"))
         .andExpect(jsonPath("$.statut").value("ACTIVE"))
         .andExpect(jsonPath("$.fuseauHoraire").value("Africa/Douala"))
-        .andExpect(jsonPath("$.doubleAuthentification").value(true));
+        .andExpect(jsonPath("$.doubleAuthentification").value(true))
+        .andExpect(jsonPath("$.comptes.enAttenteActivation").value(1))
+        .andExpect(jsonPath("$.comptes.total").value(1));
+    // La liste donne les comptes de chaque école (colonne « Comptes » de la console)
+    mockMvc.perform(get("/api/v1/ecoles").with(jeton(plateforme)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content[?(@.code == 'SJI')].comptes.total").value(1))
+        .andExpect(jsonPath("$.content[?(@.code == 'SJM')].comptes.total").value(1));
     // et un administrateur d'école en attente d'activation, avec son lien
     Utilisateur admin = utilisateurs.findByEmail("admin@sji.test").orElseThrow();
     assertThat(admin.getEcoleId()).isEqualTo(id);
