@@ -39,6 +39,22 @@ public interface UtilisateurRepository extends JpaRepository<Utilisateur, Long> 
       """)
   Page<Utilisateur> rechercher(Long ecoleId, String motif, Pageable page);
 
+  /** Premier compte créé dans l'école : son administrateur initial (CU15). */
+  Optional<Utilisateur> findFirstByEcoleIdOrderByIdAsc(Long ecoleId);
+
+  /**
+   * Comptes de chaque école par état (CU15) : {@code [ecoleId, actif, activé, nombre]}. Des
+   * nombres seulement, pour la console de la plateforme (BNF13).
+   */
+  @Query("""
+      select u.ecoleId, u.actif, case when u.motDePasseHache is null then false else true end,
+        count(u)
+      from Utilisateur u
+      where u.ecoleId is not null
+      group by u.ecoleId, u.actif, case when u.motDePasseHache is null then false else true end
+      """)
+  List<Object[]> compterParEcole();
+
   /** Administrateurs de la plateforme : comptes sans école qui portent le rôle prédéfini. */
   @Query("""
       select distinct u from Utilisateur u join u.affectations a

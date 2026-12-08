@@ -146,6 +146,14 @@ Objet de valeur `Cible(ecoleId, cycleId, niveauId, deliberationId)` ; énumérat
 - Journal : `COMPTE_CREE`, `COMPTE_MODIFIE` (avant et après), `COMPTE_DESACTIVE`, `COMPTE_REACTIVE`, `COMPTE_DEVERROUILLE`, `DOUBLE_AUTHENTIFICATION_REINITIALISEE`, `LIEN_ACTIVATION_RENVOYE`, `ROLE_AFFECTE`, `ROLE_RETIRE`. Ni e-mail ni jeton dans les journaux applicatifs.
 - La fiche renvoie `jurys` vide tant que M7 n'existe pas.
 
+## Comptes vus de M2 (CU15, paramétrage de l'école)
+`ComptesEcoles` (`ECOLE_GERER`, sauf mention), appelée par M2 seulement, sans route :
+- `exigerAdresseLibre(email)` puis `creerAdministrateurInitial(ecoleId, email, prenom, nom)` : rôle prédéfini `ADMIN_ECOLE` sur toute l'école, dès le jour même (fuseau de l'école), sans fin ; lien d'activation (`EmissionLienActivation`) ; `COMPTE_CREE` et `ROLE_AFFECTE` au journal de l'école.
+- `revoquerSessions(ecoleId)` : sessions non révoquées et jetons d'étape de tous les comptes de l'école (suspension).
+- `comptesParEcole()`, `comptes(ecoleId)` : nombres de comptes actifs, en attente d'activation, désactivés (requête groupée, aucune entité renvoyée).
+- `nombreComptesActifsEcoleCourante()` (`PARAM_GERER`) : comptes non désactivés de l'école du jeton, pour « Paramétrer son école ».
+- `administrateurInitial(ecoleId)` : le premier compte créé dans l'école (identité, statut, dernière connexion, application enregistrée ou non).
+
 ## Rôles (CU16)
 - L'école est celle du jeton (`ContexteEcole`) ; un compte sans école reçoit 403.
 - Rôles visibles : prédéfinis (école nulle) et ceux de l'école ; le rôle qui accorde `ECOLE_GERER` (administrateur de la plateforme) n'est jamais montré ni duplicable (404).

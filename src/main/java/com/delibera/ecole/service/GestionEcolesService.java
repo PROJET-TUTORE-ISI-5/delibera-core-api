@@ -1,0 +1,66 @@
+package com.delibera.ecole.service;
+
+import com.delibera.ecole.service.VuesEcole.AdministrateurInitial;
+import com.delibera.ecole.service.VuesEcole.EcoleVue;
+import com.delibera.ecole.service.VuesEcole.FicheEcole;
+import com.delibera.ecole.service.VuesEcole.NouvelleEcole;
+import com.delibera.ecole.service.VuesEcole.UtilisationPlateforme;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.prepost.PreAuthorize;
+
+/**
+ * Écoles clientes, depuis la console de la plateforme (CU15, BF19). Réservé à l'administrateur de
+ * la plateforme, qui ne voit que des volumes (BNF13).
+ */
+public interface GestionEcolesService {
+
+  /**
+   * Crée une école active et son premier administrateur, qui reçoit un lien d'activation (72 h).
+   *
+   * @throws com.delibera.commun.erreur.ConflitException {@code CODE_ECOLE_DEJA_UTILISE},
+   *     {@code EMAIL_DEJA_UTILISE} (rien n'est créé)
+   * @throws com.delibera.commun.erreur.RegleMetierException {@code FUSEAU_HORAIRE_INVALIDE},
+   *     {@code SIGLE_INVALIDE}
+   */
+  @PreAuthorize("hasAuthority('ECOLE_GERER')")
+  EcoleVue creer(NouvelleEcole ecole, AdministrateurInitial administrateur);
+
+  /** Écoles de la plateforme. */
+  @PreAuthorize("hasAuthority('ECOLE_GERER')")
+  Page<EcoleVue> lister(Pageable page);
+
+  /** Une école. */
+  @PreAuthorize("hasAuthority('ECOLE_GERER')")
+  EcoleVue lire(Long ecoleId);
+
+  /** Modifie le nom, le fuseau ou la double authentification ; un champ nul ne change pas. */
+  @PreAuthorize("hasAuthority('ECOLE_GERER')")
+  EcoleVue modifier(Long ecoleId, String nom, String fuseauHoraire,
+      Boolean doubleAuthentification);
+
+  /**
+   * Suspend l'école : ses utilisateurs ne peuvent plus se connecter et leurs sessions sont
+   * révoquées. Ses données sont conservées. Sans effet sur une école déjà suspendue.
+   *
+   * @throws com.delibera.commun.erreur.RegleMetierException {@code MOTIF_OBLIGATOIRE}
+   */
+  @PreAuthorize("hasAuthority('ECOLE_GERER')")
+  EcoleVue suspendre(Long ecoleId, String motif);
+
+  /** Réactive l'école ; sans effet sur une école active. */
+  @PreAuthorize("hasAuthority('ECOLE_GERER')")
+  EcoleVue reactiver(Long ecoleId);
+
+  /** Informations, administrateur initial, utilisation et historique {@code ECOLE_*}. */
+  @PreAuthorize("hasAuthority('ECOLE_GERER')")
+  FicheEcole fiche(Long ecoleId);
+
+  /**
+   * Tableau de bord de la console.
+   *
+   * @param nombreDeMois mois couverts, mois en cours compris (1 à 24)
+   */
+  @PreAuthorize("hasAuthority('ECOLE_GERER')")
+  UtilisationPlateforme utilisationPlateforme(int nombreDeMois);
+}
