@@ -10,6 +10,7 @@ import com.delibera.notification.domaine.TypeCourriel;
 import com.delibera.notification.service.DemandeCourriel;
 import com.delibera.notification.service.NotificationService;
 import com.delibera.securite.config.SecuriteProprietes;
+import com.delibera.securite.domaine.CanalSession;
 import com.delibera.securite.domaine.EtapeConnexion;
 import com.delibera.securite.domaine.JetonUtilisateur;
 import com.delibera.securite.domaine.SessionUtilisateur;
@@ -99,7 +100,8 @@ class AuthServiceImpl implements AuthService {
   // --- Première étape : e-mail et mot de passe ---
 
   @Override
-  public ResultatConnexion connecter(String email, String motDePasse, String adresseIp) {
+  public ResultatConnexion connecter(String email, String motDePasse, String adresseIp,
+      CanalSession canal) {
     LocalDateTime maintenant = maintenant();
     String mdp = motDePasse == null ? "" : motDePasse;
     Optional<Utilisateur> compte = trouverParEmail(email);
@@ -127,7 +129,7 @@ class AuthServiceImpl implements AuthService {
       // Avec la double authentification, seul un code valide remet le compteur à zéro.
       utilisateur.reinitialiserEchecs();
     }
-    return poursuivre(utilisateur, etape, adresseIp);
+    return poursuivre(utilisateur, etape, adresseIp, canal);
   }
 
   // --- Activation (CU12, amorçage) ---
@@ -157,7 +159,7 @@ class AuthServiceImpl implements AuthService {
     // Le mot de passe vient d'être choisi : le parcours reprend après le changement imposé.
     return poursuivre(utilisateur,
         etapeSuivante(utilisateur, EtapeConnexion.CHANGEMENT_MOT_DE_PASSE),
-        ContexteRequete.adresseIp());
+        ContexteRequete.adresseIp(), CanalSession.WEB);
   }
 
   // --- Mot de passe oublié (CU18) ---
@@ -216,7 +218,8 @@ class AuthServiceImpl implements AuthService {
   // --- Étapes intermédiaires ---
 
   @Override
-  public ResultatConnexion verifierCode(String jetonEtape, String codeTotp) {
+  public ResultatConnexion verifierCode(String jetonEtape, String codeTotp,
+      CanalSession canal) {
     JetonUtilisateur jeton = jetonEtape(jetonEtape, EtapeConnexion.CODE_TOTP);
     Utilisateur utilisateur = jeton.getUtilisateur();
     String secret = chiffrement.dechiffrer(utilisateur.getSecretTotpChiffre());
@@ -226,11 +229,12 @@ class AuthServiceImpl implements AuthService {
     utilisateur.reinitialiserEchecs();
     jeton.consommer();
     return poursuivre(utilisateur, etapeSuivante(utilisateur, EtapeConnexion.CODE_TOTP),
-        ContexteRequete.adresseIp());
+        ContexteRequete.adresseIp(), canal);
   }
 
   @Override
-  public ResultatConnexion changerMotDePasseInitial(String jetonEtape, String nouveauMotDePasse) {
+  public ResultatConnexion changerMotDePasseInitial(String jetonEtape, String nouveauMotDePasse,
+      CanalSession canal) {
     JetonUtilisateur jeton = jetonEtape(jetonEtape, EtapeConnexion.CHANGEMENT_MOT_DE_PASSE);
     Utilisateur utilisateur = jeton.getUtilisateur();
     politique.exigerConforme(nouveauMotDePasse, utilisateur);
@@ -239,7 +243,7 @@ class AuthServiceImpl implements AuthService {
     jeton.consommer();
     return poursuivre(utilisateur,
         etapeSuivante(utilisateur, EtapeConnexion.CHANGEMENT_MOT_DE_PASSE),
-        ContexteRequete.adresseIp());
+        ContexteRequete.adresseIp(), canal);
   }
 
   @Override
@@ -253,7 +257,8 @@ class AuthServiceImpl implements AuthService {
   }
 
   @Override
-  public ResultatConnexion confirmerEnrolement(String jetonEtape, String codeTotp) {
+  public ResultatConnexion confirmerEnrolement(String jetonEtape, String codeTotp,
+      CanalSession canal) {
     JetonUtilisateur jeton = jetonEtape(jetonEtape, EtapeConnexion.ENROLEMENT_TOTP);
     Utilisateur utilisateur = jeton.getUtilisateur();
     if (utilisateur.getSecretTotpEnAttenteChiffre() == null) {
@@ -268,7 +273,7 @@ class AuthServiceImpl implements AuthService {
     journaliser(utilisateur, "APPLICATION_AUTHENTIFICATION_ENREGISTREE", null);
     jeton.consommer();
     return poursuivre(utilisateur, etapeSuivante(utilisateur, EtapeConnexion.ENROLEMENT_TOTP),
-        ContexteRequete.adresseIp());
+        ContexteRequete.adresseIp(), canal);
   }
 
   // --- Renouvellement et déconnexion ---
@@ -343,7 +348,8 @@ class AuthServiceImpl implements AuthService {
         proprietes.delaiRenouvellementConcurrent())) {
       session.revoquer();
       journaliser(session.getUtilisateur(), "REEMPLOI_JETON_RENOUVELLEMENT",
-          "Session révoquée : jeton de renouvellement déjà remplacé présenté de nouveau");
+          "Session révoquée : jeton de renouvellement déjà remplacé présenté de nouveau · "
+              + detailCanal(session.getCanal()));
       return EchecAuthentificationException.sessionRevoquee();
     }
     return EchecAuthentificationException.renouvellementConcurrent();
@@ -377,8 +383,8 @@ class AuthServiceImpl implements AuthService {
   }
 
   private ResultatConnexion poursuivre(Utilisateur utilisateur, EtapeConnexion etape,
-      String adresseIp) {
-    return etape == null ? ouvrirSession(utilisateur, adresseIp)
+      String adresseIp, CanalSession canal) {
+    return etape == null ? ouvrirSession(utilisateur, adresseIp, canal)
         : emettreJetonEtape(utilisateur, etape);
   }
 
@@ -394,7 +400,8 @@ class AuthServiceImpl implements AuthService {
         tentatives);
   }
 
-  private ResultatConnexion ouvrirSession(Utilisateur utilisateur, String adresseIp) {
+  private ResultatConnexion ouvrirSession(Utilisateur utilisateur, String adresseIp,
+      CanalSession canal) {
     LocalDateTime maintenant = maintenant();
     utilisateur.reinitialiserEchecs();
     utilisateur.enregistrerConnexion(maintenant);
@@ -402,8 +409,8 @@ class AuthServiceImpl implements AuthService {
     String jetonRenouvellement = JetonsAleatoires.nouveau();
     SessionUtilisateur session = sessions.save(new SessionUtilisateur(utilisateur,
         JetonsAleatoires.empreinte(jetonRenouvellement), maintenant, adresseIp,
-        ContexteRequete.appareil()));
-    journaliser(utilisateur, "CONNEXION_REUSSIE", null);
+        ContexteRequete.appareil(), canal));
+    journaliser(utilisateur, "CONNEXION_REUSSIE", detailCanal(canal));
     return ResultatConnexion.ouverte(jetonsSession(utilisateur, session, jetonRenouvellement),
         identite(utilisateur));
   }
@@ -523,6 +530,11 @@ class AuthServiceImpl implements AuthService {
       audit.journaliser(action, ENTITE, utilisateurId, null, resume, null, null, null);
       return null;
     });
+  }
+
+  /** Détail du journal pour les connexions (décision 0008) : « Canal : WEB » ou « Canal : MOBILE ». */
+  static String detailCanal(CanalSession canal) {
+    return "Canal : " + canal.name();
   }
 
   private LocalDateTime maintenant() {

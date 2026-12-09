@@ -3,6 +3,7 @@ package com.delibera.securite.web;
 import com.delibera.securite.domaine.TypePerimetre;
 import com.delibera.securite.service.CompteCourant;
 import com.delibera.securite.service.EnrolementTotp;
+import com.delibera.securite.domaine.CanalSession;
 import com.delibera.securite.service.SessionOuverte;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
@@ -138,12 +139,15 @@ final class MonCompteDto {
       @Schema(description = "Ouverture", example = "2026-12-07T08:00:00Z") Instant ouverteLe,
       @Schema(description = "Dernière activité", example = "2026-12-07T08:25:00Z")
           Instant derniereActivite,
+      @Schema(description = "Client : site web ou application mobile (décision 0008)",
+          example = "WEB") CanalSession canal,
       @Schema(description = "Vrai pour la session de cette requête", example = "true")
           boolean courante) {
 
     static SessionReponse de(SessionOuverte session) {
       return new SessionReponse(session.id(), session.appareil(), session.adresseIp(),
-          session.ouverteLe(), session.derniereActivite(), session.courante());
+          session.ouverteLe(), session.derniereActivite(), session.canal(),
+          session.courante());
     }
   }
 
