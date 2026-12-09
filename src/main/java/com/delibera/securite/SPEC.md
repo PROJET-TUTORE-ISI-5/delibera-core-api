@@ -241,6 +241,7 @@ Méthodes : `estValide(LocalDateTime maintenant) : boolean`, `consommer() : void
 | `adresseIP` | `String` | |
 | `appareil` | `String` | Navigateur et système, lus dans l'en-tête `User-Agent`, pour « Mon compte » **[Proposition]** |
 | `revoquee` | `boolean` | |
+| `canal` | `CanalSession` | `WEB` ou `MOBILE`, posé à l'ouverture, jamais modifié ; affiché dans « Mon compte » *(décidé le 09/12/2026, décision 0008)* |
 
 Méthodes : `estActive(LocalDateTime maintenant, Duration inactiviteMax, Duration dureeMax) : boolean`, `renouveler(String nouvelleEmpreinte, LocalDateTime maintenant) : void`, `revoquer() : void`.
 
@@ -257,6 +258,7 @@ Le jeton d'accès JWT (15 min) n'est pas stocké. La session dure tant qu'elle n
 | `TypePerimetre` | `ECOLE`, `CYCLE`, `NIVEAU` |
 | `TypeJeton` | `ACTIVATION`, `REINITIALISATION`, `ETAPE_CONNEXION` |
 | `EtapeConnexion` | `CODE_TOTP`, `CHANGEMENT_MOT_DE_PASSE`, `ENROLEMENT_TOTP` *(décidé le 04/12/2026)* |
+| `CanalSession` | `WEB`, `MOBILE` *(décidé le 09/12/2026, décision 0008)* |
 
 ## 6. Règles techniques
 
@@ -294,6 +296,7 @@ Le jeton d'accès JWT (15 min) n'est pas stocké. La session dure tant qu'elle n
   - **Protection contre les requêtes forgées** : seules `/auth/renouvellement` et `/auth/deconnexion` lisent le cookie. En plus de `SameSite=Strict`, elles refusent (403) toute requête dont l'en-tête `Origin` n'est pas dans `delibera.securite.origines-autorisees`.
   - **CORS** : `allowCredentials` est activé pour les origines autorisées (liste explicite, jamais `*`), et le client envoie ses requêtes vers `/api/v1/auth/**` avec `credentials: "include"`. C'est une modification de `SecuriteConfig`, validée avec cette décision.
   - En développement, le client (`http://localhost:5173`) et l'API (`http://localhost:8080`) sont sur le même site, et les navigateurs acceptent les cookies `Secure` sur `localhost`. En production, Nginx sert le client et l'API sous le même domaine.
+  - **Client mobile** *(décidé le 09/12/2026, `docs/decisions/0008-authentification-mobile.md`)* : les routes `/api/v1/auth/mobile/*` renvoient le jeton de renouvellement dans le corps (`jetonRenouvellement`, `sessionExpireDans`) et le reçoivent dans le corps pour `renouvellement` et `deconnexion`. Elles ne lisent ni ne posent de cookie et ne vérifient pas l'en-tête `Origin`. Rotation, détection de réemploi, 30 min d'inactivité, 12 h au plus et codes d'erreur sont ceux du web ; un corps sans jeton donne 401 `SESSION_EXPIREE`. La session est ouverte avec le canal `MOBILE`, et le détail des entrées de connexion du journal le précise. L'application garde le jeton dans `expo-secure-store` et le jeton d'accès en mémoire.
 - **Jeton d'étape** *(décidé le 04/12/2026)* : prouve qu'une personne a franchi la première étape (mot de passe vérifié, ou lien d'activation utilisé) sans lui ouvrir de session.
   - Jeton **opaque**, et non JWT : aléa de 256 bits ; seule son empreinte SHA-256 est stockée, dans `JetonUtilisateur` (type `ETAPE_CONNEXION`). Il ne peut donc pas servir de jeton d'accès.
   - Valable **5 min**, configurable (`delibera.securite.duree-jeton-etape`).
@@ -390,6 +393,9 @@ FIN
 | POST | `/api/v1/auth/enrolement/confirmation` | publique (jeton d'étape) | CU00, étape `ENROLEMENT_TOTP` : code de la nouvelle application *(décidé le 04/12/2026)* |
 | POST | `/api/v1/auth/renouvellement` | publique (cookie de renouvellement, origine vérifiée) | CU00 ; renvoie un nouveau jeton d'accès et pose un nouveau cookie |
 | POST | `/api/v1/auth/deconnexion` | authentifié ou cookie de renouvellement (origine vérifiée) | CU00 ; révoque la session et efface le cookie |
+| POST | `/api/v1/auth/mobile/connexion`, `/code`, `/mot-de-passe-initial`, `/enrolement/confirmation` | publique (comme les routes web) | CU00, client mobile : à l'ouverture de session, le jeton de renouvellement est dans le corps, sans cookie *(décidé le 09/12/2026, décision 0008)* |
+| POST | `/api/v1/auth/mobile/renouvellement` | publique (jeton de renouvellement dans le corps) | CU00, client mobile ; renvoie un nouveau jeton d'accès et un nouveau jeton de renouvellement *(décision 0008)* |
+| POST | `/api/v1/auth/mobile/deconnexion` | jeton de renouvellement dans le corps, ou authentifié | CU00, client mobile ; révoque la session *(décision 0008)* |
 | POST | `/api/v1/auth/activation` | publique (jeton d'activation) | CU12 ; renvoie l'étape suivante et un jeton d'étape, ou la session |
 | POST | `/api/v1/auth/mot-de-passe-oublie` | publique | CU18 |
 | POST | `/api/v1/auth/reinitialisation` | publique (jeton) | CU18 |
@@ -462,6 +468,12 @@ Ce catalogue d'actions est une **[Proposition]**. Ne journalisez jamais un mot d
   - session ouverte depuis plus de 12 h, même active : 401 `SESSION_EXPIREE` ;
   - requête de renouvellement avec un en-tête `Origin` inconnu : 403, la session n'est pas renouvelée ;
   - déconnexion : session révoquée, cookie effacé (`Max-Age=0`).
+- Client mobile (décision 0008) :
+  - ouverture de session par `/auth/mobile/connexion` (ou la dernière étape) : `jetonRenouvellement` et `sessionExpireDans` dans le corps, aucun en-tête `Set-Cookie`, session enregistrée avec le canal `MOBILE` et `Canal : MOBILE` dans le détail de `CONNEXION_REUSSIE` ;
+  - `/auth/mobile/renouvellement` sans en-tête `Origin` : nouveau jeton d'accès et nouveau jeton de renouvellement dans le corps ; l'ancien présenté 11 s plus tard révoque la session (401 `SESSION_REVOQUEE`) ;
+  - corps sans jeton ou jeton inconnu : 401 `SESSION_EXPIREE` ;
+  - `/auth/mobile/deconnexion` : session révoquée, le jeton ne renouvelle plus ;
+  - `/auth/renouvellement` (web) sans en-tête `Origin` : toujours 403.
 - Mot de passe réinitialisé pendant un verrouillage : connexion refusée jusqu'à la fin des 15 minutes.
 - Politique de mot de passe, à l'activation, au changement imposé, à la réinitialisation et dans « Mon compte » :
   - 9 caractères, sans majuscule, sans minuscule ou sans chiffre : 422 `MOT_DE_PASSE_NON_CONFORME`, avec chaque règle non respectée dans `reglesNonRespectees` ;
