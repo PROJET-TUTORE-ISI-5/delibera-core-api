@@ -17,6 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.delibera.securite.config.SecuriteConfig;
 import com.delibera.securite.config.SecuriteProprietes;
+import com.delibera.securite.domaine.CanalSession;
 import com.delibera.securite.domaine.TypePerimetre;
 import com.delibera.securite.service.CompteCourant;
 import com.delibera.securite.service.EchecAuthentificationException;
@@ -156,12 +157,13 @@ class MonCompteControllerTest {
   void lesSessionsDuCompteSontListees() throws Exception {
     when(monCompte.listerSessions(1L, 10L)).thenReturn(List.of(new SessionOuverte(10L,
         "Firefox", "192.0.2.10", Instant.parse("2026-12-07T08:00:00Z"),
-        Instant.parse("2026-12-07T08:25:00Z"), true)));
+        Instant.parse("2026-12-07T08:25:00Z"), CanalSession.MOBILE, true)));
 
     mockMvc.perform(get("/api/v1/moi/sessions").with(jeton()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$[0].id").value(10))
         .andExpect(jsonPath("$[0].courante").value(true))
+        .andExpect(jsonPath("$[0].canal").value("MOBILE"))
         .andExpect(jsonPath("$[0].ouverteLe").value("2026-12-07T08:00:00Z"));
   }
 

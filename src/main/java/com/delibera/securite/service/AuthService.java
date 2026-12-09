@@ -1,5 +1,7 @@
 package com.delibera.securite.service;
 
+import com.delibera.securite.domaine.CanalSession;
+
 /**
  * Connexion et sessions (CU00, cahier de conception §6.1.8, décisions 0001 et 0004).
  *
@@ -15,7 +17,13 @@ public interface AuthService {
    * @throws EchecAuthentificationException {@code IDENTIFIANTS_INVALIDES} (neutre),
    *     {@code COMPTE_DESACTIVE} ou {@code ECOLE_SUSPENDUE}
    */
-  ResultatConnexion connecter(String email, String motDePasse, String adresseIp);
+  ResultatConnexion connecter(String email, String motDePasse, String adresseIp,
+      CanalSession canal);
+
+  /** Connexion depuis le site web. */
+  default ResultatConnexion connecter(String email, String motDePasse, String adresseIp) {
+    return connecter(email, motDePasse, adresseIp, CanalSession.WEB);
+  }
 
   /**
    * Active un compte avec son lien (CU12, décision 0003) : le mot de passe choisi est vérifié par
@@ -50,16 +58,32 @@ public interface AuthService {
   void reinitialiser(String jetonReinitialisation, String nouveauMotDePasse);
 
   /** Étape {@code CODE_TOTP}. */
-  ResultatConnexion verifierCode(String jetonEtape, String codeTotp);
+  ResultatConnexion verifierCode(String jetonEtape, String codeTotp, CanalSession canal);
+
+  /** Étape CODE_TOTP depuis le site web. */
+  default ResultatConnexion verifierCode(String jetonEtape, String codeTotp) {
+    return verifierCode(jetonEtape, codeTotp, CanalSession.WEB);
+  }
 
   /** Étape {@code CHANGEMENT_MOT_DE_PASSE}. */
-  ResultatConnexion changerMotDePasseInitial(String jetonEtape, String nouveauMotDePasse);
+  ResultatConnexion changerMotDePasseInitial(String jetonEtape, String nouveauMotDePasse,
+      CanalSession canal);
+
+  /** Étape CHANGEMENT_MOT_DE_PASSE depuis le site web. */
+  default ResultatConnexion changerMotDePasseInitial(String jetonEtape, String nouveauMotDePasse) {
+    return changerMotDePasseInitial(jetonEtape, nouveauMotDePasse, CanalSession.WEB);
+  }
 
   /** Étape {@code ENROLEMENT_TOTP} : génère le secret de la nouvelle application. */
   EnrolementTotp demarrerEnrolement(String jetonEtape);
 
   /** Étape {@code ENROLEMENT_TOTP} : confirme l'application par un de ses codes. */
-  ResultatConnexion confirmerEnrolement(String jetonEtape, String codeTotp);
+  ResultatConnexion confirmerEnrolement(String jetonEtape, String codeTotp, CanalSession canal);
+
+  /** Étape ENROLEMENT_TOTP depuis le site web. */
+  default ResultatConnexion confirmerEnrolement(String jetonEtape, String codeTotp) {
+    return confirmerEnrolement(jetonEtape, codeTotp, CanalSession.WEB);
+  }
 
   /**
    * Émet un nouveau jeton d'accès et un nouveau jeton de renouvellement (rotation).

@@ -3,6 +3,8 @@ package com.delibera.securite.domaine;
 import com.delibera.commun.entite.EntiteBase;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
@@ -54,11 +56,24 @@ public class SessionUtilisateur extends EntiteBase {
   @Column(nullable = false)
   private boolean revoquee;
 
+  /** Client qui a ouvert la session ; jamais modifié (décision 0008). */
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, updatable = false, length = 10)
+  private CanalSession canal;
+
   /** Réservé à JPA. */
   protected SessionUtilisateur() {}
 
+  /** Session ouverte par le site web. */
   public SessionUtilisateur(Utilisateur utilisateur, String empreinteJetonRenouvellement,
       LocalDateTime maintenant, String adresseIp, String appareil) {
+    this(utilisateur, empreinteJetonRenouvellement, maintenant, adresseIp, appareil,
+        CanalSession.WEB);
+  }
+
+  public SessionUtilisateur(Utilisateur utilisateur, String empreinteJetonRenouvellement,
+      LocalDateTime maintenant, String adresseIp, String appareil, CanalSession canal) {
+    this.canal = Objects.requireNonNull(canal, "canal");
     this.utilisateur = Objects.requireNonNull(utilisateur, "utilisateur");
     this.empreinteJetonRenouvellement =
         Objects.requireNonNull(empreinteJetonRenouvellement, "empreinteJetonRenouvellement");
@@ -142,6 +157,10 @@ public class SessionUtilisateur extends EntiteBase {
 
   public String getAppareil() {
     return appareil;
+  }
+
+  public CanalSession getCanal() {
+    return canal;
   }
 
   public boolean isRevoquee() {

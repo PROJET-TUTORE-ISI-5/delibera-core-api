@@ -194,7 +194,7 @@ class MonCompteServiceImpl implements MonCompteService {
     LocalDateTime maintenant = maintenant();
     return ouvertes(utilisateurId, maintenant).stream()
         .map(s -> new SessionOuverte(s.getId(), s.getAppareil(), s.getAdresseIp(),
-            instant(s.getOuverteLe()), instant(s.getDerniereActivite()),
+            instant(s.getOuverteLe()), instant(s.getDerniereActivite()), s.getCanal(),
             s.getId().equals(sessionCourante)))
         .toList();
   }
