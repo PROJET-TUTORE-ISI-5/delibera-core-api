@@ -2,6 +2,7 @@ package com.delibera.audit;
 
 import static com.delibera.audit.fixtures.EntreesFictives.classeCreee;
 import static com.delibera.audit.fixtures.EntreesFictives.decision;
+import static com.delibera.audit.fixtures.EntreesFictives.ecoleCreee;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
@@ -214,6 +215,33 @@ class JournalAuditIntegrationTest {
   }
 
   // --- Outils ---
+
+  @Test
+  void laPlateformeNeVoitQueLesEntreesSansEcole() throws Exception {
+    // Étant donné l'administrateur de la plateforme (rôle prédéfini, V5 et V11) et une école créée
+    Role rolePlateforme = roles.findByCodeAndEcoleIdIsNull("ADMIN_PLATEFORME").orElseThrow();
+    Utilisateur ada = new Utilisateur("ada@plateforme.test", "Ada", "Min", null);
+    ada.affecter(rolePlateforme, TypePerimetre.ECOLE, null, LocalDate.of(2020, 1, 1), null);
+    SessionUtilisateur plateforme = session(ada);
+    Long creation = journal.save(ecoleCreee(ada.getId(), JUILLET)).getId();
+
+    // Quand elle consulte le journal, alors seule l'entrée sans école apparaît
+    mockMvc.perform(get(JOURNAL).with(jeton(plateforme)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(1))
+        .andExpect(jsonPath("$.content[0].action").value("ECOLE_CREEE"));
+    mockMvc.perform(get(JOURNAL + "/" + creation).with(jeton(plateforme)))
+        .andExpect(status().isOk());
+    // Et aucune entrée d'une école ne lui est ouverte (BNF13)
+    mockMvc.perform(get(JOURNAL + "/" + decisionSji).with(jeton(plateforme)))
+        .andExpect(status().isNotFound());
+    mockMvc.perform(get(JOURNAL + "/export").with(jeton(plateforme)))
+        .andExpect(status().isOk())
+        .andExpect(header().string("Content-Disposition", containsString("journal-audit-")));
+    // L'auditeur d'une école ne voit pas l'entrée de la plateforme
+    mockMvc.perform(get(JOURNAL + "/" + creation).with(jeton(auditeurSji)))
+        .andExpect(status().isNotFound());
+  }
 
   private Utilisateur auditeur(String courriel, Long ecoleId) {
     Role role = new Role("AUDIT_" + Math.abs(courriel.hashCode()), "Auditeur de test", ecoleId);

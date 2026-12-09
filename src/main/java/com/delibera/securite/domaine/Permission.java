@@ -18,6 +18,9 @@ public class Permission extends EntiteBase {
   /** La seule permission réservée à l'administrateur de la plateforme. */
   public static final String ECOLE_GERER = "ECOLE_GERER";
 
+  /** Consultation du journal d'audit (M9, CU11). */
+  public static final String AUDIT_CONSULTER = "AUDIT_CONSULTER";
+
   @Column(nullable = false, updatable = false, length = 40)
   private String code;
 
