@@ -63,7 +63,7 @@ Hérite de `EntiteBase`, **et non** de `EntiteEcole` : l'école est facultative 
 
 Association : déclenché par un `Utilisateur` (0..1, M1).
 
-**Le filtre d'isolation ne s'applique pas automatiquement à cette entité** : toute lecture filtre explicitement `ecoleId` sur l'école de l'utilisateur. L'administrateur de la plateforme ne voit que les entrées sans école (validé le 09/12/2026 ; voir la question ouverte n° 4 : A8 ne lui donne pas `AUDIT_CONSULTER`).
+**Le filtre d'isolation ne s'applique pas automatiquement à cette entité** : toute lecture filtre explicitement `ecoleId` sur l'école de l'utilisateur. L'administrateur de la plateforme ne voit que les entrées sans école (validé le 09/12/2026) ; il a `AUDIT_CONSULTER` depuis V11, et A8 limite cette permission aux cibles sans école.
 
 ## 6. Règles techniques
 
@@ -175,4 +175,4 @@ Appelé par : tous les modules.
 1. Durée de conservation du journal, au regard de la loi n° 2024/017.
 2. Un auditeur externe (tutelle, inspection) reçoit-il un compte auditeur, ou seulement l'export XLSX ?
 3. ~~Mise en œuvre de la non-effaçabilité en base (droits du rôle PostgreSQL ou déclencheur).~~ Tranchée le 04/12/2026 : déclencheur (section 6).
-4. L'administrateur de la plateforme doit-il consulter les entrées sans école ? L'API le prévoit, mais A8 ne lui accorde que `ECOLE_GERER` : il faudrait lui donner `AUDIT_CONSULTER` et ajuster A8.
+4. ~~L'administrateur de la plateforme doit-il consulter les entrées sans école ?~~ Tranchée le 09/12/2026 : oui, et seulement celles-là. V11 donne `AUDIT_CONSULTER` au rôle `ADMIN_PLATEFORME` ; A8 refuse cette permission sur toute cible d'une école (BNF13 inchangé).

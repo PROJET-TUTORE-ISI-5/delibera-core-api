@@ -38,7 +38,7 @@ Paquetage : `com.delibera.securite`.
 
 | Rôle | Permissions |
 | --- | --- |
-| Administrateur de la plateforme | `ECOLE_GERER` |
+| Administrateur de la plateforme | `ECOLE_GERER`, `AUDIT_CONSULTER` (journal de la plateforme seulement, ajouté par V11 le 09/12/2026) |
 | Administrateur d'école | `REFERENTIEL_GERER`, `PARAM_GERER`, `UTILISATEUR_GERER`, `ROLE_GERER`, `JURY_CONSTITUER`, `STATS_CONSULTER`, `AUDIT_CONSULTER` |
 | Gestionnaire académique | `REGLE_GERER`, `DONNEES_IMPORTER`, `PREDELIB_LANCER`, `RATTRAPAGE_SAISIR`, `DOSSIER_CONSULTER`, `PV_GENERER`, `RECLAMATION_TRAITER`, `STATS_CONSULTER` |
 | Auditeur | `DOSSIER_CONSULTER`, `STATS_CONSULTER`, `AUDIT_CONSULTER` |
@@ -58,7 +58,7 @@ Paquetage : `com.delibera.securite`.
 - Les rôles prédéfinis n'appartiennent à aucune école et sont en lecture seule. Ils peuvent être dupliqués pour créer une variante.
 - Une école peut créer des rôles personnalisés en combinant les permissions, **sauf `ECOLE_GERER`**, qui n'est jamais proposée à une école.
 - `PARAM_GERER` couvre aussi les réglages de **son** école : nom, sigle, logo, fuseau horaire, double authentification (M2) **[Proposition]**. Le code et le statut de l'école restent à `ECOLE_GERER`.
-- Un compte sans école est un administrateur de la plateforme : il n'accède à aucune note ni décision.
+- Un compte sans école est un administrateur de la plateforme : il n'accède à aucune note ni décision. Il consulte le journal d'audit de la plateforme (entrées sans école : écoles créées, suspendues, connexions à la console), jamais celui d'une école *(décidé le 09/12/2026)*.
 - Les permissions et les rôles prédéfinis sont créés par une migration Flyway de données.
 
 ## 4. Cas d'utilisation
@@ -353,7 +353,8 @@ FONCTION controler(requete, permission, cible)
   SI session revoquee OU inactivite > 30 min OU duree > 12 h ALORS REFUSER 401
   u <- utilisateur de la session
   SI NON u.actif OU (u.ecole != NUL ET NON u.ecole.estActive()) ALORS REFUSER 401
-  SI u.ecole = NUL ET permission != ECOLE_GERER ALORS REFUSER 403        // la plateforme ne voit aucune note
+  SI u.ecole = NUL ET permission != ECOLE_GERER
+     ET NON (permission = AUDIT_CONSULTER ET cible.ecole = NUL) ALORS REFUSER 403   // la plateforme ne voit aucune note
   SI u.ecole != NUL ET cible.ecole != u.ecole ALORS REFUSER 403          // isolation des ecoles (BNF12)
   activer le filtre ecole_id = u.ecole pour toute la requete
   POUR CHAQUE affectation a de u valide aujourd'hui FAIRE
@@ -477,7 +478,7 @@ Ce catalogue d'actions est une **[Proposition]**. Ne journalisez jamais un mot d
 - Les rôles prédéfinis sont au nombre de quatre ; « Membre du jury » et « Président du jury » ne peuvent être ni affectés, ni dupliqués. Un compte sans rôle désigné président d'un jury obtient `DELIB_VALIDER` et `STATS_CONSULTER` sur cette seule délibération.
 - Un gestionnaire limité au cycle Licence reçoit 403 sur une cible du cycle Master, et le refus est journalisé.
 - Un membre du jury n'a `DOSSIER_STATUER` que sur la délibération de son jury.
-- L'administrateur de la plateforme reçoit 403 sur toute route académique.
+- L'administrateur de la plateforme reçoit 403 sur toute route académique. Il consulte le journal d'audit sans y voir aucune entrée d'une école.
 - Un rôle personnalisé ne peut pas contenir `ECOLE_GERER`. Un rôle encore attribué ne peut pas être supprimé.
 - Le retrait d'un rôle s'applique dès la requête suivante.
 - Déverrouillage par l'administrateur : connexion possible aussitôt ; sur un compte non verrouillé, `COMPTE_NON_VERROUILLE`.

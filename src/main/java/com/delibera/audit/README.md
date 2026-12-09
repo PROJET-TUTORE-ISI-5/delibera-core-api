@@ -72,5 +72,5 @@ Auteur (`sub` du JWT), école (`ContexteEcole`) et adresse IP (`getRemoteAddr()`
 - Pas d'énumération `ActionAudit` : `action` reste une chaîne, décrite par un catalogue de lecture (décision du 09/12/2026).
 - Méthodes de CU11 dans `ConsultationJournal`, et non dans `AuditService` : l'écriture reste sans permission, la lecture exige `AUDIT_CONSULTER`.
 - `PERIODE_INVALIDE` ajouté (le SPEC ne nomme pas ce refus).
-- L'administrateur de la plateforme n'a pas `AUDIT_CONSULTER` (A8 ne lui accorde que `ECOLE_GERER`) : la règle « entrées sans école » est en place mais ne sert pas encore (question ouverte n° 4).
+- L'administrateur de la plateforme a `AUDIT_CONSULTER` (V11, décidé le 09/12/2026) et ne voit que les entrées sans école ; A8 lui refuse cette permission sur une cible d'école (BNF13).
 - Index de la section 6 ([Proposition]) créés avec la table, selon la décision 0005 (« table complète »).

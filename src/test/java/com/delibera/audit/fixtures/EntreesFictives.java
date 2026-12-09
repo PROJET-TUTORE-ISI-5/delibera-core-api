@@ -32,6 +32,15 @@ public final class EntreesFictives {
         .construire();
   }
 
+  /** Création d'une école par la plateforme : entrée sans école. */
+  public static JournalAudit ecoleCreee(Long auteurId, LocalDateTime dateUtc) {
+    return JournalAudit.action("ECOLE_CREEE", dateUtc)
+        .objet("Ecole", 77L)
+        .resume("École fictive créée")
+        .auteur(auteurId, null, "196.168.12.9")
+        .construire();
+  }
+
   /** Donne un identifiant à une entrée non enregistrée. */
   public static JournalAudit avecId(JournalAudit entree, Long id) {
     ReflectionTestUtils.setField(entree, "id", id);

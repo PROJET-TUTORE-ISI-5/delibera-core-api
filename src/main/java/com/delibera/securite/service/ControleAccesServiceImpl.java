@@ -61,8 +61,10 @@ class ControleAccesServiceImpl implements ControleAccesService {
 
   private boolean autorise(Utilisateur utilisateur, String permission, Cible cible) {
     if (utilisateur.estAdministrateurPlateforme()) {
-      // La plateforme ne voit aucune donnée académique (BNF13).
-      if (!Permission.ECOLE_GERER.equals(permission)) {
+      // La plateforme ne voit aucune donnée académique (BNF13) : elle gère les écoles et consulte
+      // le journal de la plateforme, jamais une cible qui appartient à une école.
+      if (!Permission.ECOLE_GERER.equals(permission)
+          && !(Permission.AUDIT_CONSULTER.equals(permission) && cible.ecoleId() == null)) {
         return false;
       }
     } else if (!utilisateur.getEcoleId().equals(cible.ecoleId())) {
