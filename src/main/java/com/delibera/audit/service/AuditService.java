@@ -30,6 +30,16 @@ public interface AuditService {
       String resume, String motif, Object avant, Object apres);
 
   /**
+   * Comme {@link #journaliser(String, String, Long, Long, String, String, Object, Object)}, avec
+   * un auteur donné plutôt que celui du jeton d'accès : pour les routes publiques de la connexion
+   * (M1), où le compte vient de prouver son identité sans jeton dans la requête.
+   *
+   * @param auteurId compte auteur de l'action, ou {@code null} s'il n'est pas identifié
+   */
+  void journaliserPour(Long auteurId, String action, String entite, Long entiteId,
+      String resume);
+
+  /**
    * Journalise dans une transaction séparée : l'entrée reste même si la transaction de l'appelant
    * est annulée. Pour les refus d'accès (A8), les connexions et l'amorçage.
    */

@@ -40,32 +40,41 @@ class AuditServiceImpl implements AuditService {
   @Transactional(propagation = Propagation.MANDATORY)
   public void journaliser(String action, String entite, Long entiteId, Object avant,
       Object apres) {
-    ecrire(action, entite, entiteId, null, null, null, avant, apres);
+    ecrire(utilisateurCourant(), action, entite, entiteId, null, null, null, avant, apres);
   }
 
   @Override
   @Transactional(propagation = Propagation.MANDATORY)
   public void journaliser(String action, String entite, Long entiteId, Long deliberationId,
       String resume, String motif, Object avant, Object apres) {
-    ecrire(action, entite, entiteId, deliberationId, resume, motif, avant, apres);
+    ecrire(utilisateurCourant(), action, entite, entiteId, deliberationId, resume, motif, avant,
+        apres);
   }
 
   @Override
   @Transactional(propagation = Propagation.REQUIRES_NEW)
   public void journaliserHorsTransaction(String action, String entite, Long entiteId,
       Long deliberationId, String resume, String motif, Object avant, Object apres) {
-    ecrire(action, entite, entiteId, deliberationId, resume, motif, avant, apres);
+    ecrire(utilisateurCourant(), action, entite, entiteId, deliberationId, resume, motif, avant,
+        apres);
   }
 
-  private void ecrire(String action, String entite, Long entiteId, Long deliberationId,
-      String resume, String motif, Object avant, Object apres) {
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void journaliserPour(Long auteurId, String action, String entite, Long entiteId,
+      String resume) {
+    ecrire(auteurId, action, entite, entiteId, null, resume, null, null, null);
+  }
+
+  private void ecrire(Long auteurId, String action, String entite, Long entiteId,
+      Long deliberationId, String resume, String motif, Object avant, Object apres) {
     JournalAudit entree = JournalAudit.action(action, LocalDateTime.now(horloge))
         .objet(entite, entiteId)
         .deliberation(deliberationId)
         .resume(resume)
         .motif(motif)
         .valeurs(enJson(avant), enJson(apres))
-        .auteur(utilisateurCourant(), ContexteEcole.ecoleCourante().orElse(null), adresseIp())
+        .auteur(auteurId, ContexteEcole.ecoleCourante().orElse(null), adresseIp())
         .construire();
     journal.save(entree);
   }

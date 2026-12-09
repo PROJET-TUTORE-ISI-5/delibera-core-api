@@ -107,19 +107,19 @@ class AuthServiceImpl implements AuthService {
     Optional<Utilisateur> compte = trouverParEmail(email);
     if (compte.isEmpty()) {
       encodeur.matches(mdp, empreinteFactice);
-      journaliser(null, "CONNEXION_ECHOUEE", "Adresse inconnue");
+      journaliserSansAuteur(null, "CONNEXION_ECHOUEE", "Adresse inconnue");
       throw EchecAuthentificationException.identifiantsInvalides();
     }
     Utilisateur utilisateur = compte.get();
     if (utilisateur.estEnAttenteActivation() || utilisateur.estVerrouille(maintenant)) {
       // Pendant un verrouillage, le mot de passe n'est pas vérifié, même juste.
       encodeur.matches(mdp, empreinteFactice);
-      journaliser(utilisateur, "CONNEXION_ECHOUEE", utilisateur.estEnAttenteActivation()
+      journaliserSansAuteur(utilisateur, "CONNEXION_ECHOUEE", utilisateur.estEnAttenteActivation()
           ? "Compte non activé" : "Compte verrouillé");
       throw EchecAuthentificationException.identifiantsInvalides();
     }
     if (!encodeur.matches(mdp, utilisateur.getMotDePasseHache())) {
-      journaliser(utilisateur, "CONNEXION_ECHOUEE", "Mot de passe incorrect");
+      journaliserSansAuteur(utilisateur, "CONNEXION_ECHOUEE", "Mot de passe incorrect");
       compterEchec(utilisateur, maintenant);
       throw EchecAuthentificationException.identifiantsInvalides();
     }
@@ -347,7 +347,7 @@ class AuthServiceImpl implements AuthService {
     if (session.estReemploiTardif(empreinte, maintenant,
         proprietes.delaiRenouvellementConcurrent())) {
       session.revoquer();
-      journaliser(session.getUtilisateur(), "REEMPLOI_JETON_RENOUVELLEMENT",
+      journaliserSansAuteur(session.getUtilisateur(), "REEMPLOI_JETON_RENOUVELLEMENT",
           "Session révoquée : jeton de renouvellement déjà remplacé présenté de nouveau · "
               + detailCanal(session.getCanal()));
       return EchecAuthentificationException.sessionRevoquee();
@@ -442,7 +442,7 @@ class AuthServiceImpl implements AuthService {
 
   /** Code TOTP faux : échec compté avec les mots de passe faux. */
   private EchecAuthentificationException refuserCode(Utilisateur utilisateur) {
-    journaliser(utilisateur, "CONNEXION_ECHOUEE", "Code TOTP incorrect");
+    journaliserSansAuteur(utilisateur, "CONNEXION_ECHOUEE", "Code TOTP incorrect");
     if (compterEchec(utilisateur, maintenant())) {
       return EchecAuthentificationException.compteVerrouille(utilisateur.getVerrouilleJusqua());
     }
@@ -522,12 +522,30 @@ class AuthServiceImpl implements AuthService {
     });
   }
 
-  /** Journal de M1, dans l'école du compte ; jamais de mot de passe, de jeton ni de secret. */
+  /**
+   * Journal de M1, dans l'école du compte, pour une action où le compte vient de prouver son
+   * identité (session ouverte, lien utilisé, déconnexion) : il en est l'auteur. Les routes de la
+   * connexion sont publiques, la requête n'a donc pas de jeton d'accès qui le désigne. Jamais de
+   * mot de passe, de jeton ni de secret.
+   */
   private void journaliser(Utilisateur utilisateur, String action, String resume) {
+    ecrireJournal(utilisateur, utilisateur.getId(), action, resume);
+  }
+
+  /**
+   * Comme {@link #journaliser}, sans auteur : rien ne prouve qui a fait la tentative (connexion
+   * échouée, réemploi d'un jeton). Le compte visé reste l'objet de l'entrée.
+   */
+  private void journaliserSansAuteur(Utilisateur utilisateur, String action, String resume) {
+    ecrireJournal(utilisateur, null, action, resume);
+  }
+
+  private void ecrireJournal(Utilisateur utilisateur, Long auteurId, String action,
+      String resume) {
     Long ecoleId = utilisateur == null ? null : utilisateur.getEcoleId();
     Long utilisateurId = utilisateur == null ? null : utilisateur.getId();
     ContexteEcole.executerPour(ecoleId, () -> {
-      audit.journaliser(action, ENTITE, utilisateurId, null, resume, null, null, null);
+      audit.journaliserPour(auteurId, action, ENTITE, utilisateurId, resume);
       return null;
     });
   }
