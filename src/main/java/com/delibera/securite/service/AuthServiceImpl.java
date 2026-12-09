@@ -532,6 +532,30 @@ class AuthServiceImpl implements AuthService {
     });
   }
 
+  // Versions du site web (canal WEB). Déclarées ici, et non comme méthodes par défaut de
+  // l'interface, pour que le @Transactional de la classe s'applique : le journal exige une
+  // transaction ouverte (Propagation.MANDATORY).
+
+  @Override
+  public ResultatConnexion connecter(String email, String motDePasse, String adresseIp) {
+    return connecter(email, motDePasse, adresseIp, CanalSession.WEB);
+  }
+
+  @Override
+  public ResultatConnexion verifierCode(String jetonEtape, String codeTotp) {
+    return verifierCode(jetonEtape, codeTotp, CanalSession.WEB);
+  }
+
+  @Override
+  public ResultatConnexion changerMotDePasseInitial(String jetonEtape, String nouveauMotDePasse) {
+    return changerMotDePasseInitial(jetonEtape, nouveauMotDePasse, CanalSession.WEB);
+  }
+
+  @Override
+  public ResultatConnexion confirmerEnrolement(String jetonEtape, String codeTotp) {
+    return confirmerEnrolement(jetonEtape, codeTotp, CanalSession.WEB);
+  }
+
   /** Détail du journal pour les connexions (décision 0008) : « Canal : WEB » ou « Canal : MOBILE ». */
   static String detailCanal(CanalSession canal) {
     return "Canal : " + canal.name();
