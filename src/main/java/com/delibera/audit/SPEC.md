@@ -30,7 +30,7 @@ Paquetage : `com.delibera.audit`.
 
 ## 4. Cas d'utilisation – CU11 Consulter le journal d'audit
 
-Le cahier d'analyse ne détaille pas CU11. Déroulé proposé **[Proposition]** :
+Le cahier d'analyse ne détaille pas CU11. Déroulé validé le 09/12/2026 :
 
 1. L'utilisateur ouvre le journal de **son école**, en vue Tableau ou Chronologie (entrées groupées par jour).
 2. Il filtre par période, utilisateur, action, entité, identifiant d'objet ou délibération. Il peut aussi chercher un texte (matricule, objet, motif) : les correspondances sont surlignées.
@@ -63,7 +63,7 @@ Hérite de `EntiteBase`, **et non** de `EntiteEcole` : l'école est facultative 
 
 Association : déclenché par un `Utilisateur` (0..1, M1).
 
-**Le filtre d'isolation ne s'applique pas automatiquement à cette entité** : toute lecture filtre explicitement `ecoleId` sur l'école de l'utilisateur. L'administrateur de la plateforme ne voit que les entrées sans école **[Proposition]**.
+**Le filtre d'isolation ne s'applique pas automatiquement à cette entité** : toute lecture filtre explicitement `ecoleId` sur l'école de l'utilisateur. L'administrateur de la plateforme ne voit que les entrées sans école (validé le 09/12/2026 ; voir la question ouverte n° 4 : A8 ne lui donne pas `AUDIT_CONSULTER`).
 
 ## 6. Règles techniques
 
@@ -89,11 +89,13 @@ public interface AuditService {
 - `journaliserHorsTransaction(...)` : mêmes paramètres que la surcharge ci-dessous, dans une transaction séparée (`REQUIRES_NEW`) ; pour A8, les connexions et l'amorçage ;
 - une surcharge `journaliser(String action, String entite, Long entiteId, Long deliberationId, String resume, String motif, Object avant, Object apres)`, utilisée dès que l'action porte sur une délibération ou a un motif.
 
-**[Proposition]** À ajouter avec CU11 (itération 4) :
-- `rechercher(FiltreAudit filtre, Pageable page) : Page<EntreeAudit>` : pour CU11 ;
-- `exporter(FiltreAudit filtre) : byte[]` : le classeur XLSX du résultat filtré.
+Ajouté avec CU11 (validé le 09/12/2026), dans une interface distincte `ConsultationJournal` (`AUDIT_CONSULTER`), pour garder `AuditService` sans permission :
+- `rechercher(FiltreAudit filtre, int page) : Page<EntreeAudit>` : 50 entrées par page ;
+- `lire(Long entreeId) : DetailEntreeAudit` : valeurs avant et après (JSON), historique de l'objet (50 au plus) ;
+- `actions() : List<ActionVue>` ;
+- `exporter(FiltreAudit filtre) : FichierExport` : le classeur XLSX du résultat filtré (bibliothèque fastexcel, décidé le 09/12/2026).
 
-`FiltreAudit` est un `record` : `du`, `au`, `utilisateurId`, `action`, `entite`, `entiteId`, `deliberationId`, `texte`. La recherche de `texte` porte sur `resume` et `motif`, sans tenir compte de la casse ni des accents. `EntreeAudit` ajoute à l'entrée le nom de l'auteur, le libellé et la catégorie de l'action.
+`FiltreAudit` est un `record` : `du`, `au`, `utilisateurId`, `action`, `entite`, `entiteId`, `deliberationId`, `texte`. La recherche de `texte` porte sur `resume` et `motif`, sans tenir compte de la casse ni des accents (extension PostgreSQL `unaccent`, migration V10, décidé le 09/12/2026). `du` et `au` sont des jours du fuseau de l'école, `au` compris. `EntreeAudit` ajoute à l'entrée le nom de l'auteur, le libellé et la catégorie de l'action.
 
 ## 8. Catalogue des actions
 
@@ -110,9 +112,9 @@ Les noms `PRE_DELIBERATION` et `REFUS_ACCES` viennent du cahier de conception. L
 | M8 | `PV_GENERE`, `PV_SIGNE` |
 | M9 | `JOURNAL_EXPORTE` |
 
-Un catalogue centralisé (une énumération `ActionAudit` dans ce module) évite les fautes de frappe **[Proposition]**.
+Décidé le 09/12/2026 : pas d'énumération `ActionAudit`. Les modules écrivent des chaînes ; un catalogue de lecture (`CatalogueActions`) donne libellé et catégorie, y compris pour `REFERENTIEL_<ENTITE>_<ACTION>`. Un code inconnu s'affiche tel quel, en `AUTRE`.
 
-### Libellés et catégories [Proposition]
+### Libellés et catégories (validés le 09/12/2026)
 
 L'API fournit le libellé et la catégorie de chaque action (`libelleAction` et `categorieAction` dans chaque entrée, et `GET /api/v1/journal-audit/actions` pour le filtre « Action ») : le client ne tient aucune liste. La catégorie fixe la couleur du badge et du point de la chronologie : `SECURITE` rouge, `NOTE` orange, `DELIBERATION` bleu, `AUTRE` gris.
 
@@ -132,7 +134,7 @@ L'API fournit le libellé et la catégorie de chaque action (`libelleAction` et 
 | `RECLAMATION_ENREGISTREE`, `RECLAMATION_CLOTUREE` | Réclamation enregistrée, Réclamation close | `AUTRE` |
 | `PV_GENERE`, `PV_SIGNE`, `JOURNAL_EXPORTE` | PV généré, PV signé, Journal exporté | `AUTRE` |
 
-## 9. API REST [Proposition]
+## 9. API REST (validée le 09/12/2026)
 
 | Verbe | Route | Permission |
 | --- | --- | --- |
@@ -143,7 +145,7 @@ L'API fournit le libellé et la catégorie de chaque action (`libelleAction` et 
 
 Aucune route d'écriture, de modification ou de suppression.
 
-**Export [Proposition]** : un classeur XLSX d'une feuille, avec les filtres appliqués, du plus récent au plus ancien. Colonnes : date et heure (fuseau de l'école), auteur, adresse IP, code et libellé de l'action, entité, identifiant, délibération, objet (`resume`), motif, ancienne valeur, nouvelle valeur. Nom du fichier : école et période, par exemple `journal-audit-SJI-2026-07-01_2026-07-31.xlsx`. Format unique : XLSX. L'export est lui-même journalisé (`JOURNAL_EXPORTE`, avec les filtres et le nombre de lignes).
+**Export** : un classeur XLSX d'une feuille, avec les filtres appliqués, du plus récent au plus ancien. Colonnes : date et heure (fuseau de l'école), auteur, adresse IP, code et libellé de l'action, entité, identifiant, délibération, objet (`resume`), motif, ancienne valeur, nouvelle valeur. Nom du fichier : école et période, par exemple `journal-audit-SJI-2026-07-01_2026-07-31.xlsx`. Format unique : XLSX. L'export est lui-même journalisé (`JOURNAL_EXPORTE`, avec les filtres et le nombre de lignes).
 
 ## 10. Dépendances
 
@@ -173,3 +175,4 @@ Appelé par : tous les modules.
 1. Durée de conservation du journal, au regard de la loi n° 2024/017.
 2. Un auditeur externe (tutelle, inspection) reçoit-il un compte auditeur, ou seulement l'export XLSX ?
 3. ~~Mise en œuvre de la non-effaçabilité en base (droits du rôle PostgreSQL ou déclencheur).~~ Tranchée le 04/12/2026 : déclencheur (section 6).
+4. L'administrateur de la plateforme doit-il consulter les entrées sans école ? L'API le prévoit, mais A8 ne lui accorde que `ECOLE_GERER` : il faudrait lui donner `AUDIT_CONSULTER` et ajuster A8.
