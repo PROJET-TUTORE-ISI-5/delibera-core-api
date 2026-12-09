@@ -149,6 +149,26 @@ class ControleAccesServiceImplTest {
   }
 
   @Test
+  void lAdministrateurDeLaPlateformeConsulteLeJournalSansEcoleSeulement() {
+    // Étant donné un administrateur de la plateforme dont le rôle accorde AUDIT_CONSULTER
+    Role plateforme = mock(Role.class);
+    when(plateforme.getEcoleId()).thenReturn(null);
+    Utilisateur admin = new Utilisateur("admin@plateforme.test", "Ada", "Min", null);
+    ReflectionTestUtils.setField(admin, "id", 2L);
+    when(plateforme.accorde(Permission.ECOLE_GERER)).thenReturn(true);
+    when(plateforme.accorde(Permission.AUDIT_CONSULTER)).thenReturn(true);
+    admin.affecter(plateforme, TypePerimetre.ECOLE, null, LocalDate.of(2026, 1, 1), null);
+    connecter(admin);
+
+    // Quand il consulte le journal de la plateforme, alors c'est permis
+    assertThatCode(() -> controle.verifier(Permission.AUDIT_CONSULTER, null))
+        .doesNotThrowAnyException();
+    // Mais le journal d'une école lui reste fermé (BNF13)
+    assertThatThrownBy(() -> controle.verifier(Permission.AUDIT_CONSULTER, Cible.ecole(SJI)))
+        .isInstanceOf(AccesRefuseException.class);
+  }
+
+  @Test
   void sansUtilisateurConnecteLAccesEstRefuse() {
     assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
     assertThatThrownBy(() -> controle.verifier("PREDELIB_LANCER", Cible.ecole(SJI)))
