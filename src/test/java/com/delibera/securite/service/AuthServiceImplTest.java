@@ -22,6 +22,7 @@ import com.delibera.ecole.service.InfosEcole;
 import com.delibera.notification.domaine.TypeCourriel;
 import com.delibera.notification.service.DemandeCourriel;
 import com.delibera.notification.service.NotificationService;
+import com.delibera.securite.domaine.CanalSession;
 import com.delibera.securite.domaine.EtapeConnexion;
 import com.delibera.securite.domaine.JetonUtilisateur;
 import com.delibera.securite.domaine.SessionUtilisateur;
@@ -106,10 +107,25 @@ class AuthServiceImplTest {
     assertThat(paul.getDerniereConnexion()).isEqualTo(maintenant());
     assertThat(sessionsEnBase).singleElement().satisfies(s -> {
       assertThat(s.getAdresseIp()).isEqualTo("41.202.1.1");
+      assertThat(s.getCanal()).isEqualTo(CanalSession.WEB);
       assertThat(s.getEmpreinteJetonRenouvellement())
           .isEqualTo(JetonsAleatoires.empreinte(resultat.session().jetonRenouvellement()));
     });
     verifierJournal("CONNEXION_REUSSIE");
+  }
+
+  @Test
+  void uneSessionOuverteParLApplicationMobilePorteLeCanalMobile() {
+    // Étant donné une connexion depuis l'application mobile (décision 0008)
+    ResultatConnexion resultat = service.connecter("paul@sji.cm", MOT_DE_PASSE, "41.202.1.1",
+        CanalSession.MOBILE);
+
+    // Alors la session porte le canal MOBILE et le journal le précise
+    assertThat(resultat.estOuverte()).isTrue();
+    assertThat(sessionsEnBase).singleElement()
+        .satisfies(s -> assertThat(s.getCanal()).isEqualTo(CanalSession.MOBILE));
+    verify(audit).journaliser(eq("CONNEXION_REUSSIE"), eq("Utilisateur"), any(), any(),
+        eq("Canal : MOBILE"), any(), any(), any());
   }
 
   @Test
