@@ -154,6 +154,9 @@ Objet de valeur `Cible(ecoleId, cycleId, niveauId, deliberationId)` ; énumérat
 - `nombreComptesActifsEcoleCourante()` (`PARAM_GERER`) : comptes non désactivés de l'école du jeton, pour « Paramétrer son école ».
 - `administrateurInitial(ecoleId)` : le premier compte créé dans l'école (identité, statut, dernière connexion, application enregistrée ou non).
 
+## Noms des auteurs pour M9 (CU11)
+`AnnuaireUtilisateurs.nomsComplets(ids)`, appelée par M9 seulement, après son contrôle de `AUDIT_CONSULTER`, sans route : « Prénom Nom » de chaque compte connu, pour la colonne « Auteur » du journal et de son export. Rien d'autre n'est renvoyé.
+
 ## Rôles (CU16)
 - L'école est celle du jeton (`ContexteEcole`) ; un compte sans école reçoit 403.
 - Rôles visibles : prédéfinis (école nulle) et ceux de l'école ; le rôle qui accorde `ECOLE_GERER` (administrateur de la plateforme) n'est jamais montré ni duplicable (404).
