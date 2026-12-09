@@ -124,8 +124,19 @@ class AuthServiceImplTest {
     assertThat(resultat.estOuverte()).isTrue();
     assertThat(sessionsEnBase).singleElement()
         .satisfies(s -> assertThat(s.getCanal()).isEqualTo(CanalSession.MOBILE));
-    verify(audit).journaliser(eq("CONNEXION_REUSSIE"), eq("Utilisateur"), any(), any(),
-        eq("Canal : MOBILE"), any(), any(), any());
+    verify(audit).journaliserPour(eq(1L), eq("CONNEXION_REUSSIE"), eq("Utilisateur"), eq(1L),
+        eq("Canal : MOBILE"));
+  }
+
+  @Test
+  void uneConnexionEchoueeNAPasDAuteurMaisVisePourtantLeCompte() {
+    // Étant donné un mot de passe incorrect : rien ne prouve qui a fait la tentative
+    assertThatThrownBy(() -> service.connecter("paul@sji.cm", "mauvais", "41.202.1.1"))
+        .isInstanceOf(ExceptionMetier.class);
+
+    // Alors l'entrée vise le compte, sans auteur
+    verify(audit).journaliserPour(org.mockito.ArgumentMatchers.isNull(), eq("CONNEXION_ECHOUEE"),
+        eq("Utilisateur"), eq(1L), eq("Mot de passe incorrect"));
   }
 
   @Test
@@ -157,7 +168,9 @@ class AuthServiceImplTest {
             && d.variables().get("heureFin").equals("10 h 15")
             && d.variables().get("lienMotDePasseOublie")
                 .equals("http://localhost:5173/app/mot-de-passe-oublie")));
-    verifierJournal("COMPTE_VERROUILLE");
+    // Verrouillage journalisé par CompteurEchecs, sans auteur : conséquence des tentatives.
+    verify(audit).journaliser(eq("COMPTE_VERROUILLE"), eq("Utilisateur"), eq(1L), any(), any(),
+        any(), any(), any());
 
     // Pendant le verrouillage, même le bon mot de passe reçoit la réponse neutre, sans compter.
     assertCode(() -> service.connecter("paul@sji.cm", MOT_DE_PASSE, null),
@@ -609,8 +622,8 @@ class AuthServiceImplTest {
   }
 
   private void verifierJournal(String action) {
-    verify(audit, org.mockito.Mockito.atLeastOnce()).journaliser(eq(action), eq("Utilisateur"),
-        any(), any(), any(), any(), any(), any());
+    verify(audit, org.mockito.Mockito.atLeastOnce()).journaliserPour(any(), eq(action),
+        eq("Utilisateur"), any(), any());
   }
 
   private static void assertCode(org.assertj.core.api.ThrowableAssert.ThrowingCallable appel,

@@ -89,6 +89,18 @@ class AuditServiceImplTest {
   }
 
   @Test
+  void lAuteurDonneRemplaceCeluiDuJeton() {
+    // Étant donné une route publique de la connexion : aucun jeton, ou un autre compte
+    connecter("42");
+
+    service.journaliserPour(7L, "CONNEXION_REUSSIE", "Utilisateur", 7L, "Canal : MOBILE");
+
+    JournalAudit entree = entreeEnregistree();
+    assertThat(entree.getUtilisateurId()).isEqualTo(7L);
+    assertThat(entree.getResume()).isEqualTo("Canal : MOBILE");
+  }
+
+  @Test
   void sansContexteLEntreeNAPasDAuteurNiDEcole() {
     service.journaliserHorsTransaction("CONNEXION_ECHOUEE", "Utilisateur", null, null, null,
         null, null, null);
