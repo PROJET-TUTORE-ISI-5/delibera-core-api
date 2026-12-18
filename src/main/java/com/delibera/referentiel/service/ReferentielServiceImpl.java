@@ -2,6 +2,7 @@ package com.delibera.referentiel.service;
 
 import com.delibera.commun.erreur.RessourceIntrouvableException;
 import com.delibera.referentiel.domaine.AnneeAcademique;
+import com.delibera.referentiel.domaine.Classe;
 import com.delibera.referentiel.domaine.Cycle;
 import com.delibera.referentiel.domaine.EC;
 import com.delibera.referentiel.domaine.Enseignement;
@@ -13,6 +14,7 @@ import com.delibera.referentiel.domaine.Specialite;
 import com.delibera.referentiel.domaine.TypeSession;
 import com.delibera.referentiel.domaine.UE;
 import com.delibera.referentiel.repository.AnneeAcademiqueRepository;
+import com.delibera.referentiel.repository.ClasseRepository;
 import com.delibera.referentiel.repository.CycleRepository;
 import com.delibera.referentiel.repository.ECRepository;
 import com.delibera.referentiel.repository.FiliereRepository;
@@ -38,16 +40,16 @@ class ReferentielServiceImpl implements ReferentielService {
   record Depots(CycleRepository cycles, NiveauRepository niveaux,
       AnneeAcademiqueRepository annees, FiliereRepository filieres, UERepository ues,
       ECRepository ecs, MaquetteUERepository maquettes, SessionEvaluationRepository sessions,
-      SpecialiteRepository specialites) {}
+      SpecialiteRepository specialites, ClasseRepository classes) {}
 
   private final Depots depots;
 
   ReferentielServiceImpl(CycleRepository cycles, NiveauRepository niveaux,
       AnneeAcademiqueRepository annees, FiliereRepository filieres, UERepository ues,
       ECRepository ecs, MaquetteUERepository maquettes, SessionEvaluationRepository sessions,
-      SpecialiteRepository specialites) {
+      SpecialiteRepository specialites, ClasseRepository classes) {
     this.depots = new Depots(cycles, niveaux, annees, filieres, ues, ecs, maquettes, sessions,
-        specialites);
+        specialites, classes);
   }
 
   @Override
@@ -172,5 +174,20 @@ class ReferentielServiceImpl implements ReferentielService {
         .sorted(Comparator.comparing((Niveau n) -> n.getCycle().getCode())
             .thenComparingInt(Niveau::getNumero))
         .toList();
+  }
+
+  @Override
+  public List<Filiere> filieres() {
+    return depots.filieres().toutes();
+  }
+
+  @Override
+  public List<Specialite> specialites() {
+    return depots.specialites().toutes();
+  }
+
+  @Override
+  public List<Classe> classes(Long anneeId) {
+    return depots.classes().findByAnneeAcademiqueId(Objects.requireNonNull(anneeId, "anneeId"));
   }
 }

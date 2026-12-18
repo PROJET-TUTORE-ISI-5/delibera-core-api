@@ -10,7 +10,8 @@ final class DocumentationImport {
       + "(UTF-8), seule porte d'entrée des données (BNF11) : modèles téléchargeables, aperçu "
       + "avec correspondance des colonnes et anomalies, puis validation atomique (CU03, CU07). "
       + "Une note n'est jamais écrasée (BNF04). Permission : DONNEES_IMPORTER, ou "
-      + "RATTRAPAGE_SAISIR pour les notes de rattrapage.";
+      + "RATTRAPAGE_SAISIR pour les notes de rattrapage. Consultation des étudiants et des "
+      + "inscriptions annuelles importés : DOSSIER_CONSULTER.";
 
   static final String PROBLEME = "application/problem+json";
 
