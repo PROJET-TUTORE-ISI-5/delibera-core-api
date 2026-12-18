@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import org.hibernate.Hibernate;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -237,6 +238,11 @@ class ReferentielServiceImpl implements ReferentielService {
   @Override
   public List<UE> ues() {
     return depots.ues().findAll();
+  }
+
+  @Override
+  public List<AnneeAcademique> annees() {
+    return depots.annees().findAll(Sort.by("dateDebut"));
   }
 
   @Override

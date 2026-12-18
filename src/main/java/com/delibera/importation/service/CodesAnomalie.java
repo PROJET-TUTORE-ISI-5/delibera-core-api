@@ -14,6 +14,11 @@ final class CodesAnomalie {
   static final String CLASSE_INCONNUE = "CLASSE_INCONNUE";
   static final String SEMESTRE_INCONNU = "SEMESTRE_INCONNU";
   static final String EC_INCONNU = "EC_INCONNU";
+  static final String ANNEE_INCONNUE = "ANNEE_INCONNUE";
+  static final String ANNEE_POSTERIEURE = "ANNEE_POSTERIEURE";
+  static final String ORIGINE_ACQUIS_INVALIDE = "ORIGINE_ACQUIS_INVALIDE";
+  static final String CREDITS_INVALIDES = "CREDITS_INVALIDES";
+  static final String ACQUIS_EXISTANT = "ACQUIS_EXISTANT";
   static final String SESSION_ABSENTE = "SESSION_ABSENTE";
 
   // Valeurs

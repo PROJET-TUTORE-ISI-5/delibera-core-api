@@ -17,8 +17,11 @@ import com.delibera.ecole.domaine.Ecole;
 import com.delibera.ecole.repository.EcoleRepository;
 import com.delibera.importation.domaine.InscriptionPedagogique;
 import com.delibera.importation.domaine.MotifInscriptionEC;
+import com.delibera.importation.domaine.AcquisEC;
 import com.delibera.importation.domaine.Note;
+import com.delibera.importation.domaine.OrigineAcquis;
 import com.delibera.importation.domaine.StatutNote;
+import com.delibera.importation.repository.AcquisECRepository;
 import com.delibera.importation.repository.InscriptionPedagogiqueRepository;
 import com.delibera.importation.repository.NoteRepository;
 import com.delibera.referentiel.domaine.AnneeAcademique;
@@ -120,6 +123,8 @@ class MaquetteImportIntegrationTest {
   private InscriptionPedagogiqueRepository inscriptions;
   @Autowired
   private NoteRepository notesRepository;
+  @Autowired
+  private AcquisECRepository acquisRepository;
   @Autowired
   private JournalAuditRepository journal;
   @Autowired
@@ -291,12 +296,63 @@ class MaquetteImportIntegrationTest {
     });
   }
 
-  /** École fictive : ING1 et ING2 (tronc commun), année ouverte, semestres et sessions. */
+  @Test
+  void lesAcquisDesAnneesAnterieuresSImportentSurLAnneeOuverte() throws Exception {
+    // Étant donné la maquette de l'année ouverte et les étudiants
+    for (String[] fichier : new String[][] {{"MAQUETTE", MAQUETTE},
+        {"ETUDIANTS_INSCRIPTIONS", ETUDIANTS}}) {
+      valider(lireId(televerser(fichier[0], "fichier.csv", fichier[1])
+          .andReturn().getResponse().getContentAsString())).andExpect(status().isOk());
+    }
+
+    // Quand les acquis sont importés : un de l'année clôturée 2025-2026 (sans maquette), une
+    // équivalence de l'année ouverte, des crédits contraires à la maquette de l'année ouverte
+    String acquis = """
+        matricule;code_ec;annee;credits;origine;date_acquisition
+        ETU-0002;EC-ALGO1;2025-2026;4;IMPORT_HISTORIQUE;10/07/2026
+        ETU-0002;EC-PROG1;2026-2027;3;EQUIVALENCE;
+        ETU-0001;EC-ALGO1;2026-2027;5;EQUIVALENCE;
+        """;
+    Long importId = lireId(televerser("ACQUIS", "acquis.csv", acquis)
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.anomalies.length()").value(1))
+        .andExpect(jsonPath("$.anomalies[0].ligne").value(4))
+        .andExpect(jsonPath("$.anomalies[0].code").value("CREDITS_INCOHERENTS"))
+        .andReturn().getResponse().getContentAsString());
+    valider(importId).andExpect(status().isOk()).andExpect(jsonPath("$.importees").value(2));
+
+    // Alors les acquis sont enregistrés, et un second import ne les duplique pas
+    ContexteEcole.executerPour(sji, () -> {
+      assertThat(acquisRepository.findAll())
+          .extracting(a -> a.getEtudiant().getMatricule(), a -> a.getEc().getCodeEC(),
+              a -> a.getAnneeAcademique().getCode(), AcquisEC::getCredits,
+              AcquisEC::getOrigine, AcquisEC::getDateAcquisition, AcquisEC::getImportId)
+          .containsExactlyInAnyOrder(
+              tuple("ETU-0002", "EC-ALGO1", "2025-2026", 4, OrigineAcquis.IMPORT_HISTORIQUE,
+                  LocalDate.of(2026, 7, 10), importId),
+              tuple("ETU-0002", "EC-PROG1", "2026-2027", 3, OrigineAcquis.EQUIVALENCE,
+                  LocalDate.of(2027, 7, 31), importId));
+      return null;
+    });
+    televerser("ACQUIS", "acquis.csv", acquis)
+        .andExpect(jsonPath("$.anomalies[0].code").value("ACQUIS_EXISTANT"))
+        .andExpect(jsonPath("$.anomalies[1].code").value("ACQUIS_EXISTANT"));
+  }
+
+  /**
+   * École fictive : ING1 et ING2 (tronc commun), année 2025-2026 clôturée, année 2026-2027
+   * ouverte avec ses semestres et ses sessions.
+   */
   private Long referentiel() {
     Cycle ing = persister(new Cycle("ING", "Cycle ingénieur"));
     Niveau ing1 = persister(new Niveau("ING1", 1, "Ingénieur 1", false, ing));
     Niveau ing2 = persister(new Niveau("ING2", 2, "Ingénieur 2", false, ing));
     persister(new Filiere("TC", "Tronc commun", ing, List.of(ing1, ing2)));
+    AnneeAcademique anneePrecedente = new AnneeAcademique("2025-2026",
+        LocalDate.of(2025, 10, 1), LocalDate.of(2026, 7, 31));
+    anneePrecedente.ouvrir();
+    anneePrecedente.cloturer();
+    persister(anneePrecedente);
     AnneeAcademique anneeAcademique = new AnneeAcademique("2026-2027",
         LocalDate.of(2026, 10, 1), LocalDate.of(2027, 7, 31));
     anneeAcademique.ouvrir();
