@@ -4,14 +4,17 @@ import com.delibera.referentiel.domaine.AnneeAcademique;
 import com.delibera.referentiel.domaine.Classe;
 import com.delibera.referentiel.domaine.Cycle;
 import com.delibera.referentiel.domaine.EC;
+import com.delibera.referentiel.domaine.Evaluation;
 import com.delibera.referentiel.domaine.Filiere;
 import com.delibera.referentiel.domaine.MaquetteUE;
 import com.delibera.referentiel.domaine.Niveau;
 import com.delibera.referentiel.domaine.Semestre;
 import com.delibera.referentiel.domaine.SessionEvaluation;
 import com.delibera.referentiel.domaine.Specialite;
+import com.delibera.referentiel.domaine.TypeEvaluation;
 import com.delibera.referentiel.domaine.TypeSession;
 import com.delibera.referentiel.domaine.UE;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -70,6 +73,19 @@ public interface ReferentielService {
 
   /** @throws com.delibera.commun.erreur.RessourceIntrouvableException session non définie */
   SessionEvaluation session(Long anneeId, TypeSession type);
+
+  /** Sessions de l'année (normale, rattrapage), sans erreur si aucune n'est définie (M5). */
+  List<SessionEvaluation> sessions(Long anneeId);
+
+  /**
+   * Évaluation existante de ce type, de cette session et de ce libellé, ou créée (décision
+   * 0010) ; la date d'une évaluation existante n'est pas modifiée. Appelée par l'import des
+   * notes (M5), qui tient déjà le type et la session.
+   *
+   * @throws com.delibera.commun.erreur.RegleMetierException {@code EVALUATION_INCOHERENTE}
+   */
+  Evaluation evaluation(TypeEvaluation type, SessionEvaluation session, String libelle,
+      LocalDate date);
 
   // --- Par identifiant, pour M4 (règles et paramètres) ---
 

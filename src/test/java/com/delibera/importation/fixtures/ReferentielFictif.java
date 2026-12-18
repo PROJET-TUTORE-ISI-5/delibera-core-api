@@ -11,7 +11,9 @@ import com.delibera.referentiel.domaine.MaquetteUE.DefinitionTypeEvaluation;
 import com.delibera.referentiel.domaine.NatureEvaluation;
 import com.delibera.referentiel.domaine.Niveau;
 import com.delibera.referentiel.domaine.Semestre;
+import com.delibera.referentiel.domaine.SessionEvaluation;
 import com.delibera.referentiel.domaine.Specialite;
+import com.delibera.referentiel.domaine.TypeSession;
 import com.delibera.referentiel.domaine.UE;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -42,8 +44,15 @@ public final class ReferentielFictif {
   public final EC ecAlgo = avecId(new EC("EC-ALGO1", "Algorithmique"), 71L);
   public final EC ecProg = avecId(new EC("EC-PROG1", "Programmation"), 72L);
 
-  /** UE-INF1 programmée en ING1, S1, pour TC : EC-ALGO1 (CC 40, SN 60) et EC-PROG1 (SN 100). */
+  /**
+   * UE-INF1 programmée en ING1, S1, pour TC : EC-ALGO1 (CC 40, SN 60, types 93 et 94) et EC-PROG1
+   * (SN 100 et rattrapage, types 95 et 96).
+   */
   public final MaquetteUE maquetteInfo = maquetteInfo();
+  public final SessionEvaluation sessionNormale = avecId(new SessionEvaluation(annee,
+      TypeSession.NORMALE, LocalDate.of(2027, 1, 10), LocalDate.of(2027, 1, 31)), 111L);
+  public final SessionEvaluation sessionRattrapage = avecId(new SessionEvaluation(annee,
+      TypeSession.RATTRAPAGE, LocalDate.of(2027, 2, 10), LocalDate.of(2027, 2, 20)), 112L);
 
   private MaquetteUE maquetteInfo() {
     MaquetteUE maquette = avecId(new MaquetteUE(ueInfo, ing1, s1, true, List.of(tc), List.of(),
@@ -52,10 +61,18 @@ public final class ReferentielFictif {
                 new DefinitionTypeEvaluation(NatureEvaluation.CC, "CC", new BigDecimal("40")),
                 new DefinitionTypeEvaluation(NatureEvaluation.SN, "SN", new BigDecimal("60")))),
             new DefinitionEnseignement(ecProg, 3, List.of(
-                new DefinitionTypeEvaluation(NatureEvaluation.SN, "SN", new BigDecimal("100")))))),
+                new DefinitionTypeEvaluation(NatureEvaluation.SN, "SN", new BigDecimal("100")),
+                new DefinitionTypeEvaluation(NatureEvaluation.RAT, "Rattrapage",
+                    new BigDecimal("100")))))),
         81L);
     avecId(maquette.getEnseignements().get(0), 91L);
     avecId(maquette.getEnseignements().get(1), 92L);
+    long id = 93L;
+    for (var enseignement : maquette.getEnseignements()) {
+      for (var type : enseignement.getTypesEvaluation()) {
+        avecId(type, id++);
+      }
+    }
     return maquette;
   }
 
