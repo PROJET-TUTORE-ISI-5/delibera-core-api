@@ -23,6 +23,7 @@
         <springdoc.version>3.1.1</springdoc.version>
         <mapstruct.version>1.6.3</mapstruct.version>
         <fastexcel.version>0.19.0</fastexcel.version>
+        <commons-csv.version>1.14.1</commons-csv.version>
         <jacoco.version>0.8.14</jacoco.version>
     </properties>
 
@@ -98,6 +99,18 @@
             <version>${fastexcel.version}</version>
         </dependency>
 
+        <!-- Lecture des fichiers importés (M5, décision 0010) : XLSX en flux, CSV UTF-8 -->
+        <dependency>
+            <groupId>org.dhatim</groupId>
+            <artifactId>fastexcel-reader</artifactId>
+            <version>${fastexcel.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-csv</artifactId>
+            <version>${commons-csv.version}</version>
+        </dependency>
+
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-configuration-processor</artifactId>
@@ -133,12 +146,6 @@
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>testcontainers-postgresql</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.dhatim</groupId>
-            <artifactId>fastexcel-reader</artifactId>
-            <version>${fastexcel.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>

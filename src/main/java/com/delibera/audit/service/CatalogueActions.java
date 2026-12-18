@@ -68,6 +68,7 @@ final class CatalogueActions {
     autre("PARAMETRES_ACTIVES", "Paramètres activés");
     autre("PARAMETRES_ARCHIVES", "Paramètres archivés");
     // M5 – Import
+    note("IMPORT_ANALYSE", "Fichier analysé (aperçu)");
     note("IMPORT_VALIDE", "Import validé");
     note("IMPORT_REFUSE", "Import refusé");
     note("NOTE_REMPLACEE", "Note remplacée");
