@@ -1,6 +1,7 @@
 package com.delibera.referentiel.repository;
 
 import com.delibera.referentiel.domaine.Filiere;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -30,6 +31,11 @@ public interface FiliereRepository extends JpaRepository<Filiere, Long> {
 
   @EntityGraph(attributePaths = "cycle")
   Page<Filiere> findByCycleId(Long cycleId, Pageable page);
+
+  /** Toutes les filières de l'école, avec leur cycle et leurs niveaux (import, M5). */
+  @EntityGraph(attributePaths = {"cycle", "niveaux"})
+  @Query("select f from Filiere f")
+  List<Filiere> toutes();
 
   boolean existsByCode(String code);
 

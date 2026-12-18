@@ -24,7 +24,8 @@ public enum TypeDonneesImport {
           obligatoire("niveau", "Code du niveau", "ING1", "code_niveau"),
           obligatoire("filiere", "Code de la filière", "TC", "code_filiere"),
           facultative("specialite", "Code de la spécialité", "", "code_specialite"),
-          facultative("classe", "Code de la classe", "ING1-A", "code_classe"),
+          facultative("classe", "Libellé de la classe, défini pour l'année dans le "
+              + "référentiel", "ING1-A", "code_classe", "libelle_classe"),
           obligatoire("statut", "NOUVEAU, PASSANT ou REDOUBLANT", "NOUVEAU",
               "statut_inscription"),
           facultative("date_inscription", "Date d'inscription (AAAA-MM-JJ)", "2026-10-01"))),

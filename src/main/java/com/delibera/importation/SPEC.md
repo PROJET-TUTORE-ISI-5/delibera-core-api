@@ -313,3 +313,9 @@ Tranchées le 18/12/2026 (décision [0009](../../../../../../docs/decisions/0009
 Découverte pendant le socle (18/12/2026), à trancher :
 
 5. CU03 exige une année `OUVERTE`, mais son scénario alternatif accepte un « fichier d'une année antérieure » (acquis, crédits cumulés). Le socle exige pour l'instant une année ouverte pour tous les types : faut-il accepter le type `ACQUIS` sur une année clôturée ou archivée ?
+
+Découvertes pendant le lot 2 (18/12/2026), à trancher (choix provisoires dans le README) :
+
+6. Un étudiant déjà connu revient avec un autre nom ou prénom : faut-il corriger son nom (et comment le journaliser), ou signaler la ligne ? Provisoirement, la ligne est signalée `ETUDIANT_DIFFERENT` et l'étudiant n'est pas modifié.
+7. Une inscription annuelle existe déjà pour l'étudiant et l'année : faut-il permettre à un import de la corriger (changement de filière, de classe), tant qu'aucune note n'y est rattachée ? Provisoirement, la ligne est signalée `INSCRIPTION_EXISTANTE`.
+8. `GET /etudiants` ne vérifie que `DOSSIER_CONSULTER` : un utilisateur limité à un niveau voit tous les étudiants de l'école. Faut-il restreindre la recherche aux étudiants inscrits dans son périmètre ?

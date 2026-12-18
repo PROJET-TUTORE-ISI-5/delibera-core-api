@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import com.delibera.referentiel.domaine.Cycle;
 import com.delibera.referentiel.domaine.Niveau;
 import com.delibera.referentiel.repository.AnneeAcademiqueRepository;
+import com.delibera.referentiel.repository.ClasseRepository;
 import com.delibera.referentiel.repository.CycleRepository;
 import com.delibera.referentiel.repository.ECRepository;
 import com.delibera.referentiel.repository.FiliereRepository;
@@ -33,7 +34,7 @@ class ReferentielServiceImplTest {
     service = new ReferentielServiceImpl(cycles, niveaux, mock(AnneeAcademiqueRepository.class),
         mock(FiliereRepository.class), mock(UERepository.class), mock(ECRepository.class),
         mock(MaquetteUERepository.class), mock(SessionEvaluationRepository.class),
-        mock(SpecialiteRepository.class));
+        mock(SpecialiteRepository.class), mock(ClasseRepository.class));
   }
 
   @Test
