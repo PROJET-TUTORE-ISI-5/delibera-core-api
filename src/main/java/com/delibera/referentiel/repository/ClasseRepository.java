@@ -2,6 +2,7 @@ package com.delibera.referentiel.repository;
 
 import com.delibera.referentiel.domaine.Classe;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -20,6 +21,10 @@ public interface ClasseRepository extends JpaRepository<Classe, Long> {
   @Query("select c from Classe c where (:anneeId is null or c.anneeAcademique.id = :anneeId) "
       + "and (:niveauId is null or c.niveau.id = :niveauId)")
   Page<Classe> rechercher(Long anneeId, Long niveauId, Pageable page);
+
+  /** Classes d'une année, avec ce qu'il faut pour contrôler une inscription (import, M5). */
+  @EntityGraph(attributePaths = {"anneeAcademique", "niveau", "filiere", "specialite"})
+  List<Classe> findByAnneeAcademiqueId(Long anneeId);
 
   boolean existsByAnneeAcademiqueIdAndLibelle(Long anneeId, String libelle);
 

@@ -1,6 +1,7 @@
 package com.delibera.referentiel.service;
 
 import com.delibera.referentiel.domaine.AnneeAcademique;
+import com.delibera.referentiel.domaine.Classe;
 import com.delibera.referentiel.domaine.Cycle;
 import com.delibera.referentiel.domaine.EC;
 import com.delibera.referentiel.domaine.Filiere;
@@ -91,4 +92,15 @@ public interface ReferentielService {
 
   /** Niveaux de l'école, avec leur cycle, dans l'ordre des cycles puis des numéros. */
   List<Niveau> niveaux();
+
+  // --- Listes complètes, pour rattacher les lignes d'un fichier importé (M5) ---
+
+  /** Filières de l'école, avec leur cycle et les niveaux qu'elles couvrent. */
+  List<Filiere> filieres();
+
+  /** Spécialités de l'école, avec leur filière. */
+  List<Specialite> specialites();
+
+  /** Classes de l'année, avec leur niveau, leur filière et leur spécialité. */
+  List<Classe> classes(Long anneeId);
 }

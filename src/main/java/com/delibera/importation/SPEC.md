@@ -3,6 +3,7 @@
 > **Sources** : cahier d'analyse v2.3 (§3.4 CU03 et CU07, §4.1, §4.2.2, §4.2.4, §4.2.7, §5.5, §5.9), cahier de conception (version en ligne de fin novembre 2026 : §2.2, §2.3, §6.1.3, §6.1.5, §6.1.8), cahier des charges technique (BF05, BF11, BNF04, BNF11).
 > **Maquettes Figma** : [Écrans – Import des données](https://www.figma.com/design/XkXJyz4XoZqoxzj0nhNqJz/Delibera?node-id=122-14419) · [Rattrapage – saisie des notes (section « Préparation et clôture »)](https://www.figma.com/design/XkXJyz4XoZqoxzj0nhNqJz/Delibera?node-id=133-18472).
 > **Prototype Figma** : [import des notes → pré-délibération](https://www.figma.com/proto/XkXJyz4XoZqoxzj0nhNqJz/Delibera?node-id=122-14421&starting-point-node-id=122%3A14421).
+> État de l'implémentation : [`README.md`](README.md).
 > Ce fichier est la référence pour développer le module. Les éléments marqués **[Proposition]** ne figurent pas dans les cahiers : faites-les valider par l'équipe avant de les implémenter.
 
 ## 1. Rôle
@@ -32,6 +33,7 @@ Paquetage : `com.delibera.importation`. Le nom n'est pas `import`, mot réservé
 | --- | --- | --- |
 | CU03 Importer les données | Gestionnaire académique | `DONNEES_IMPORTER` (périmètre : le niveau ou le cycle des données) |
 | CU07 Saisir les résultats de rattrapage | Gestionnaire académique | `RATTRAPAGE_SAISIR` (périmètre : le niveau) |
+| Saisir ou corriger une note à la main | Gestionnaire académique | `NOTE_SAISIR` (périmètre : le niveau) ; `RATTRAPAGE_SAISIR` pour une note RAT (décision 0009) |
 | Consulter étudiants et inscriptions | Gestionnaire, jury, auditeur | `DOSSIER_CONSULTER` **[Proposition]** |
 
 ## 4. Cas d'utilisation
@@ -49,6 +51,8 @@ Paquetage : `com.delibera.importation`. Le nom n'est pas `import`, mot réservé
   - Fichier d'une année antérieure : les données sont rattachées à cette année, pour les crédits cumulés.
   - Format non reconnu : refus, avec proposition du modèle à télécharger.
   - Même fichier déjà importé (même empreinte SHA-256) : signalé au gestionnaire.
+  - Note pour une délibération clôturée : ligne rejetée (anomalie `DELIBERATION_CLOTUREE`). La note ne peut être corrigée qu'après réouverture de la délibération (CU14) (décision 0009).
+  - Aperçu non validé dans les 24 heures : l'import en attente est supprimé ; le gestionnaire téléverse à nouveau le fichier (décision 0009).
 - **Postcondition** : données enregistrées avec leur fichier source ; aucune note écrasée ; rapport disponible.
 
 ### CU07 – Saisir les résultats de rattrapage
@@ -64,6 +68,14 @@ Paquetage : `com.delibera.importation`. Le nom n'est pas `import`, mot réservé
   - Délibération en séance ou clôturée : **import refusé**. Une correction passe par une réclamation (CU14).
 - **Effet au calcul** : à la pré-délibération, chaque note RAT remplace la SN de son EC (mode `REMPLACE_SN`, algorithme A3).
 
+### Saisie manuelle d'une note (décision 0009)
+
+- **Acteur** : gestionnaire académique, avec `NOTE_SAISIR` (`RATTRAPAGE_SAISIR` pour une note RAT).
+- **Préconditions** : l'étudiant est inscrit à l'enseignement de l'évaluation ; la délibération du niveau n'est pas clôturée (ou elle a été rouverte, CU14). Pour une note RAT, les préconditions de CU07 s'appliquent.
+- **Scénario principal** : le gestionnaire choisit l'étudiant et l'évaluation, saisit la valeur et le statut. Le système applique les contrôles d'une ligne d'import (section 7) et enregistre une note d'origine `SAISIE`.
+- **Correction** : s'il existe déjà une note active pour cette évaluation, elle n'est jamais modifiée : `remplacerPar` la désactive et la relie à la nouvelle (BNF04), et le remplacement est journalisé (`NOTE_REMPLACEE`).
+- **Refus** : délibération clôturée sans réouverture (`DELIBERATION_CLOTUREE`).
+
 ## 5. Types de données importables
 
 | `TypeDonneesImport` | Contenu | Entités alimentées |
@@ -75,7 +87,7 @@ Paquetage : `com.delibera.importation`. Le nom n'est pas `import`, mot réservé
 | `NOTES_RATTRAPAGE` | Notes RAT de la session de rattrapage (CU07) | `Evaluation` (M3), `Note` |
 | `ACQUIS` | EC acquis les années antérieures, et équivalences accordées | `AcquisEC` |
 
-Les colonnes reprennent la structure des tables de Saint Jean (`data`, `evaluation`, `type_evaluation`, `enseignement`), pour qu'un simple export suffise. Les codes métier (`matricule`, `codeUE`, `codeEC`, codes de niveau et de filière) servent de clés de rattachement. Le format exact des modèles reste à fixer à partir d'exports anonymisés.
+Les colonnes reprennent la structure des tables de Saint Jean (`data`, `evaluation`, `type_evaluation`, `enseignement`), pour qu'un simple export suffise. Les codes métier (`matricule`, `codeUE`, `codeEC`, codes de niveau et de filière) servent de clés de rattachement. **Modèles provisoires (décision 0009)** : l'équipe fixe les colonnes de chaque modèle sans attendre les exports de SJI ; l'écran de correspondance des colonnes absorbe les écarts. Les modèles seront ajustés à la réception des exports anonymisés.
 
 ## 6. Modèle de données
 
@@ -90,6 +102,8 @@ Toutes les entités héritent de `EntiteEcole`.
 | `dateImport` | `LocalDateTime` | |
 | `nbLignes`, `nbAnomalies` | `int` | |
 | `empreinteSha256` | `String` | Signale un second import du même fichier |
+| `contenu` | `byte[]` (`BYTEA`) | Fichier en attente entre l'aperçu et la validation ; effacé après validation (décision 0009) |
+| `statut` | `StatutImport` (`EN_ATTENTE`, `VALIDE`) | Un import `EN_ATTENTE` de plus de 24 heures est supprimé (décision 0009) |
 
 Méthodes : `valider() : RapportImport`, `rapport() : RapportImport`.
 
@@ -121,6 +135,8 @@ Associations :
 ### InscriptionPedagogique
 
 `motif : MotifInscriptionEC` (`NORMAL`, `DETTE`), `getNotesActives() : List<Note>`. Elle porte sur un `Enseignement`, reçoit des `Note` et peut rattraper une `Dette` (M6).
+
+**Lien vers la dette (décision 0010)** : colonne `dette_id` nullable, **sans clé étrangère** tant que M6 n'existe pas. Une inscription de motif `DETTE` est acceptée sans contrôle du lien ; M6 ajoutera la contrainte et reliera les inscriptions déjà importées.
 
 ### Note
 
@@ -210,13 +226,19 @@ public interface ImportService {
     ApercuImport analyser(MultipartFile fichier, TypeDonneesImport type, Long anneeId);
     RapportImport importer(Long importId, Map<String, String> colonnes, Set<Integer> lignesExclues);
 }
+
+// Saisie manuelle (décision 0009) [Proposition] pour la signature
+public interface SaisieNoteService {
+    NoteResume saisir(Long inscriptionPedagogiqueId, Long evaluationId, BigDecimal valeur, StatutNote statut);
+}
 ```
 
 - `ApercuImport` (`record`) : identifiant de l'import, colonnes détectées, correspondance proposée, premières lignes, anomalies déjà détectées, empreinte déjà connue ou non.
 - `RapportImport` (`record`) : lignes lues, importées et exclues, liste des anomalies (ligne, colonne, code, message).
-- Le fichier téléversé reste en attente entre `analyser` et `importer`. Sa durée de conservation, et l'endroit où il est stocké, restent à préciser **[Proposition]**.
+- Le fichier téléversé reste en attente entre `analyser` et `importer` : son contenu est stocké en base (`ImportFichier.contenu`), isolé par école. Une tâche planifiée (`@Scheduled`) supprime les imports en attente depuis plus de 24 heures ; après validation, le contenu est effacé et seules les métadonnées restent (décision 0009).
 - Tout l'import d'un fichier est **atomique** : soit toutes les lignes retenues sont enregistrées, soit aucune.
-- Lecture : Apache POI 5 pour `.xlsx`, Apache Commons CSV pour `.csv` (UTF-8). Ces dépendances sont à ajouter au `pom.xml` avec l'accord de l'équipe.
+- Lecture (décision 0010) : `org.dhatim:fastexcel-reader` pour `.xlsx` (déjà présent en portée `test`, passé en portée par défaut), Apache Commons CSV pour `.csv` (UTF-8, BOM toléré, séparateur `;` ou `,` détecté). Pas d'Apache POI.
+- Les évaluations des notes sont obtenues par `ReferentielService.evaluation(...)` (M3), qui renvoie l'évaluation existante ou la crée (décision 0010).
 
 **[Proposition]** Service de lecture utilisé par M6 et M7 :
 
@@ -236,6 +258,7 @@ public interface InscriptionService {
 | POST | `/api/v1/imports` (multipart : `fichier`, `type`, `anneeId`) → aperçu | `DONNEES_IMPORTER` (`RATTRAPAGE_SAISIR` pour `NOTES_RATTRAPAGE`) |
 | POST | `/api/v1/imports/{id}/validation` (correspondance, lignes exclues) → rapport | Idem |
 | GET | `/api/v1/imports`, `/api/v1/imports/{id}` | Idem |
+| POST | `/api/v1/notes` (inscription pédagogique, évaluation, valeur, statut) → note créée | `NOTE_SAISIR` (`RATTRAPAGE_SAISIR` pour une note RAT) (décision 0009) |
 | GET | `/api/v1/etudiants`, `/api/v1/etudiants/{id}` | `DOSSIER_CONSULTER` |
 | GET | `/api/v1/inscriptions-annuelles?anneeId=&niveauId=` | `DOSSIER_CONSULTER` |
 
@@ -245,15 +268,15 @@ Taille maximale d'un fichier : 10 Mo (`spring.servlet.multipart` dans `applicati
 
 | Vers | Pour |
 | --- | --- |
-| M3 Référentiel | Résoudre les codes (niveaux, filières, UE, EC, évaluations, sessions) ; créer la maquette importée |
-| M7 Délibération | Savoir si la délibération du niveau est en séance ou clôturée (refus de CU07) **[Proposition]** |
+| M3 Référentiel | Résoudre les codes (niveaux, filières, UE, EC, sessions) ; trouver ou créer les évaluations (`ReferentielService.evaluation`, décision 0010) ; créer la maquette importée |
+| M7 Délibération | Savoir si la délibération du niveau est en séance ou clôturée (refus de CU07, des notes après clôture et de la saisie manuelle, décision 0009). Tant que M7 n'existe pas, aucune délibération n'est clôturée. |
 | M9 Audit | Chaque import, et chaque note remplacée |
 
 Appelé par : M6 (inscriptions, notes, acquis : lecture) et M7 (population de la délibération ; acquis créés à la clôture).
 
 ## 11. Journal d'audit
 
-`IMPORT_ANALYSE`, `IMPORT_VALIDE` (type, fichier, empreinte, lignes et anomalies), `NOTE_REMPLACEE` (ancienne et nouvelle valeur, BNF03), `IMPORT_REFUSE` **[Proposition]**.
+`IMPORT_ANALYSE`, `IMPORT_VALIDE` (type, fichier, empreinte, lignes et anomalies), `NOTE_SAISIE` (saisie manuelle d'une première note, décision 0009), `NOTE_REMPLACEE` (ancienne et nouvelle valeur, origine `IMPORT` ou `SAISIE`, BNF03), `IMPORT_REFUSE` **[Proposition]**.
 
 ## 12. Tests d'acceptation
 
@@ -272,12 +295,27 @@ Appelé par : M6 (inscriptions, notes, acquis : lecture) et M7 (population de la
   - délibération en séance : import refusé ;
   - note RAT sur un EC validé en session normale : ligne signalée.
 - Une seule inscription annuelle par étudiant et par année.
+- Note d'une délibération clôturée : ligne rejetée (`DELIBERATION_CLOTUREE`) ; acceptée après réouverture (décision 0009).
+- Import en attente depuis plus de 24 heures : supprimé par la purge ; son identifiant n'est plus validable. Après validation, `contenu` est vide (décision 0009).
+- Saisie manuelle : sans `NOTE_SAISIR`, 403 ; correction d'une note existante : l'ancienne reste en base, inactive, reliée à la nouvelle d'origine `SAISIE` ; refus si la délibération est clôturée (décision 0009).
 - Un `AcquisEC` déjà présent pour un étudiant et un EC n'est pas dupliqué (T10).
 - Isolation : un import de SJI ne peut rattacher aucune ligne à un objet de SJM, même avec un code identique.
 
 ## 13. Questions ouvertes
 
-1. Exports anonymisés des tables de SJI (`data`, `evaluation`, `type_evaluation`, `enseignement`), pour fixer les colonnes des modèles.
-2. Où et combien de temps conserver le fichier téléversé entre l'aperçu et la validation ?
-3. Une note corrigée par import après une délibération clôturée : refusée hors réouverture (CU14) ?
-4. Saisie manuelle de notes (`OrigineNote.SAISIE`) : quel cas d'utilisation la permet ?
+Tranchées le 18/12/2026 (décision [0009](../../../../../../docs/decisions/0009-import-modeles-fichier-cloture-saisie.md)) :
+
+1. ~~Exports anonymisés des tables de SJI pour fixer les colonnes des modèles.~~ Modèles provisoires, ajustés à la réception des exports (les exports restent à demander aux scolarités).
+2. ~~Où et combien de temps conserver le fichier téléversé ?~~ En base (`BYTEA`), 24 heures.
+3. ~~Note corrigée par import après une délibération clôturée ?~~ Refusée, sauf réouverture (CU14).
+4. ~~Saisie manuelle de notes : quel cas d'utilisation ?~~ Toute correction, avec la permission `NOTE_SAISIR`.
+
+Découverte pendant le socle (18/12/2026), à trancher :
+
+5. CU03 exige une année `OUVERTE`, mais son scénario alternatif accepte un « fichier d'une année antérieure » (acquis, crédits cumulés). Le socle exige pour l'instant une année ouverte pour tous les types : faut-il accepter le type `ACQUIS` sur une année clôturée ou archivée ?
+
+Découvertes pendant le lot 2 (18/12/2026), à trancher (choix provisoires dans le README) :
+
+6. Un étudiant déjà connu revient avec un autre nom ou prénom : faut-il corriger son nom (et comment le journaliser), ou signaler la ligne ? Provisoirement, la ligne est signalée `ETUDIANT_DIFFERENT` et l'étudiant n'est pas modifié.
+7. Une inscription annuelle existe déjà pour l'étudiant et l'année : faut-il permettre à un import de la corriger (changement de filière, de classe), tant qu'aucune note n'y est rattachée ? Provisoirement, la ligne est signalée `INSCRIPTION_EXISTANTE`.
+8. `GET /etudiants` ne vérifie que `DOSSIER_CONSULTER` : un utilisateur limité à un niveau voit tous les étudiants de l'école. Faut-il restreindre la recherche aux étudiants inscrits dans son périmètre ?
