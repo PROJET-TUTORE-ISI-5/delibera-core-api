@@ -1,6 +1,8 @@
 # CI/CD de l'API Delibera, déployée en conteneurs (infrastructure Terraform : dépôt PROJET-TUTORE-ISI-5/infra)
 #
-#  - push sur main ou develop, demande de fusion vers main ou develop :
+#  - demande de fusion vers main ou develop : compilation, tests unitaires et d'intégration
+#      (Testcontainers), couverture ; pas d'image Docker
+#  - push sur main ou develop :
 #      1. compilation, tests unitaires et d'intégration (Testcontainers), couverture
 #      2. image Docker, puis test de fumée : l'image démarre avec PostgreSQL grâce à
 #         deploy/compose.prod.yaml (profils prod,docker, migrations Flyway, /actuator/health, 401 sur /api/v1)
@@ -78,6 +80,8 @@ jobs:
   image:
     name: Image Docker
     needs: build
+    # Pas d'image sur une demande de fusion : elle est construite et testée après la fusion (push)
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -86,7 +90,7 @@ jobs:
     outputs:
       image: ${{ steps.noms.outputs.image }}
     env:
-      PUBLIER: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+      PUBLIER: ${{ github.ref == 'refs/heads/main' }}
     steps:
       - name: Récupérer le code
         uses: actions/checkout@v7
