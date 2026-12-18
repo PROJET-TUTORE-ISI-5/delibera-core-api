@@ -30,9 +30,9 @@ import org.springframework.stereotype.Component;
  *
  * <p>Chaque ligne inscrit un étudiant, déjà inscrit pour l'année, à l'enseignement d'un EC de la
  * maquette de cette année. Motif {@code NORMAL} : l'enseignement de son niveau, ouvert à sa
- * filière et à sa spécialité. Motif {@code DETTE} : l'enseignement de cet EC dans l'année, de
- * préférence hors de son niveau ; le lien à la dette viendra avec M6 (décision 0010). Une
- * inscription existante n'est jamais modifiée.
+ * filière et à sa spécialité. Motif {@code DETTE} : l'enseignement de cet EC dans un niveau
+ * antérieur du même cycle ; le lien à la dette viendra avec M6 (décision 0010). Une inscription
+ * existante n'est jamais modifiée.
  */
 @Component
 class TraitementInscriptionsPedagogiques implements TraitementImport {
@@ -136,17 +136,19 @@ class TraitementInscriptionsPedagogiques implements TraitementImport {
           .filter(e -> InscriptionPedagogique.suitNormalement(inscription, e.getMaquetteUE()))
           .toList();
     } else {
-      List<Enseignement> horsNiveau = deLEc.stream()
-          .filter(e -> !e.getMaquetteUE().getNiveau().getId()
-              .equals(inscription.getNiveau().getId()))
+      candidats = deLEc.stream()
+          .filter(e -> InscriptionPedagogique.niveauAnterieur(e.getMaquetteUE().getNiveau(),
+              inscription.getNiveau()))
           .toList();
-      candidats = horsNiveau.isEmpty() ? deLEc : horsNiveau;
     }
     if (candidats.isEmpty()) {
-      controle.anomalie(CODE_EC, CodesAnomalie.ENSEIGNEMENT_INTROUVABLE, "L'EC " + codeEc
-          + " n'est pas programmé pour le niveau " + inscription.getNiveau().getCode()
-          + ", la filière " + inscription.getFiliere().getCode()
-          + " et la spécialité de l'étudiant.");
+      String message = motif == MotifInscriptionEC.NORMAL
+          ? "L'EC " + codeEc + " n'est pas programmé pour le niveau "
+              + inscription.getNiveau().getCode() + ", la filière "
+              + inscription.getFiliere().getCode() + " et la spécialité de l'étudiant."
+          : "L'EC " + codeEc + " n'est programmé cette année dans aucun niveau antérieur à "
+              + inscription.getNiveau().getCode() + ".";
+      controle.anomalie(CODE_EC, CodesAnomalie.ENSEIGNEMENT_INTROUVABLE, message);
       return Optional.empty();
     }
     if (candidats.size() > 1) {
