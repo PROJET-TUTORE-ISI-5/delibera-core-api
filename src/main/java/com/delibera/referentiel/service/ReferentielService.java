@@ -112,6 +112,9 @@ public interface ReferentielService {
 
   // --- Listes complètes, pour rattacher les lignes d'un fichier importé (M5) ---
 
+  /** Années académiques de l'école, de la plus ancienne à la plus récente. */
+  List<AnneeAcademique> annees();
+
   /** Filières de l'école, avec leur cycle et les niveaux qu'elles couvrent. */
   List<Filiere> filieres();
 

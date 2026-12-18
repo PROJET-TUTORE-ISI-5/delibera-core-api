@@ -121,13 +121,13 @@ Il concerne une `InscriptionPedagogique`. Il peut être visé par des `OptionRel
 
 ## 6. Règles de calcul
 
-- **Nombres** : `BigDecimal`, deux décimales, `RoundingMode.HALF_UP` **une seule fois**, à la fin du calcul de chaque note d'EC (A3). Moyennes d'UE et moyenne annuelle : même règle **[Proposition]**.
+- **Nombres** : `BigDecimal`, deux décimales, `RoundingMode.HALF_UP` **une seule fois**, à la fin du calcul de chaque note d'EC (A3). Moyennes d'UE et moyenne annuelle : même règle (décision 0013).
 - **Rattrapage** : avec `REMPLACE_SN`, la note RAT remplace la SN **dans tous les cas**, même si elle est plus basse. Avec `MEILLEURE_NOTE`, on garde la meilleure des deux.
 - **Note éliminatoire** : un EC dont la note est strictement inférieure à `noteEliminatoire` empêche la validation de son UE.
 - **Capitalisation** : une UE validée donne tous ses crédits ; sinon, seuls ses EC validés sont crédités, si `capitalisationEC` est vrai.
 - **UE incomplète** (l'étudiant ne suit qu'une partie de ses EC, en reprise de dette) : jamais validée en bloc ; seuls ses EC validés sont crédités.
 - **Un EC n'est crédité qu'une fois** (T10) : un EC déjà présent dans `AcquisEC` est ignoré.
-- **Dette reprise et validée** : elle augmente les crédits cumulés et disparaît des dettes, **sans compter dans les crédits annuels** du nouveau niveau (à confirmer avec SJI et SJM).
+- **Dette reprise et validée** : elle augmente les crédits cumulés et disparaît des dettes, **sans compter dans les crédits annuels** du nouveau niveau (décision 0013).
 - **Crédits cumulés** : somme des acquis du cycle, plus les nouveaux EC acquis.
 
 ### Contraintes d'intégrité
@@ -193,8 +193,8 @@ FONCTION valeurPourCalcul(n, p)
   SELON n.statut
     PRESENT         : RETOURNER n.valeur
     ABSENT          : RETOURNER SI p.traitementAbsence = ZERO ALORS 0 SINON INCOMPLET
-    ABSENT_JUSTIFIE : RETOURNER INCOMPLET                                // a confirmer avec les ecoles
-    FRAUDE          : RETOURNER 0                                        // a confirmer avec les ecoles
+    ABSENT_JUSTIFIE : RETOURNER INCOMPLET                                // decision 0013
+    FRAUDE          : RETOURNER 0                                        // decision 0013
     DISPENSE        : RETOURNER DISPENSE                                 // retiree, poids redistribue
 FIN
 ```
@@ -387,8 +387,10 @@ T08 (décision du jury auditée) et T09 (règle historique identifiable) se test
 
 ## 13. Questions ouvertes
 
-1. Traitement de `ABSENT_JUSTIFIE` (incomplet ?) et de `FRAUDE` (zéro ?) : à confirmer avec les écoles.
-2. Une dette reprise et validée doit-elle compter dans les crédits annuels du nouveau niveau ? (Choix actuel : non, seulement au cumul.)
-3. Valeurs de `modeMoyenne`, `combinaisonCC` et `traitementAbsence` pour SJI et SJM.
-4. Arrondi des moyennes d'UE et de la moyenne annuelle : même règle que les notes d'EC ?
+Questions 1 à 4 tranchées le 18/12/2026 (décision [0013](../../../../../../docs/decisions/0013-acquis-et-regles-de-calcul.md)) :
+
+1. ~~Traitement de `ABSENT_JUSTIFIE` (incomplet ?) et de `FRAUDE` (zéro ?) : à confirmer avec les écoles.~~ Absence justifiée : EC incomplet ; fraude : 0.
+2. ~~Une dette reprise et validée doit-elle compter dans les crédits annuels du nouveau niveau ? (Choix actuel : non, seulement au cumul.)~~ Non, au cumul seulement.
+3. Valeurs de `modeMoyenne`, `combinaisonCC` et `traitementAbsence` pour SJI et SJM. **Provisoirement** : `PONDEREE_PAR_CREDITS`, `MOYENNE`, `ZERO` pour les deux écoles, à confirmer avec elles.
+4. ~~Arrondi des moyennes d'UE et de la moyenne annuelle : même règle que les notes d'EC ?~~ Oui : deux décimales, `HALF_UP`, une seule fois.
 5. Emplacement des dépôts des entités de résultat (proposition de la section 10).
