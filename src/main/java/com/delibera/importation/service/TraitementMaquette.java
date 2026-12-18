@@ -60,6 +60,7 @@ class TraitementMaquette implements TraitementImport {
   private static final String TYPE_EVALUATION = "type_evaluation";
   private static final String POURCENTAGE = "pourcentage";
   private static final String LIBELLE_EVALUATION = "libelle_evaluation";
+  private static final String OBLIGATOIRE = "obligatoire";
 
   private static final int LONGUEUR_CODE = 20;
   private static final int LONGUEUR_LIBELLE = 150;
@@ -172,7 +173,12 @@ class TraitementMaquette implements TraitementImport {
           "Type d'évaluation inconnu : " + ligne.valeur(TYPE_EVALUATION)
               + " (attendu : CC, TP, SN ou RAT).");
     }
-    boolean complete = semestre != null && niveau != null && filiere != null && credits != null
+    Boolean obligatoire = ouiNon(ligne.valeur(OBLIGATOIRE));
+    if (obligatoire == null) {
+      controle.anomalie(OBLIGATOIRE, CodesAnomalie.OUI_NON_INVALIDE, "Valeur illisible : "
+          + ligne.valeur(OBLIGATOIRE) + " (attendu : OUI ou NON).");
+    }
+    boolean complete = obligatoire != null && semestre != null && niveau != null && filiere != null && credits != null
         && pourcentage != null && nature != null
         && (specialite != null || ligne.valeur(SPECIALITE).isEmpty());
     if (!complete || controle.anomalies().size() > avant) {
@@ -180,7 +186,17 @@ class TraitementMaquette implements TraitementImport {
     }
     return new LigneMaquette(ligne.numero(), semestre, niveau, filiere, specialite,
         ligne.valeur(CODE_UE), ligne.valeur(LIBELLE_UE), ligne.valeur(CODE_EC),
-        ligne.valeur(LIBELLE_EC), credits, nature, libelleEvaluation, pourcentage);
+        ligne.valeur(LIBELLE_EC), credits, nature, libelleEvaluation, pourcentage,
+        obligatoire);
+  }
+
+  /** OUI ou NON (O/N, VRAI/FAUX, 1/0 acceptés) ; OUI si vide ; nul si illisible. */
+  static Boolean ouiNon(String valeur) {
+    return switch (valeur.strip().toUpperCase(Locale.ROOT)) {
+      case "", "OUI", "O", "VRAI", "TRUE", "1" -> Boolean.TRUE;
+      case "NON", "N", "FAUX", "FALSE", "0" -> Boolean.FALSE;
+      default -> null;
+    };
   }
 
   private static Integer entier(String valeur) {
@@ -265,7 +281,12 @@ class TraitementMaquette implements TraitementImport {
     Map<String, Integer> credits = new LinkedHashMap<>();
     Map<String, EC> parEc = new LinkedHashMap<>();
     Map<String, Map<String, DefinitionTypeEvaluation>> types = new LinkedHashMap<>();
+    LigneMaquette premiere = lignes.getFirst();
     for (LigneMaquette ligne : lignes) {
+      if (ligne.obligatoire() != premiere.obligatoire()) {
+        throw new Incoherence(OBLIGATOIRE, CodesAnomalie.OBLIGATOIRE_INCOHERENT, "L'UE "
+            + ligne.codeUe() + " est dite obligatoire et optionnelle selon les lignes.");
+      }
       filieres.add(ligne.filiere());
       if (ligne.specialite() != null) {
         specialites.add(ligne.specialite());
@@ -292,10 +313,8 @@ class TraitementMaquette implements TraitementImport {
         .map(e -> new DefinitionEnseignement(e.getValue(), credits.get(e.getKey()),
             List.copyOf(types.get(e.getKey()).values())))
         .toList();
-    LigneMaquette premiere = lignes.getFirst();
-    // Obligatoire par défaut : le modèle provisoire n'a pas de colonne pour une UE optionnelle.
-    return new MaquetteUE(ue.apply(premiere), premiere.niveau(), premiere.semestre(), true,
-        filieres, specialites, enseignements);
+    return new MaquetteUE(ue.apply(premiere), premiere.niveau(), premiere.semestre(),
+        premiere.obligatoire(), filieres, specialites, enseignements);
   }
 
   private static String colonneDe(String code) {
@@ -338,7 +357,8 @@ class TraitementMaquette implements TraitementImport {
   /** Ligne lue et rattachée. */
   private record LigneMaquette(int numero, Semestre semestre, Niveau niveau, Filiere filiere,
       Specialite specialite, String codeUe, String libelleUe, String codeEc, String libelleEc,
-      int credits, NatureEvaluation nature, String libelleEvaluation, BigDecimal pourcentage) {}
+      int credits, NatureEvaluation nature, String libelleEvaluation, BigDecimal pourcentage,
+      boolean obligatoire) {}
 
   /** Lignes d'une même UE qui se contredisent. */
   private static final class Incoherence extends RuntimeException {

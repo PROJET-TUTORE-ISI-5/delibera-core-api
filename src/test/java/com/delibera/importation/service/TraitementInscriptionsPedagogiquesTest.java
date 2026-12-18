@@ -76,10 +76,11 @@ class TraitementInscriptionsPedagogiquesTest {
     List<LigneImport> lignes = List.of(
         ligne(2, "ETU-0001", "EC-ALGO1", "NORMAL"),
         ligne(3, "ETU-0001", "ec-prog1", "normal"),
-        ligne(4, "ETU-0002", "EC-ALGO1", "DETTE"));
+        ligne(4, "ETU-0002", "EC-ALGO1", "DETTE"),
+        ligne(5, "ETU-0003", "EC-PROG1", "DETTE"));
 
     assertThat(traitement.controler(ANNEE, lignes)).isEmpty();
-    assertThat(traitement.enregistrer(7L, ANNEE, lignes)).isEqualTo(3);
+    assertThat(traitement.enregistrer(7L, ANNEE, lignes)).isEqualTo(4);
 
     @SuppressWarnings("unchecked")
     ArgumentCaptor<List<InscriptionPedagogique>> enregistrees =
@@ -91,7 +92,8 @@ class TraitementInscriptionsPedagogiquesTest {
         .containsExactly(
             tuple(101L, 91L, MotifInscriptionEC.NORMAL, 7L),
             tuple(101L, 92L, MotifInscriptionEC.NORMAL, 7L),
-            tuple(102L, 91L, MotifInscriptionEC.DETTE, 7L));
+            tuple(102L, 91L, MotifInscriptionEC.DETTE, 7L),
+            tuple(103L, 92L, MotifInscriptionEC.DETTE, 7L));
   }
 
   @Test
@@ -105,7 +107,8 @@ class TraitementInscriptionsPedagogiquesTest {
         ligne(5, "ETU-0003", "EC-ALGO1", "NORMAL"),
         ligne(6, "ETU-0001", "EC-ALGO1", "NORMAL"),
         ligne(7, "ETU-0001", "EC-ALGO1", "NORMAL"),
-        ligne(8, "ETU-0001", "EC-PROG1", "NORMAL")));
+        ligne(8, "ETU-0001", "EC-PROG1", "NORMAL"),
+        ligne(9, "ETU-0001", "EC-PROG1", "DETTE")));
 
     assertThat(anomalies).extracting(AnomalieVue::ligne, AnomalieVue::colonne,
             AnomalieVue::code)
@@ -115,7 +118,8 @@ class TraitementInscriptionsPedagogiquesTest {
             tuple(4, "motif", CodesAnomalie.MOTIF_INCONNU),
             tuple(5, "code_ec", CodesAnomalie.ENSEIGNEMENT_INTROUVABLE),
             tuple(7, "code_ec", CodesAnomalie.DOUBLON_FICHIER),
-            tuple(8, "code_ec", CodesAnomalie.INSCRIPTION_PEDAGOGIQUE_EXISTANTE));
+            tuple(8, "code_ec", CodesAnomalie.INSCRIPTION_PEDAGOGIQUE_EXISTANTE),
+            tuple(9, "code_ec", CodesAnomalie.ENSEIGNEMENT_INTROUVABLE));
   }
 
   @Test
@@ -147,9 +151,14 @@ class TraitementInscriptionsPedagogiquesTest {
   }
 
   @Test
-  void uneInscriptionNormaleHorsDuNiveauDeLEtudiantEstRefusee() {
+  void uneInscriptionHorsDuNiveauAttenduEstRefusee() {
+    // NORMAL hors du niveau de l'étudiant ; DETTE dans son propre niveau
     assertThatThrownBy(() -> new InscriptionPedagogique(bruno,
         ref.maquetteInfo.getEnseignements().getFirst(), MotifInscriptionEC.NORMAL, null))
+        .isInstanceOf(RegleMetierException.class)
+        .extracting("code").isEqualTo(InscriptionPedagogique.ENSEIGNEMENT_INCOHERENT);
+    assertThatThrownBy(() -> new InscriptionPedagogique(alice,
+        ref.maquetteInfo.getEnseignements().getFirst(), MotifInscriptionEC.DETTE, null))
         .isInstanceOf(RegleMetierException.class)
         .extracting("code").isEqualTo(InscriptionPedagogique.ENSEIGNEMENT_INCOHERENT);
   }

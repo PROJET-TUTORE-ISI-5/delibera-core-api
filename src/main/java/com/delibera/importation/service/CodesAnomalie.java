@@ -21,6 +21,7 @@ final class CodesAnomalie {
   static final String TYPE_EVALUATION_INCONNU = "TYPE_EVALUATION_INCONNU";
   static final String DATE_INVALIDE = "DATE_INVALIDE";
   static final String NOMBRE_INVALIDE = "NOMBRE_INVALIDE";
+  static final String OUI_NON_INVALIDE = "OUI_NON_INVALIDE";
   static final String VALEUR_TROP_LONGUE = "VALEUR_TROP_LONGUE";
 
   // Fichier et données existantes
@@ -34,6 +35,7 @@ final class CodesAnomalie {
   static final String MAQUETTE_EXISTANTE = "MAQUETTE_EXISTANTE";
   static final String CREDITS_INCOHERENTS = "CREDITS_INCOHERENTS";
   static final String EVALUATION_INCOHERENTE = "EVALUATION_INCOHERENTE";
+  static final String OBLIGATOIRE_INCOHERENT = "OBLIGATOIRE_INCOHERENT";
   static final String UE_INCOMPLETE = "UE_INCOMPLETE";
 
   // Accès

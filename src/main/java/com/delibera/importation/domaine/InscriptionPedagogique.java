@@ -4,6 +4,7 @@ import com.delibera.commun.entite.EntiteEcole;
 import com.delibera.commun.erreur.RegleMetierException;
 import com.delibera.referentiel.domaine.Enseignement;
 import com.delibera.referentiel.domaine.MaquetteUE;
+import com.delibera.referentiel.domaine.Niveau;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -61,8 +62,9 @@ public class InscriptionPedagogique extends EntiteEcole {
   /**
    * Invariant {@code inscriptionCoherente} (SPEC M5, section 7) : l'enseignement appartient à la
    * maquette de la même année ; pour le motif {@code NORMAL}, à une UE du niveau de l'étudiant,
-   * ouverte à sa filière et à sa spécialité. Le lien à la dette d'un motif {@code DETTE} n'est
-   * pas contrôlé tant que M6 n'existe pas (décision 0010).
+   * ouverte à sa filière et à sa spécialité ; pour le motif {@code DETTE}, à une UE d'un niveau
+   * antérieur du même cycle. Le lien à la dette n'est pas contrôlé tant que M6 n'existe pas
+   * (décision 0010).
    *
    * @throws RegleMetierException {@code ENSEIGNEMENT_INCOHERENT}
    */
@@ -74,8 +76,10 @@ public class InscriptionPedagogique extends EntiteEcole {
     MaquetteUE maquette = enseignement.getMaquetteUE();
     boolean memeAnnee = Objects.equals(maquette.getSemestre().getAnneeAcademique().getId(),
         inscription.getAnneeAcademique().getId());
-    if (!memeAnnee || (motif == MotifInscriptionEC.NORMAL && !suitNormalement(inscription,
-        maquette))) {
+    boolean coherent = motif == MotifInscriptionEC.NORMAL
+        ? suitNormalement(inscription, maquette)
+        : niveauAnterieur(maquette.getNiveau(), inscription.getNiveau());
+    if (!memeAnnee || !coherent) {
       throw new RegleMetierException(ENSEIGNEMENT_INCOHERENT, "L'enseignement "
           + enseignement.getEc().getCodeEC() + " n'est pas ouvert à l'inscription "
           + motif.name().toLowerCase() + " de l'étudiant "
@@ -87,6 +91,12 @@ public class InscriptionPedagogique extends EntiteEcole {
   public static boolean suitNormalement(InscriptionAnnuelle inscription, MaquetteUE maquette) {
     return Objects.equals(maquette.getNiveau().getId(), inscription.getNiveau().getId())
         && maquette.estOuverteA(inscription.getFiliere(), inscription.getSpecialite());
+  }
+
+  /** Niveau du même cycle et de numéro inférieur : celui d'une dette. */
+  public static boolean niveauAnterieur(Niveau niveau, Niveau niveauEtudiant) {
+    return Objects.equals(niveau.getCycle().getId(), niveauEtudiant.getCycle().getId())
+        && niveau.getNumero() < niveauEtudiant.getNumero();
   }
 
   public InscriptionAnnuelle getInscriptionAnnuelle() {

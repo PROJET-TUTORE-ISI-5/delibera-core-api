@@ -46,7 +46,9 @@ public enum TypeDonneesImport {
           obligatoire("pourcentage", "Poids de l'évaluation dans la note de l'EC", "40",
               "poids"),
           facultative("libelle_evaluation", "Libellé de l'évaluation, unique dans l'EC ; le "
-              + "type par défaut", "CC", "intitule_evaluation"))),
+              + "type par défaut", "CC", "intitule_evaluation"),
+          facultative("obligatoire", "UE obligatoire (OUI) ou optionnelle (NON) ; OUI par "
+              + "défaut", "OUI", "ue_obligatoire"))),
 
   INSCRIPTIONS_PEDAGOGIQUES("Inscriptions aux enseignements", Permissions.DONNEES_IMPORTER,
       List.of(

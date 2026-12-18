@@ -142,6 +142,31 @@ class TraitementMaquetteTest {
   }
 
   @Test
+  void uneUePeutEtreDeclareeOptionnelleDeFaconCoherente() {
+    List<LigneImport> optionnelle = List.of(
+        avec(ligne(2, "S2", "ING1", "TC", "", "UE-OPT", "Option", "EC-O", "O", "2", "SN", "100"),
+            "obligatoire", "non"));
+    traitement.enregistrer(7L, ANNEE, optionnelle);
+    ArgumentCaptor<MaquetteUE> maquette = ArgumentCaptor.forClass(MaquetteUE.class);
+    verify(referentiel).programmer(maquette.capture());
+    assertThat(maquette.getValue().isObligatoire()).isFalse();
+
+    List<AnomalieVue> anomalies = traitement.controler(ANNEE, List.of(
+        avec(ligne(2, "S2", "ING1", "TC", "", "UE-X", "X", "EC-X", "X", "2", "SN", "100"),
+            "obligatoire", "peut-être"),
+        avec(ligne(3, "S2", "ING1", "TC", "", "UE-Y", "Y", "EC-Y1", "Y", "2", "SN", "100"),
+            "obligatoire", "OUI"),
+        avec(ligne(4, "S2", "ING1", "TC", "", "UE-Y", "Y", "EC-Y2", "Y", "2", "SN", "100"),
+            "obligatoire", "NON")));
+    assertThat(anomalies).extracting(AnomalieVue::ligne, AnomalieVue::colonne,
+            AnomalieVue::code)
+        .containsExactly(
+            tuple(2, "obligatoire", CodesAnomalie.OUI_NON_INVALIDE),
+            tuple(3, "obligatoire", CodesAnomalie.OBLIGATOIRE_INCOHERENT),
+            tuple(4, "obligatoire", CodesAnomalie.OBLIGATOIRE_INCOHERENT));
+  }
+
+  @Test
   void unNiveauHorsDuPerimetreEstSignaleSurChaqueLigne() {
     doThrow(new AccesRefuseException("Hors périmètre")).when(acces)
         .verifier(eq("DONNEES_IMPORTER"), eq(Cible.niveau(null, ref.cycle.getId(),
@@ -153,6 +178,12 @@ class TraitementMaquetteTest {
         CodesAnomalie.HORS_PERIMETRE, CodesAnomalie.HORS_PERIMETRE,
         CodesAnomalie.HORS_PERIMETRE);
     verify(referentiel, never()).programmer(any());
+  }
+
+  private static LigneImport avec(LigneImport ligne, String colonne, String valeur) {
+    Map<String, String> valeurs = new HashMap<>(ligne.valeurs());
+    valeurs.put(colonne, valeur);
+    return new LigneImport(ligne.numero(), valeurs);
   }
 
   private static LigneImport ligne(int numero, String semestre, String niveau, String filiere,

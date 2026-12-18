@@ -3,7 +3,7 @@
 ## Rôle
 Seule porte d'entrée des données (BNF11) : le gestionnaire téléverse un classeur `.xlsx` ou un fichier `.csv`, vérifie la correspondance des colonnes et les anomalies **avant tout enregistrement**, puis valide (CU03 ; CU07 pour les notes de rattrapage). Une note n'est jamais écrasée (BNF04).
 
-Spécification : [`SPEC.md`](SPEC.md). Décisions : [`0009`](../../../../../../docs/decisions/0009-import-modeles-fichier-cloture-saisie.md) (modèles provisoires, fichier en attente, notes après clôture, saisie manuelle), [`0010`](../../../../../../docs/decisions/0010-import-lecture-evaluation-dette.md) (bibliothèques de lecture, `Evaluation`, dette).
+Spécification : [`SPEC.md`](SPEC.md). Décisions : [`0009`](../../../../../../docs/decisions/0009-import-modeles-fichier-cloture-saisie.md) (modèles provisoires, fichier en attente, notes après clôture, saisie manuelle), [`0010`](../../../../../../docs/decisions/0010-import-lecture-evaluation-dette.md) (bibliothèques de lecture, `Evaluation`, dette), [`0011`](../../../../../../docs/decisions/0011-import-maquette-inscriptions-pedagogiques.md) (maquette et inscriptions aux enseignements).
 
 ## Fonctionnalités
 | Fonctionnalité | Cas d'utilisation | État | Branche |
@@ -61,18 +61,17 @@ Migrations `V13__creer_table_import_fichier.sql`, `V14__creer_tables_etudiant_in
 
 ### Maquette (lot 3)
 - Une ligne = un type d'évaluation d'un EC d'une UE, à un niveau, un semestre et pour une filière (spécialité facultative). Les lignes d'une même UE, d'un même niveau et d'un même semestre forment **une UE programmée** (`MaquetteUE`) : filières et spécialités réunies, un enseignement par EC, ses types d'évaluation.
-- Rattachement : semestre de l'année par son libellé **ou son rang** (« S1 » ou « 1 ») ; niveau, filière, spécialité par leur code. UE et EC inconnus sont **ajoutés au catalogue** avec le libellé du fichier ; une UE ou un EC connus sont repris tels quels (le libellé du fichier est alors ignoré). **[Proposition]**
-- Colonne facultative `libelle_evaluation` (ajoutée au modèle provisoire) : libellé de l'évaluation, unique dans l'EC ; par défaut le type (`CC`, `TP`, `SN`, `RAT`). Pourcentage avec un point ou une virgule. **[Proposition]**
+- Rattachement : semestre de l'année par son libellé **ou son rang** (« S1 » ou « 1 ») ; niveau, filière, spécialité par leur code. UE et EC inconnus sont **ajoutés au catalogue** avec le libellé du fichier ; une UE ou un EC connus sont repris tels quels (le libellé du fichier est alors ignoré). Décision 0011.
+- Colonnes facultatives (décision 0011) : `libelle_evaluation`, libellé de l'évaluation unique dans l'EC, par défaut le type (`CC`, `TP`, `SN`, `RAT`) ; `obligatoire`, `OUI` (défaut) ou `NON` pour une UE optionnelle, la même sur toutes les lignes de l'UE (`OBLIGATOIRE_INCOHERENT`, `OUI_NON_INVALIDE`). Pourcentage avec un point ou une virgule.
 - Une UE programmée est enregistrée **entière ou pas du tout** : si l'une de ses lignes est en anomalie, les autres sont signalées `UE_INCOMPLETE`. Une ligne exclue à la validation retire son évaluation de l'UE, qui est contrôlée de nouveau sans elle. Les règles de M3 (pourcentages, crédits, filière couvrant le niveau, spécialité de la filière, EC en double…) sont signalées sur toutes les lignes de l'UE, avec le code de M3. **[Proposition]**
 - Crédits ou évaluation différents d'une ligne à l'autre pour un même EC : `CREDITS_INCOHERENTS`, `EVALUATION_INCOHERENTE`.
-- UE déjà programmée à ce niveau et à ce semestre : `MAQUETTE_EXISTANTE`, jamais modifiée par un import (la modification passe par M3). **[Proposition]**
-- Une UE importée est obligatoire : le modèle provisoire n'a pas de colonne pour une UE optionnelle. **[Proposition]**
+- UE déjà programmée à ce niveau et à ce semestre : `MAQUETTE_EXISTANTE`, jamais modifiée par un import (la modification passe par M3). Décision 0011.
 - Périmètre : sur le niveau de chaque ligne.
 
 ### Inscriptions aux enseignements (lot 3)
 - Rattachement : l'inscription annuelle de l'étudiant pour l'année de l'import (par matricule), l'EC par son code dans la maquette de l'année.
-- `NORMAL` : l'enseignement de l'EC dans une UE du niveau de l'étudiant, ouverte à sa filière et à sa spécialité (section 7 du SPEC). `DETTE` : l'enseignement de l'EC dans l'année, hors du niveau de l'étudiant de préférence ; le lien à la dette viendra avec M6 (décision 0010). **[Proposition]**
-- Aucun enseignement : `ENSEIGNEMENT_INTROUVABLE` ; plusieurs (EC programmé dans plusieurs UE ou semestres) : `ENSEIGNEMENT_AMBIGU`. **[Proposition]**
+- `NORMAL` : l'enseignement de l'EC dans une UE du niveau de l'étudiant, ouverte à sa filière et à sa spécialité (section 7 du SPEC). `DETTE` : l'enseignement de l'EC dans un **niveau antérieur** (même cycle, numéro inférieur à celui de l'étudiant, décision 0011) ; le lien à la dette viendra avec M6 (décision 0010).
+- Aucun enseignement : `ENSEIGNEMENT_INTROUVABLE` ; plusieurs (EC programmé dans plusieurs UE ou semestres) : `ENSEIGNEMENT_AMBIGU`.
 - Étudiant sans inscription pour l'année : `ETUDIANT_NON_INSCRIT` ; EC absent de la maquette : `EC_INCONNU` ; motif inconnu : `MOTIF_INCONNU` ; même étudiant et même enseignement plus haut dans le fichier : `DOUBLON_FICHIER` ; déjà inscrit : `INSCRIPTION_PEDAGOGIQUE_EXISTANTE` (jamais modifiée).
 - Périmètre : sur le niveau de l'inscription annuelle de l'étudiant.
 
@@ -104,8 +103,8 @@ Codes d'anomalie de ligne (dans l'aperçu et le rapport, pas des erreurs HTTP) :
 | `ETUDIANT_DIFFERENT` | Étudiants | Matricule connu, mais pour un autre nom |
 | `INSCRIPTION_EXISTANTE` | Étudiants | Étudiant déjà inscrit pour l'année |
 | `SEMESTRE_INCONNU` | Maquette | Ni libellé ni rang d'un semestre de l'année |
-| `TYPE_EVALUATION_INCONNU`, `NOMBRE_INVALIDE` | Maquette | Type autre que `CC`, `TP`, `SN`, `RAT` ; crédits ou pourcentage illisibles |
-| `CREDITS_INCOHERENTS`, `EVALUATION_INCOHERENTE` | Maquette | Un même EC décrit différemment d'une ligne à l'autre |
+| `TYPE_EVALUATION_INCONNU`, `NOMBRE_INVALIDE`, `OUI_NON_INVALIDE` | Maquette | Type autre que `CC`, `TP`, `SN`, `RAT` ; crédits ou pourcentage illisibles ; `obligatoire` autre que `OUI`/`NON` |
+| `CREDITS_INCOHERENTS`, `EVALUATION_INCOHERENTE`, `OBLIGATOIRE_INCOHERENT` | Maquette | Un même EC ou une même UE décrits différemment d'une ligne à l'autre |
 | `MAQUETTE_EXISTANTE` | Maquette | UE déjà programmée à ce niveau et à ce semestre |
 | `UE_INCOMPLETE` | Maquette | Une autre ligne de l'UE est en anomalie |
 | Codes de M3 (`POURCENTAGES_INVALIDES`, `CREDITS_INVALIDES`, `FILIERE_NE_COUVRE_PAS_NIVEAU`, `EC_EN_DOUBLE`…) | Maquette | Règle de la maquette non respectée |
@@ -139,8 +138,8 @@ M3 : `ReferentielService` gagne `filieres()`, `specialites()`, `classes(anneeId)
 | `ImportIntegrationTest` | PostgreSQL : 401, 403 selon le type (`RATTRAPAGE_SAISIR`), aperçu en attente et journal, année non ouverte, format inconnu, type pas encore enregistrable, isolation SJI/SJM, purge native |
 | `InscriptionAnnuelleTest` | Filière couvrant le niveau, spécialité de la filière, classe cohérente, provenance |
 | `TraitementEtudiantsTest` | Lignes cohérentes ; chaque anomalie sur sa colonne ; étudiant connu (même personne, autre nom, déjà inscrit) ; périmètre vérifié une fois par niveau ; enregistrement (étudiants créés ou repris, inscriptions, provenance) ; dates |
-| `TraitementMaquetteTest` | Lignes cohérentes (semestre par rang, codes sans casse, virgule) ; UE programmée construite et enregistrée, UE et EC nouveaux ajoutés ; anomalies de ligne et `UE_INCOMPLETE` ; règles de M3, crédits incohérents, UE déjà programmée ; périmètre |
-| `TraitementInscriptionsPedagogiquesTest` | `NORMAL` et `DETTE` rattachés à leur enseignement et enregistrés ; chaque anomalie sur sa colonne ; dette ambiguë ; périmètre ; invariant `inscriptionCoherente` |
+| `TraitementMaquetteTest` | Lignes cohérentes (semestre par rang, codes sans casse, virgule) ; UE programmée construite et enregistrée, UE et EC nouveaux ajoutés ; anomalies de ligne et `UE_INCOMPLETE` ; règles de M3, crédits incohérents, UE déjà programmée ; UE optionnelle, colonne `obligatoire` illisible ou incohérente ; périmètre |
+| `TraitementInscriptionsPedagogiquesTest` | `NORMAL` et `DETTE` rattachés à leur enseignement et enregistrés ; chaque anomalie sur sa colonne ; dette sur un niveau antérieur seulement, dette ambiguë ; périmètre ; invariant `inscriptionCoherente` (`NORMAL` et `DETTE`) |
 | `EtudiantServiceImplTest`, `EtudiantControllerTest` | Recherche, étudiant d'une autre école, population hors périmètre (403) ou d'une autre école (404) ; 401, 400, réponses |
 | `EtudiantsImportIntegrationTest` | PostgreSQL : CSV importé avec provenance et consulté (recherche, fiche, population), réimport en classeur sans doublon, 403 sans `DOSSIER_CONSULTER`, chaque école rattachée à son référentiel, isolation SJI/SJM. Le refus de périmètre est couvert par les tests unitaires : il est journalisé dans sa propre transaction, qui ne voit pas les écoles du test |
 | `MaquetteImportIntegrationTest` | PostgreSQL : maquette importée (UE en anomalie écartée, UE et EC ajoutés), puis étudiants et inscriptions aux enseignements (`NORMAL`, `DETTE`), réimport sans doublon ; UE déjà programmée non réimportée |
@@ -152,4 +151,4 @@ M3 : `ReferentielService` gagne `filieres()`, `specialites()`, `classes(anneeId)
 - Le contrôle de périmètre (A8) par niveau se fait ligne à ligne dans chaque traitement : le socle ne connaît pas le niveau des données.
 - La colonne `classe` du modèle des étudiants porte le libellé de la classe (M3 ne donne pas de code aux classes).
 - `InscriptionService` (lecture pour M6 et M7, [Proposition] du SPEC) n'existe pas encore : il viendra avec ses appelants.
-- La colonne `semestre` du modèle de la maquette porte le libellé ou le rang du semestre (M3 ne donne pas de code aux semestres) ; la colonne facultative `libelle_evaluation` est ajoutée.
+- La colonne `semestre` du modèle de la maquette porte le libellé ou le rang du semestre (M3 ne donne pas de code aux semestres) ; les colonnes facultatives `libelle_evaluation` et `obligatoire` sont ajoutées (décision 0011).
