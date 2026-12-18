@@ -241,6 +241,11 @@ class ReferentielServiceImpl implements ReferentielService {
   }
 
   @Override
+  public Evaluation evaluationParId(Long evaluationId) {
+    return Chargement.un(depots.evaluations(), evaluationId, "Évaluation");
+  }
+
+  @Override
   public List<AnneeAcademique> annees() {
     return depots.annees().findAll(Sort.by("dateDebut"));
   }

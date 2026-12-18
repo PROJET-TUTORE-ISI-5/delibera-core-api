@@ -72,7 +72,7 @@ Toutes les entités héritent de `EntiteBase`, pas de `EntiteEcole` : l'école e
 | --- | --- | --- |
 | `Utilisateur` | `utilisateur` | E-mail en minuscules, index unique `lower(email)` (décision 0006). Verrouillage, mot de passe, secret TOTP et secret en attente. Compose ses `AffectationRole` (`affecter`, `retirerAffectation`) |
 | `Role` | `role`, `role_permission` | Prédéfini ⇔ sans école (contrainte `ck_role_predefini`). Code unique par école (`unique nulls not distinct`). `ECOLE_GERER` jamais accordée à une école |
-| `Permission` | `permission` | `@Immutable` : les 18 permissions viennent de la migration |
+| `Permission` | `permission` | `@Immutable` : les 19 permissions viennent des migrations |
 | `AffectationRole` | `affectation_role` | Périmètre `ECOLE` (sans identifiant), `CYCLE` ou `NIVEAU` ; `perimetre_id` sans clé étrangère (décision 0002). `estValide(jour)`, `couvre(cible)` |
 | `JetonUtilisateur` | `jeton_utilisateur` | Empreinte SHA-256 unique ; `consommer`, `revoquer` |
 | `SessionUtilisateur` | `session_utilisateur` | Empreintes du jeton courant et du précédent ; `estActive`, `renouveler`, `estReemploiTardif`, `revoquer` |
@@ -81,7 +81,7 @@ Toutes les entités héritent de `EntiteBase`, pas de `EntiteEcole` : l'école e
 
 Objet de valeur `Cible(ecoleId, cycleId, niveauId, deliberationId)` ; énumérations `TypePerimetre`, `TypeJeton` (avec sa durée par défaut), `EtapeConnexion`.
 
-**Migrations** : `V4__creer_tables_securite.sql` (tables, séquences, contraintes) et `V5__inserer_permissions_et_roles_predefinis.sql` (18 permissions, 4 rôles prédéfinis : `ADMIN_PLATEFORME`, `ADMIN_ECOLE`, `GESTIONNAIRE_ACADEMIQUE`, `AUDITEUR`). Les libellés des permissions sont provisoires.
+**Migrations** : `V4__creer_tables_securite.sql` (tables, séquences, contraintes) et `V5__inserer_permissions_et_roles_predefinis.sql` (18 permissions, 4 rôles prédéfinis : `ADMIN_PLATEFORME`, `ADMIN_ECOLE`, `GESTIONNAIRE_ACADEMIQUE`, `AUDITEUR`) ; `NOTE_SAISIR`, la 19e, est insérée par `V19__inserer_permission_note_saisir.sql` (M5, décision 0009). Les libellés des permissions sont provisoires.
 
 ## Codes d'erreur (connexion et sessions)
 | Code | Statut | Quand |

@@ -20,6 +20,7 @@ import com.delibera.importation.domaine.MotifInscriptionEC;
 import com.delibera.importation.domaine.AcquisEC;
 import com.delibera.importation.domaine.Note;
 import com.delibera.importation.domaine.OrigineAcquis;
+import com.delibera.importation.domaine.OrigineNote;
 import com.delibera.importation.domaine.StatutNote;
 import com.delibera.importation.repository.AcquisECRepository;
 import com.delibera.importation.repository.InscriptionPedagogiqueRepository;
@@ -140,7 +141,7 @@ class MaquetteImportIntegrationTest {
         LocalDate.of(2026, 9, 1))).getId();
     annee = ContexteEcole.executerPour(sji, this::referentiel);
     gestionnaire = session(avecRole("gestion@sji.test", sji, "DONNEES_IMPORTER",
-        "RATTRAPAGE_SAISIR"));
+        "RATTRAPAGE_SAISIR", "NOTE_SAISIR"));
   }
 
   @Test
@@ -294,6 +295,62 @@ class MaquetteImportIntegrationTest {
           "Note", corrigee.getNoteRemplacee().getId(), "NOTE_REMPLACEE")).hasSize(1);
       return null;
     });
+  }
+
+  @Test
+  void uneNoteSeSaisitALaMainSansEcraserLaNoteImportee() throws Exception {
+    // Étant donné les notes importées (ETU-0001 absent à l'examen d'EC-ALGO1)
+    for (String[] fichier : new String[][] {{"MAQUETTE", MAQUETTE},
+        {"ETUDIANTS_INSCRIPTIONS", ETUDIANTS}, {"INSCRIPTIONS_PEDAGOGIQUES", INSCRIPTIONS},
+        {"NOTES", """
+            matricule;code_ec;type_evaluation;note;statut
+            ETU-0001;EC-ALGO1;SN;;ABSENT
+            """}}) {
+      valider(lireId(televerser(fichier[0], "fichier.csv", fichier[1])
+          .andReturn().getResponse().getContentAsString())).andExpect(status().isOk());
+    }
+    Note importee = ContexteEcole.executerPour(sji, () -> notesRepository.findAll().getFirst());
+    String saisie = """
+        {"inscriptionPedagogiqueId": %d, "evaluationId": %d, "valeur": 11.5, "statut": "PRESENT"}
+        """.formatted(importee.getInscriptionPedagogique().getId(),
+        importee.getEvaluation().getId());
+
+    // Quand le gestionnaire corrige la note à la main, puis la saisit une seconde fois
+    mockMvc.perform(post("/api/v1/notes").with(jeton(gestionnaire))
+            .contentType(MediaType.APPLICATION_JSON).content(saisie))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.origine").value("SAISIE"))
+        .andExpect(jsonPath("$.noteRemplaceeId").value(importee.getId()));
+    mockMvc.perform(post("/api/v1/notes").with(jeton(gestionnaire))
+            .contentType(MediaType.APPLICATION_JSON).content(saisie))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.creee").value(false));
+    // Et qu'un utilisateur sans NOTE_SAISIR essaie
+    SessionUtilisateur importateur = session(avecRole("import@sji.test", sji,
+        "DONNEES_IMPORTER"));
+    mockMvc.perform(post("/api/v1/notes").with(jeton(importateur))
+            .contentType(MediaType.APPLICATION_JSON).content(saisie))
+        .andExpect(status().isForbidden());
+    entityManager.flush();
+    entityManager.clear();
+
+    // Alors la note importée reste en base, inactive, remplacée par la note saisie
+    ContexteEcole.executerPour(sji, () -> {
+      assertThat(notesRepository.findAll())
+          .extracting(Note::getValeur, Note::getStatut, Note::getOrigine, Note::isActive)
+          .containsExactlyInAnyOrder(
+              tuple(null, StatutNote.ABSENT, OrigineNote.IMPORT, false),
+              tuple(new BigDecimal("11.50"), StatutNote.PRESENT, OrigineNote.SAISIE, true));
+      assertThat(journal.findByEntiteAndEntiteIdAndActionStartingWithOrderByDateActionDescIdDesc(
+          "Note", importee.getId(), "NOTE_REMPLACEE")).hasSize(1);
+      return null;
+    });
+    // Et le gestionnaire académique prédéfini a la permission NOTE_SAISIR (V19)
+    assertThat(entityManager.createNativeQuery("select count(*) from role_permission rp "
+            + "join role r on r.id = rp.role_id join permission p on p.id = rp.permission_id "
+            + "where r.code = 'GESTIONNAIRE_ACADEMIQUE' and r.ecole_id is null "
+            + "and p.code = 'NOTE_SAISIR'").getSingleResult())
+        .isEqualTo(1L);
   }
 
   @Test

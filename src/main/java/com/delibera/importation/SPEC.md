@@ -339,3 +339,7 @@ Découvertes pendant le lot 5a, tranchées le 18/12/2026 (décision [0013](../..
 17. ~~Année d'acquisition : provisoirement, toute année de l'école jusqu'à celle de l'import comprise (une équivalence peut être accordée l'année en cours) ; une année postérieure est signalée `ANNEE_POSTERIEURE`.~~ Égale admise pour une `EQUIVALENCE` seulement ; un acquis historique porte sur une année antérieure (`ANNEE_NON_ANTERIEURE`).
 18. ~~Crédits d'un acquis : provisoirement, ceux de l'EC dans la maquette de l'année d'acquisition quand Delibera l'a (`CREDITS_INCOHERENTS` sinon) ; sans maquette, ceux du fichier. Faut-il exiger une maquette, ou laisser des crédits différents pour une équivalence ?~~ Crédits du fichier acceptés sans maquette.
 19. ~~Date d'acquisition absente : provisoirement, la fin de l'année d'acquisition.~~ Fin de l'année d'acquisition.
+
+Découverte pendant le lot 5b (18/12/2026), à trancher (choix provisoire dans le README) :
+
+20. La saisie manuelle porte sur une évaluation déjà créée par l'import des notes. Faut-il permettre de saisir une note sur une évaluation qui n'existe pas encore (type d'évaluation, session et libellé), comme le fait l'import ?

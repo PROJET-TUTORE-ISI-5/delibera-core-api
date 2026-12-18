@@ -201,7 +201,8 @@ abstract class TraitementNotes implements TraitementImport {
     return lues.size();
   }
 
-  private static Map<String, Object> trace(Note note) {
+  /** Trace d'une note pour le journal : jamais plus que son identifiant et son résultat. */
+  static Map<String, Object> trace(Note note) {
     Map<String, Object> trace = new LinkedHashMap<>();
     trace.put("id", note.getId());
     trace.put("valeur", note.getValeur());

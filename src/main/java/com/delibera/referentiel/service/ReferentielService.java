@@ -78,6 +78,13 @@ public interface ReferentielService {
   List<SessionEvaluation> sessions(Long anneeId);
 
   /**
+   * Évaluation, avec son type, son enseignement et sa session (saisie manuelle d'une note, M5).
+   *
+   * @throws com.delibera.commun.erreur.RessourceIntrouvableException évaluation inconnue
+   */
+  Evaluation evaluationParId(Long evaluationId);
+
+  /**
    * Évaluation existante de ce type, de cette session et de ce libellé, ou créée (décision
    * 0010) ; la date d'une évaluation existante n'est pas modifiée. Appelée par l'import des
    * notes (M5), qui tient déjà le type et la session.
