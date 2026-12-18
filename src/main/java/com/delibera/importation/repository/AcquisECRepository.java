@@ -3,6 +3,7 @@ package com.delibera.importation.repository;
 import com.delibera.importation.domaine.AcquisEC;
 import java.util.Collection;
 import java.util.List;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
@@ -13,4 +14,8 @@ public interface AcquisECRepository extends JpaRepository<AcquisEC, Long> {
   @Query("select concat(a.etudiant.id, '|', a.ec.id) from AcquisEC a "
       + "where a.etudiant.id in :etudiantIds")
   List<String> couples(Collection<Long> etudiantIds);
+
+  /** Acquis de ces étudiants, avec leur EC et leur année. */
+  @EntityGraph(attributePaths = {"etudiant", "ec", "anneeAcademique"})
+  List<AcquisEC> findByEtudiantIdIn(Collection<Long> etudiantIds);
 }

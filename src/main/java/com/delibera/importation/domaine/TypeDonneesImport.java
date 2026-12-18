@@ -121,6 +121,8 @@ public enum TypeDonneesImport {
 
     public static final String DONNEES_IMPORTER = "DONNEES_IMPORTER";
     public static final String RATTRAPAGE_SAISIR = "RATTRAPAGE_SAISIR";
+    /** Saisie manuelle d'une note (décision 0009). */
+    public static final String NOTE_SAISIR = "NOTE_SAISIR";
 
     private Permissions() {}
   }

@@ -13,7 +13,7 @@ Spécification : [`SPEC.md`](SPEC.md). Décisions : [`0009`](../../../../../../d
 | Maquette (`MAQUETTE`), inscriptions aux enseignements (`INSCRIPTIONS_PEDAGOGIQUES`) | CU03 | Terminée | feature/importation-maquette |
 | Notes de la session normale (`NOTES`) et du rattrapage (`NOTES_RATTRAPAGE`), `Evaluation` (M3), remplacement sans écrasement | CU03, CU07 | Terminée (refus après clôture : avec M7) | feature/importation-notes |
 | Acquis des années antérieures et équivalences (`ACQUIS`), `AcquisEC` | CU03 | Terminée (lot 5a) | feature/importation-acquis |
-| Lecture pour M6 et M7 (`InscriptionService`), saisie manuelle (`NOTE_SAISIR`) | CU03 | À faire (lot 5b) | |
+| Lecture pour M6 et M7 (`InscriptionService`), saisie manuelle d'une note (`NOTE_SAISIR`, décision 0009) | CU03 | Terminée (lot 5b ; refus après clôture : avec M7) | feature/importation-lecture-saisie |
 
 Chaque type de données a son traitement. Un type sans traitement s'analyserait (aperçu, anomalies de valeurs obligatoires) mais sa validation répondrait `TYPE_NON_DISPONIBLE`.
 
@@ -30,11 +30,12 @@ Chaque type de données a son traitement. Un type sans traitement s'analyserait 
 | GET | `/api/v1/etudiants?q=` (paginé, ordre alphabétique) | `DOSSIER_CONSULTER` | 200, étudiants de l'école | |
 | GET | `/api/v1/etudiants/{id}` | `DOSSIER_CONSULTER` | 200, fiche avec les inscriptions (récentes d'abord) | 404 |
 | GET | `/api/v1/inscriptions-annuelles?anneeId=&niveauId=` (paginé) | `DOSSIER_CONSULTER` sur le niveau (A8) | 200, population de l'année et du niveau | 400, 403, 404 |
+| POST | `/api/v1/notes` (inscription pédagogique, évaluation, valeur, statut) | `NOTE_SAISIR` sur le niveau (A8), `RATTRAPAGE_SAISIR` pour une évaluation de rattrapage | 201, note saisie ; 200, note identique à la note active, inchangée | 400, 403, 404, 422 (`ANNEE_NON_OUVERTE`, `NOTE_INCOHERENTE`, `NOTE_INVALIDE`) |
 
 Permission du type : `DONNEES_IMPORTER`, sauf `NOTES_RATTRAPAGE` qui exige `RATTRAPAGE_SAISIR` (`AutorisationsImport`, appelé dans `@PreAuthorize` : un refus est journalisé `REFUS_ACCES`).
 
 ## Modèle
-Migrations `V13__creer_table_import_fichier.sql`, `V14__creer_tables_etudiant_inscription.sql`, `V15__creer_table_inscription_pedagogique.sql`, `V17__creer_table_note.sql` et `V18__creer_table_acquis_ec.sql` (la V16 crée la table `evaluation` de M3).
+Migrations `V13__creer_table_import_fichier.sql`, `V14__creer_tables_etudiant_inscription.sql`, `V15__creer_table_inscription_pedagogique.sql`, `V17__creer_table_note.sql` `V18__creer_table_acquis_ec.sql` et `V19__inserer_permission_note_saisir.sql` (`NOTE_SAISIR`, accordée au gestionnaire académique prédéfini) (la V16 crée la table `evaluation` de M3).
 
 - **`ImportFichier`** (`EntiteEcole`) : année (clé étrangère composée `(id, ecole_id)` vers `annee_academique`), `typeDonnees`, `statut` (`EN_ATTENTE` → `VALIDE`), `nomFichier` (sans chemin, 255 caractères), `empreinteSha256`, `contenu` (`bytea`, seulement en attente), `dateImport`, `dateValidation`, `nbLignes`, `nbAnomalies`, `nbImportees`, `nbExclues`. `expireLe()`, `verifierValidable(maintenant)`, `valider(...)`.
 - **`TypeDonneesImport`** : six types, chacun avec son libellé, sa permission et les colonnes de son modèle (`ColonneModele` : nom, description, obligatoire, exemple fictif, alias). Modèles **provisoires** (décision 0009).
@@ -96,6 +97,15 @@ Migrations `V13__creer_table_import_fichier.sql`, `V14__creer_tables_etudiant_in
 - Date : colonne `date_acquisition` (`DATE_INVALIDE`) ; sans date, la fin de l'année d'acquisition (décision 0013).
 - Un EC déjà crédité à l'étudiant : `ACQUIS_EXISTANT` (jamais modifié) ; deux fois dans le fichier : `DOUBLON_FICHIER`.
 
+### Saisie manuelle d'une note (lot 5b, décision 0009)
+- Le gestionnaire choisit l'inscription pédagogique de l'étudiant et une évaluation **déjà créée** (par l'import des notes) : la saisie ne crée pas d'évaluation. **[Proposition]**
+- Contrôles : inscription et évaluation de l'école (404 sinon), évaluation du même enseignement (`NOTE_INCOHERENTE`), valeur et statut (`NOTE_INVALIDE`), année de l'inscription ouverte (`ANNEE_NON_OUVERTE`), permission sur le niveau de l'étudiant.
+- Une note active de la même évaluation n'est jamais modifiée : la nouvelle note (`origine = SAISIE`) la remplace et le remplacement est journalisé `NOTE_REMPLACEE` ; une première note est journalisée `NOTE_SAISIE`. Une note identique à la note active ne crée rien (200, comme à l'import, décision 0012).
+- **Pas encore contrôlé** : délibération clôturée (`DELIBERATION_CLOTUREE`), avec M7.
+
+### Lecture pour M6 et M7 (lot 5b)
+`InscriptionService`, sans contrôle d'accès (l'appelant, M7, vérifie son utilisateur), par requêtes groupées (A1) : `inscriptions(anneeId, niveauId)`, `pedagogiques(inscriptionAnnuelleIds)` (avec enseignement, EC et types d'évaluation), `notesActives(inscriptionPedagogiqueIds)` (avec évaluation, type et session), `acquis(etudiantIds)`, `enregistrerAcquis(acquis)` (clôture de M7 ; `ACQUIS_EXISTANT`, 409, si un EC est déjà crédité).
+
 ## Codes d'erreur
 | Code | Statut HTTP | Situation |
 | --- | --- | --- |
@@ -143,7 +153,7 @@ Codes d'anomalie de ligne (dans l'aperçu et le rapport, pas des erreurs HTTP) :
 | `HORS_PERIMETRE` | Tous | Niveau hors du périmètre d'import de l'utilisateur (`RATTRAPAGE_SAISIR` pour le rattrapage) |
 
 ## Journal d'audit
-`IMPORT_ANALYSE` (aperçu produit) et `IMPORT_VALIDE` (avant et après), sur l'entité `ImportFichier` : métadonnées seulement, jamais le contenu du fichier. `NOTE_REMPLACEE` sur l'entité `Note` (ancienne note) : identifiant, valeur, statut et origine de l'ancienne et de la nouvelle note (BNF03).
+`IMPORT_ANALYSE` (aperçu produit) et `IMPORT_VALIDE` (avant et après), sur l'entité `ImportFichier` : métadonnées seulement, jamais le contenu du fichier. `NOTE_SAISIE` sur l'entité `Note` (première note saisie à la main) : sa trace. `NOTE_REMPLACEE` sur l'entité `Note` (ancienne note) : identifiant, valeur, statut et origine de l'ancienne et de la nouvelle note (BNF03).
 
 ## Interfaces de service
 | Interface | Méthodes | Appelant |
@@ -151,6 +161,8 @@ Codes d'anomalie de ligne (dans l'aperçu et le rapport, pas des erreurs HTTP) :
 | `ImportService` | `analyser`, `importer`, `lister`, `lire`, `modele` | Routes `/imports` |
 | `TraitementImport` (interne) | `type`, `controler`, `enregistrer` | `ImportServiceImpl` ; une implémentation par type de données : `TraitementEtudiants` (lot 2), `TraitementMaquette`, `TraitementInscriptionsPedagogiques` (lot 3), `TraitementNotes.Normale` et `TraitementNotes.Rattrapage` (lot 4), `TraitementAcquis` (lot 5a) |
 | `EtudiantService` | `rechercher`, `lire`, `inscriptions` | Routes `/etudiants`, `/inscriptions-annuelles` |
+| `SaisieNoteService` | `saisir` | Route `/notes` |
+| `InscriptionService` | `inscriptions`, `pedagogiques`, `notesActives`, `acquis`, `enregistrerAcquis` | M7 (pré-délibération, clôture), pour M6 |
 
 M3 : `ReferentielService` gagne `filieres()`, `specialites()`, `classes(anneeId)`, `semestres(anneeId)`, `ues()`, `ecs()` et `maquettes(anneeId)`, listes complètes pour rattacher les lignes d'un fichier en une seule lecture, et `ajouter(UE)`, `ajouter(EC)`, `programmer(MaquetteUE)` pour enregistrer la maquette importée (mêmes conflits que les routes de M3, sans journal par UE : l'import est journalisé `IMPORT_VALIDE`). Lot 4 : `sessions(anneeId)` (sans erreur si aucune session) et `evaluation(type, session, libelle, date)` (existante ou créée, décision 0010). Lot 5a : `annees()` (années de l'école, sans erreur pour un code inconnu).
 
@@ -171,10 +183,12 @@ M3 : `ReferentielService` gagne `filieres()`, `specialites()`, `classes(anneeId)
 | `TraitementInscriptionsPedagogiquesTest` | `NORMAL` et `DETTE` rattachés à leur enseignement et enregistrés ; chaque anomalie sur sa colonne ; dette sur un niveau antérieur seulement, dette ambiguë ; périmètre ; invariant `inscriptionCoherente` (`NORMAL` et `DETTE`) |
 | `EtudiantServiceImplTest`, `EtudiantControllerTest` | Recherche, étudiant d'une autre école, population hors périmètre (403) ou d'une autre école (404) ; 401, 400, réponses |
 | `EtudiantsImportIntegrationTest` | PostgreSQL : CSV importé avec provenance et consulté (recherche, fiche, population), réimport en classeur sans doublon, 403 sans `DOSSIER_CONSULTER`, chaque école rattachée à son référentiel, isolation SJI/SJM. Le refus de périmètre est couvert par les tests unitaires : il est journalisé dans sa propre transaction, qui ne voit pas les écoles du test |
+| `SaisieNoteServiceImplTest` | Première note journalisée `NOTE_SAISIE` ; correction qui remplace sans modifier, désactivation avant insertion ; note identique sans effet ; rattrapage soumis à `RATTRAPAGE_SAISIR` ; évaluation d'un autre enseignement, valeur invalide, autre école, année clôturée |
+| `InscriptionServiceImplTest`, `NoteControllerTest` | Listes vides sans requête, acquis de la clôture enregistrés, EC déjà crédité refusé ; route : 401, 201, 200, 400 |
 | `NoteTest` | Valeur selon le statut, même résultat (valeur à l'échelle près, statut), évaluation d'un autre enseignement refusée, remplacement qui désactive sans modifier |
 | `TraitementNotesTest` | Notes enregistrées avec leur évaluation (créée une fois par type et libellé) ; chaque anomalie sur sa colonne ; note active remplacée sans écrasement, désactivation avant insertion, journal `NOTE_REMPLACEE` ; note identique ignorée ; date incohérente signalée, date de l'évaluation prise sur la première ligne qui en donne une ; rattrapage (RAT seulement, `RATTRAPAGE_SAISIR`) ; session absente |
 | `TraitementAcquisTest` | Acquis enregistrés (année antérieure, équivalence, date par défaut) ; chaque anomalie sur sa colonne ; hors périmètre ; crédits positifs exigés par `AcquisEC` |
-| `MaquetteImportIntegrationTest` | PostgreSQL : maquette importée (UE en anomalie écartée, UE et EC ajoutés), puis étudiants et inscriptions aux enseignements (`NORMAL`, `DETTE`), réimport sans doublon ; UE déjà programmée non réimportée ; notes de la session normale, correction qui remplace la note (ancienne inactive, journalisée) et note inchangée ignorée, notes de rattrapage ; acquis d'une année clôturée et équivalence importés sur l'année ouverte, crédits contraires à la maquette signalés, second import sans doublon |
+| `MaquetteImportIntegrationTest` | PostgreSQL : maquette importée (UE en anomalie écartée, UE et EC ajoutés), puis étudiants et inscriptions aux enseignements (`NORMAL`, `DETTE`), réimport sans doublon ; UE déjà programmée non réimportée ; notes de la session normale, correction qui remplace la note (ancienne inactive, journalisée) et note inchangée ignorée, notes de rattrapage ; note corrigée à la main (`POST /notes`), saisie identique sans effet, 403 sans `NOTE_SAISIR`, permission accordée au gestionnaire prédéfini (V19) ; acquis d'une année clôturée et équivalence importés sur l'année ouverte, crédits contraires à la maquette signalés, second import sans doublon |
 
 ## Écarts avec le SPEC.md
 - Routes de la section 9 du SPEC (marquées [Proposition]) implémentées telles quelles, avec la recherche `q` sur `/etudiants`. `/inscriptions-annuelles` exige `anneeId` et `niveauId` : le périmètre se vérifie sur le niveau. `/etudiants` ne vérifie que la permission (un étudiant n'a pas de niveau hors de ses inscriptions).
@@ -182,7 +196,8 @@ M3 : `ReferentielService` gagne `filieres()`, `specialites()`, `classes(anneeId)
 - `ImportFichier` porte aussi `statut`, `contenu`, `dateValidation`, `nbImportees` et `nbExclues` (décision 0009).
 - Le contrôle de périmètre (A8) par niveau se fait ligne à ligne dans chaque traitement : le socle ne connaît pas le niveau des données.
 - La colonne `classe` du modèle des étudiants porte le libellé de la classe (M3 ne donne pas de code aux classes).
-- `InscriptionService` (lecture pour M6 et M7, [Proposition] du SPEC) n'existe pas encore : il viendra avec ses appelants.
+- `InscriptionService` ([Proposition] du SPEC) : la lecture des inscriptions pédagogiques et des notes actives est découpée en `pedagogiques` et `notesActives`, pour que M7 charge chaque niveau en quelques requêtes groupées (A1) ; les appelants (M7) viendront ensuite.
 - La colonne `semestre` du modèle de la maquette porte le libellé ou le rang du semestre (M3 ne donne pas de code aux semestres) ; les colonnes facultatives `libelle_evaluation` et `obligatoire` sont ajoutées (décision 0011).
 - `ReferentielService.evaluation(...)` reçoit le type d'évaluation et la session plutôt que leurs identifiants (SPEC de M3, section 7) : M5 les tient déjà.
-- Une note se rattache à son inscription pédagogique et à son évaluation ; `InscriptionPedagogique.getNotesActives()` ([Proposition] du SPEC) viendra avec la lecture par M6.
+- Une note se rattache à son inscription pédagogique et à son évaluation ; `InscriptionPedagogique.getNotesActives()` ([Proposition] du SPEC) est remplacée par `InscriptionService.notesActives(...)`.
+- `SaisieNoteService.saisir` rend une `NoteSaisie` (au lieu de `NoteResume`), qui dit si la note a été créée.

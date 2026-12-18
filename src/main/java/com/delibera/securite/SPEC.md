@@ -30,7 +30,7 @@ Paquetage : `com.delibera.securite`.
 | CU12 Gérer les utilisateurs | Administrateur d'école | `UTILISATEUR_GERER` |
 | CU16 Gérer les rôles et les permissions | Administrateur d'école | `ROLE_GERER` |
 
-### Les 18 permissions (cahier d'analyse, §3.5)
+### Les 19 permissions (cahier d'analyse, §3.5, et décision 0009)
 
 `ECOLE_GERER`, `REFERENTIEL_GERER`, `REGLE_GERER`, `PARAM_GERER`, `UTILISATEUR_GERER`, `ROLE_GERER`, `JURY_CONSTITUER`, `DONNEES_IMPORTER`, `NOTE_SAISIR`, `PREDELIB_LANCER`, `RATTRAPAGE_SAISIR`, `DOSSIER_CONSULTER`, `DOSSIER_STATUER`, `DELIB_VALIDER`, `PV_GENERER`, `RECLAMATION_TRAITER`, `REOUVERTURE_AUTORISER`, `STATS_CONSULTER`, `AUDIT_CONSULTER`.
 

@@ -33,6 +33,13 @@ public interface InscriptionAnnuelleRepository extends JpaRepository<Inscription
           + "where i.anneeAcademique.id = :anneeId and i.niveau.id = :niveauId")
   Page<InscriptionAnnuelle> rechercher(Long anneeId, Long niveauId, Pageable page);
 
+  /** Population complète d'une année et d'un niveau, pour le calcul (M6, M7). */
+  @EntityGraph(attributePaths = {"etudiant", "anneeAcademique", "niveau", "niveau.cycle",
+      "filiere", "specialite", "classe"})
+  @Query("select i from InscriptionAnnuelle i "
+      + "where i.anneeAcademique.id = :anneeId and i.niveau.id = :niveauId")
+  List<InscriptionAnnuelle> population(Long anneeId, Long niveauId);
+
   /** Inscriptions d'un étudiant, les plus récentes d'abord (fiche de l'étudiant). */
   @EntityGraph(attributePaths = {"etudiant", "anneeAcademique", "niveau", "filiere",
       "specialite", "classe"})
