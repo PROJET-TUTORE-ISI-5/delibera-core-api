@@ -104,7 +104,9 @@ class TraitementAcquisTest {
         ligne(7, "ETU-0001", "EC-PROG1", "2025-2026", "3", "EQUIVALENCE", ""),
         ligne(8, "ETU-0001", "EC-PROG1", "2024-2025", "2", "EQUIVALENCE", ""),
         ligne(9, "ETU-0002", "EC-PROG1", "2024-2025", "2", "EQUIVALENCE", ""),
-        ligne(10, "", "EC-ALGO1", "2025-2026", "", "", "")));
+        ligne(10, "", "EC-ALGO1", "2025-2026", "", "", ""),
+        ligne(11, "ETU-0002", "EC-ALGO1", "2026-2027", "4", "IMPORT_HISTORIQUE", ""),
+        ligne(12, "ETU-0002", "EC-ALGO1", "2026-2027", "4", "EQUIVALENCE", "")));
 
     assertThat(anomalies).extracting(AnomalieVue::ligne, AnomalieVue::colonne, AnomalieVue::code)
         .containsExactly(
@@ -119,7 +121,8 @@ class TraitementAcquisTest {
             tuple(5, "origine", CodesAnomalie.ORIGINE_ACQUIS_INVALIDE),
             tuple(6, "credits", CodesAnomalie.CREDITS_INCOHERENTS),
             tuple(8, "code_ec", CodesAnomalie.DOUBLON_FICHIER),
-            tuple(9, "code_ec", CodesAnomalie.ACQUIS_EXISTANT));
+            tuple(9, "code_ec", CodesAnomalie.ACQUIS_EXISTANT),
+            tuple(11, "annee", CodesAnomalie.ANNEE_NON_ANTERIEURE));
   }
 
   @Test

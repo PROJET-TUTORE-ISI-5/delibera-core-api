@@ -32,8 +32,8 @@ import org.springframework.stereotype.Component;
  * Acquis des années antérieures et équivalences (type {@code ACQUIS}, lot 5 de M5).
  *
  * <p>Le fichier s'importe sur l'année ouverte ; chaque ligne crédite un EC du catalogue à un
- * étudiant inscrit cette année, au titre de l'année d'acquisition de la ligne, antérieure ou égale
- * (décision 0012). Un EC n'est crédité qu'une fois par étudiant (T10) : un acquis existant est
+ * étudiant inscrit cette année, au titre de l'année d'acquisition de la ligne : antérieure pour un
+ * acquis historique, antérieure ou égale pour une équivalence (décisions 0012 et 0013). Un EC n'est crédité qu'une fois par étudiant (T10) : un acquis existant est
  * signalé, jamais modifié. Si la maquette de l'année d'acquisition programme l'EC, les crédits
  * doivent être les siens.
  */
@@ -147,6 +147,15 @@ class TraitementAcquis implements TraitementImport {
       controle.anomalie(ORIGINE, CodesAnomalie.ORIGINE_ACQUIS_INVALIDE, "Origine invalide : "
           + ligne.valeur(ORIGINE) + " (attendu : IMPORT_HISTORIQUE ou EQUIVALENCE).");
     }
+    // Les acquis de l'année en cours viennent de sa délibération ; seule une équivalence peut y
+    // être accordée (décision 0013).
+    if (origine == OrigineAcquis.IMPORT_HISTORIQUE && annee != null
+        && Objects.equals(annee.getId(), contexte.anneeImport().getId())) {
+      controle.anomalie(ANNEE, CodesAnomalie.ANNEE_NON_ANTERIEURE, "Un acquis historique porte"
+          + " sur une année antérieure à " + annee.getCode() + " ; l'année en cours n'admet que"
+          + " des équivalences.");
+      annee = null;
+    }
     String valeurDate = ligne.valeur(DATE_ACQUISITION);
     LocalDate date = null;
     if (!valeurDate.isEmpty()) {
@@ -161,7 +170,7 @@ class TraitementAcquis implements TraitementImport {
         || origine == null) {
       return null;
     }
-    // Sans date, l'acquis date de la fin de son année. [Proposition]
+    // Sans date, l'acquis date de la fin de son année (décision 0013).
     return new AcquisLu(inscription, ec, annee, credits, origine,
         date != null ? date : annee.getDateFin());
   }

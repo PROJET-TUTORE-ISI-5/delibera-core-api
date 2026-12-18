@@ -333,9 +333,9 @@ Découvertes pendant le lot 4, tranchées le 18/12/2026 (décision [0012](../../
 14. ~~Une note réimportée identique à la note active (même valeur, même statut) la remplace-t-elle (trace d'un nouvel import, journal `NOTE_REMPLACEE`), ou est-elle ignorée ?~~ Ignorée : pas de nouvelle note ni de journal ; la ligne compte comme importée.
 15. ~~Statuts `FRAUDE` et `DISPENSE` : la note est-elle toujours sans valeur (comme pour une absence), ou une fraude peut-elle porter un 0 ?~~ Jamais de valeur hors `PRESENT`.
 
-Découvertes pendant le lot 5a (18/12/2026), à trancher (choix provisoires dans le README) :
+Découvertes pendant le lot 5a, tranchées le 18/12/2026 (décision [0013](../../../../../../docs/decisions/0013-acquis-et-regles-de-calcul.md)) :
 
-16. Un acquis s'importe-t-il pour un étudiant sans inscription annuelle sur l'année de l'import ? Provisoirement non (`ETUDIANT_NON_INSCRIT`) : l'acquis sert sa délibération, et le périmètre se vérifie sur le niveau de cette inscription.
-17. Année d'acquisition : provisoirement, toute année de l'école jusqu'à celle de l'import comprise (une équivalence peut être accordée l'année en cours) ; une année postérieure est signalée `ANNEE_POSTERIEURE`.
-18. Crédits d'un acquis : provisoirement, ceux de l'EC dans la maquette de l'année d'acquisition quand Delibera l'a (`CREDITS_INCOHERENTS` sinon) ; sans maquette, ceux du fichier. Faut-il exiger une maquette, ou laisser des crédits différents pour une équivalence ?
-19. Date d'acquisition absente : provisoirement, la fin de l'année d'acquisition.
+16. ~~Un acquis s'importe-t-il pour un étudiant sans inscription annuelle sur l'année de l'import ?~~ Non : inscription exigée.
+17. ~~Année d'acquisition : provisoirement, toute année de l'école jusqu'à celle de l'import comprise (une équivalence peut être accordée l'année en cours) ; une année postérieure est signalée `ANNEE_POSTERIEURE`.~~ Égale admise pour une `EQUIVALENCE` seulement ; un acquis historique porte sur une année antérieure (`ANNEE_NON_ANTERIEURE`).
+18. ~~Crédits d'un acquis : provisoirement, ceux de l'EC dans la maquette de l'année d'acquisition quand Delibera l'a (`CREDITS_INCOHERENTS` sinon) ; sans maquette, ceux du fichier. Faut-il exiger une maquette, ou laisser des crédits différents pour une équivalence ?~~ Crédits du fichier acceptés sans maquette.
+19. ~~Date d'acquisition absente : provisoirement, la fin de l'année d'acquisition.~~ Fin de l'année d'acquisition.

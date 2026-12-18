@@ -3,7 +3,7 @@
 ## Rôle
 Seule porte d'entrée des données (BNF11) : le gestionnaire téléverse un classeur `.xlsx` ou un fichier `.csv`, vérifie la correspondance des colonnes et les anomalies **avant tout enregistrement**, puis valide (CU03 ; CU07 pour les notes de rattrapage). Une note n'est jamais écrasée (BNF04).
 
-Spécification : [`SPEC.md`](SPEC.md). Décisions : [`0009`](../../../../../../docs/decisions/0009-import-modeles-fichier-cloture-saisie.md) (modèles provisoires, fichier en attente, notes après clôture, saisie manuelle), [`0010`](../../../../../../docs/decisions/0010-import-lecture-evaluation-dette.md) (bibliothèques de lecture, `Evaluation`, dette), [`0011`](../../../../../../docs/decisions/0011-import-maquette-inscriptions-pedagogiques.md) (maquette et inscriptions aux enseignements), [`0012`](../../../../../../docs/decisions/0012-import-notes-et-acquis.md) (notes et année des acquis).
+Spécification : [`SPEC.md`](SPEC.md). Décisions : [`0009`](../../../../../../docs/decisions/0009-import-modeles-fichier-cloture-saisie.md) (modèles provisoires, fichier en attente, notes après clôture, saisie manuelle), [`0010`](../../../../../../docs/decisions/0010-import-lecture-evaluation-dette.md) (bibliothèques de lecture, `Evaluation`, dette), [`0011`](../../../../../../docs/decisions/0011-import-maquette-inscriptions-pedagogiques.md) (maquette et inscriptions aux enseignements), [`0012`](../../../../../../docs/decisions/0012-import-notes-et-acquis.md) (notes et année des acquis), [`0013`](../../../../../../docs/decisions/0013-acquis-et-regles-de-calcul.md) (acquis).
 
 ## Fonctionnalités
 | Fonctionnalité | Cas d'utilisation | État | Branche |
@@ -88,12 +88,12 @@ Migrations `V13__creer_table_import_fichier.sql`, `V14__creer_tables_etudiant_in
 - **Pas encore contrôlé** : délibération en séance ou clôturée (refus de CU07, `DELIBERATION_CLOTUREE`) — M7 n'existe pas, aucune délibération n'est clôturée (SPEC, section 10) ; note RAT sur un EC déjà validé en session normale — il faut le calcul de M6.
 
 ### Acquis (lot 5a)
-- Le fichier s'importe sur l'année ouverte ; chaque ligne porte l'année d'acquisition (colonne `annee`), qui peut être antérieure et clôturée (décision 0012). Une année postérieure à celle de l'import : `ANNEE_POSTERIEURE` **[Proposition]** ; inconnue : `ANNEE_INCONNUE`.
-- Étudiant : celui d'une inscription annuelle de l'année de l'import (`ETUDIANT_NON_INSCRIT` sinon) ; le périmètre se vérifie sur le niveau de cette inscription. **[Proposition]**
+- Le fichier s'importe sur l'année ouverte ; chaque ligne porte l'année d'acquisition (colonne `annee`), qui peut être antérieure et clôturée (décision 0012). Un acquis `IMPORT_HISTORIQUE` porte sur une année antérieure (`ANNEE_NON_ANTERIEURE` sinon) ; une `EQUIVALENCE` peut porter sur l'année de l'import ; une année postérieure : `ANNEE_POSTERIEURE` ; inconnue : `ANNEE_INCONNUE` (décision 0013).
+- Étudiant : celui d'une inscription annuelle de l'année de l'import (`ETUDIANT_NON_INSCRIT` sinon) ; le périmètre se vérifie sur le niveau de cette inscription (décision 0013).
 - EC : par son code dans le catalogue (`EC_INCONNU`), qu'il soit programmé ou non cette année.
-- Crédits : entier positif (`NOMBRE_INVALIDE`, `CREDITS_INVALIDES`). Si la maquette de l'année d'acquisition programme l'EC, ses crédits (`CREDITS_INCOHERENTS` sinon) ; une année sans maquette dans Delibera n'est pas contrôlée. **[Proposition]**
+- Crédits : entier positif (`NOMBRE_INVALIDE`, `CREDITS_INVALIDES`). Si la maquette de l'année d'acquisition programme l'EC, ses crédits (`CREDITS_INCOHERENTS` sinon) ; une année sans maquette dans Delibera n'est pas contrôlée (décision 0013).
 - Origine : `IMPORT_HISTORIQUE` ou `EQUIVALENCE` ; `DELIBERATION` est réservée à la clôture (M7) : `ORIGINE_ACQUIS_INVALIDE`.
-- Date : colonne `date_acquisition` (`DATE_INVALIDE`) ; sans date, la fin de l'année d'acquisition. **[Proposition]**
+- Date : colonne `date_acquisition` (`DATE_INVALIDE`) ; sans date, la fin de l'année d'acquisition (décision 0013).
 - Un EC déjà crédité à l'étudiant : `ACQUIS_EXISTANT` (jamais modifié) ; deux fois dans le fichier : `DOUBLON_FICHIER`.
 
 ## Codes d'erreur
@@ -137,7 +137,7 @@ Codes d'anomalie de ligne (dans l'aperçu et le rapport, pas des erreurs HTTP) :
 | `RAT_HORS_RATTRAPAGE`, `TYPE_EVALUATION_ABSENT`, `TYPE_EVALUATION_AMBIGU` | Notes | Note RAT hors rattrapage ; nature non prévue pour l'EC ; plusieurs évaluations de même nature sans libellé |
 | `DATE_EVALUATION_INCOHERENTE` | Notes | Même évaluation avec une autre date plus haut dans le fichier |
 | `NOTE_INVALIDE`, `STATUT_NOTE_INCONNU` | Notes | Valeur hors de 0 à 20, plus de deux décimales, manquante pour un présent ou donnée pour un absent ; statut inconnu |
-| `ANNEE_INCONNUE`, `ANNEE_POSTERIEURE` | Acquis | Année d'acquisition inconnue, ou postérieure à l'année de l'import |
+| `ANNEE_INCONNUE`, `ANNEE_POSTERIEURE`, `ANNEE_NON_ANTERIEURE` | Acquis | Année d'acquisition inconnue, postérieure à l'année de l'import, ou égale pour un acquis historique |
 | `CREDITS_INVALIDES`, `ORIGINE_ACQUIS_INVALIDE` | Acquis | Crédits nuls ou négatifs ; origine autre que `IMPORT_HISTORIQUE` ou `EQUIVALENCE` |
 | `ACQUIS_EXISTANT` | Acquis | EC déjà crédité à l'étudiant (T10) |
 | `HORS_PERIMETRE` | Tous | Niveau hors du périmètre d'import de l'utilisateur (`RATTRAPAGE_SAISIR` pour le rattrapage) |

@@ -16,6 +16,7 @@ final class CodesAnomalie {
   static final String EC_INCONNU = "EC_INCONNU";
   static final String ANNEE_INCONNUE = "ANNEE_INCONNUE";
   static final String ANNEE_POSTERIEURE = "ANNEE_POSTERIEURE";
+  static final String ANNEE_NON_ANTERIEURE = "ANNEE_NON_ANTERIEURE";
   static final String ORIGINE_ACQUIS_INVALIDE = "ORIGINE_ACQUIS_INVALIDE";
   static final String CREDITS_INVALIDES = "CREDITS_INVALIDES";
   static final String ACQUIS_EXISTANT = "ACQUIS_EXISTANT";
