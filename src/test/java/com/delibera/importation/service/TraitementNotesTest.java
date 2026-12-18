@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -157,7 +158,11 @@ class TraitementNotesTest {
             ligne(13, "ETU-0001", "EC-ALGO1", "SN", "", "", "", "MALADE"),
             ligne(14, "ETU-0001", "EC-ALGO1", "SN", "", "32/01/2027", "10", "PRESENT"),
             ligne(15, "ETU-0001", "EC-ALGO1", "SN", "", "", "10", "PRESENT"),
-            ligne(16, "ETU-0001", "EC-ALGO1", "sn", "", "", "11", "PRESENT")));
+            ligne(16, "ETU-0001", "EC-ALGO1", "sn", "", "", "11", "PRESENT"),
+            ligne(17, "ETU-0001", "EC-PROG1", "SN", "Examen", "2027-01-20", "11", "PRESENT"),
+            ligne(18, "ETU-0002", "EC-ALGO1", "SN", "", "", "11", "PRESENT"),
+            ligne(19, "ETU-0001", "EC-ALGO1", "CC", "", "2027-01-21", "11", "PRESENT"),
+            ligne(20, "ETU-0002", "EC-ALGO1", "CC", "", "2027-01-22", "11", "PRESENT")));
 
     assertThat(anomalies).extracting(AnomalieVue::ligne, AnomalieVue::colonne,
             AnomalieVue::code)
@@ -175,7 +180,8 @@ class TraitementNotesTest {
             tuple(12, "note", Note.NOTE_INVALIDE),
             tuple(13, "statut", CodesAnomalie.STATUT_NOTE_INCONNU),
             tuple(14, "date_evaluation", CodesAnomalie.DATE_INVALIDE),
-            tuple(16, "evaluation", CodesAnomalie.DOUBLON_FICHIER));
+            tuple(16, "evaluation", CodesAnomalie.DOUBLON_FICHIER),
+            tuple(20, "date_evaluation", CodesAnomalie.DATE_EVALUATION_INCOHERENTE));
   }
 
   @Test
@@ -202,6 +208,35 @@ class TraitementNotesTest {
     assertThat(ancienne.getValeur()).isEqualByComparingTo("8");
     assertThat(nouvelle.getNoteRemplacee()).isSameAs(ancienne);
     assertThat(nouvelle.isActive()).isTrue();
+  }
+
+  @Test
+  void uneNoteIdentiqueALaNoteActiveEstIgnoree() {
+    Evaluation sn = avecId(new Evaluation(type(algo, "SN"), ref.sessionNormale, "SN", null),
+        40L);
+    when(referentiel.evaluation(type(algo, "SN"), ref.sessionNormale, "SN", null))
+        .thenReturn(sn);
+    Note active = avecId(new Note(aliceAlgo, sn, new BigDecimal("11.00"), StatutNote.PRESENT,
+        OrigineNote.IMPORT, LocalDateTime.of(2027, 1, 22, 9, 0), 6L), 50L);
+    when(notes.actives(anyCollection())).thenReturn(List.of(active));
+
+    int importees = new TraitementNotes.Normale(dependances).enregistrer(7L, ANNEE, List.of(
+        ligne(2, "ETU-0001", "EC-ALGO1", "SN", "", "", "11", "PRESENT")));
+
+    assertThat(importees).isEqualTo(1);
+    assertThat(active.isActive()).isTrue();
+    verify(notes).saveAll(List.of());
+    verify(audit, never()).journaliser(any(), any(), any(), any(), any());
+  }
+
+  @Test
+  void laDateDUneEvaluationEstLaPremiereDonneeDansLeFichier() {
+    new TraitementNotes.Normale(dependances).enregistrer(7L, ANNEE, List.of(
+        ligne(2, "ETU-0001", "EC-ALGO1", "SN", "", "", "11", "PRESENT"),
+        ligne(3, "ETU-0002", "EC-ALGO1", "SN", "", "2027-01-20", "12", "PRESENT")));
+
+    verify(referentiel).evaluation(type(algo, "SN"), ref.sessionNormale, "SN",
+        LocalDate.of(2027, 1, 20));
   }
 
   @Test

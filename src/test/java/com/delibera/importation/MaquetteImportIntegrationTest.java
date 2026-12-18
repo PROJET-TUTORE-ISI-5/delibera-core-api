@@ -241,12 +241,13 @@ class MaquetteImportIntegrationTest {
         .andReturn().getResponse().getContentAsString());
     valider(notes).andExpect(status().isOk()).andExpect(jsonPath("$.importees").value(3));
 
-    // Et qu'une correction de la note de CC est importée
+    // Et qu'une correction de la note de CC est importée, avec une note inchangée (ignorée)
     Long correction = lireId(televerser("NOTES", "correction.csv", """
         matricule;code_ec;type_evaluation;note;statut
         ETU-0001;EC-ALGO1;CC;14;PRESENT
+        ETU-0002;EC-ANA2;SN;15.00;PRESENT
         """).andReturn().getResponse().getContentAsString());
-    valider(correction).andExpect(status().isOk());
+    valider(correction).andExpect(status().isOk()).andExpect(jsonPath("$.importees").value(2));
 
     // Et que le rattrapage est importé (EC-ALGO1 n'en prévoit pas)
     Long rattrapage = lireId(televerser("NOTES_RATTRAPAGE", "rattrapage.csv", """

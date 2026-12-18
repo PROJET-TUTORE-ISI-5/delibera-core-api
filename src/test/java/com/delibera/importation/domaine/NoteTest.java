@@ -43,6 +43,19 @@ class NoteTest {
   }
 
   @Test
+  void unMemeResultatCompareLaValeurALEchellePresEtLeStatut() {
+    Note note = new Note(inscription, snAlgo, new BigDecimal("12.50"), StatutNote.PRESENT,
+        OrigineNote.IMPORT, SAISIE, null);
+    Note absence = new Note(inscription, snAlgo, null, StatutNote.ABSENT, OrigineNote.IMPORT,
+        SAISIE, null);
+
+    assertThat(note.memeResultat(new BigDecimal("12.5"), StatutNote.PRESENT)).isTrue();
+    assertThat(note.memeResultat(new BigDecimal("12.75"), StatutNote.PRESENT)).isFalse();
+    assertThat(absence.memeResultat(null, StatutNote.ABSENT)).isTrue();
+    assertThat(absence.memeResultat(null, StatutNote.ABSENT_JUSTIFIE)).isFalse();
+  }
+
+  @Test
   void uneNoteNePortePasSurUnAutreEnseignement() {
     Evaluation snProg = new Evaluation(prog.getTypesEvaluation().getFirst(), ref.sessionNormale,
         "SN", null);
