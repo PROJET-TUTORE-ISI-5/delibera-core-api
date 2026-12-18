@@ -135,6 +135,8 @@ Associations :
 
 `motif : MotifInscriptionEC` (`NORMAL`, `DETTE`), `getNotesActives() : List<Note>`. Elle porte sur un `Enseignement`, reçoit des `Note` et peut rattraper une `Dette` (M6).
 
+**Lien vers la dette (décision 0010)** : colonne `dette_id` nullable, **sans clé étrangère** tant que M6 n'existe pas. Une inscription de motif `DETTE` est acceptée sans contrôle du lien ; M6 ajoutera la contrainte et reliera les inscriptions déjà importées.
+
 ### Note
 
 | Attribut | Type | Règle |
@@ -234,7 +236,8 @@ public interface SaisieNoteService {
 - `RapportImport` (`record`) : lignes lues, importées et exclues, liste des anomalies (ligne, colonne, code, message).
 - Le fichier téléversé reste en attente entre `analyser` et `importer` : son contenu est stocké en base (`ImportFichier.contenu`), isolé par école. Une tâche planifiée (`@Scheduled`) supprime les imports en attente depuis plus de 24 heures ; après validation, le contenu est effacé et seules les métadonnées restent (décision 0009).
 - Tout l'import d'un fichier est **atomique** : soit toutes les lignes retenues sont enregistrées, soit aucune.
-- Lecture : Apache POI 5 pour `.xlsx`, Apache Commons CSV pour `.csv` (UTF-8). Ces dépendances sont à ajouter au `pom.xml` avec l'accord de l'équipe.
+- Lecture (décision 0010) : `org.dhatim:fastexcel-reader` pour `.xlsx` (déjà présent en portée `test`, passé en portée par défaut), Apache Commons CSV pour `.csv` (UTF-8, BOM toléré, séparateur `;` ou `,` détecté). Pas d'Apache POI.
+- Les évaluations des notes sont obtenues par `ReferentielService.evaluation(...)` (M3), qui renvoie l'évaluation existante ou la crée (décision 0010).
 
 **[Proposition]** Service de lecture utilisé par M6 et M7 :
 
@@ -264,7 +267,7 @@ Taille maximale d'un fichier : 10 Mo (`spring.servlet.multipart` dans `applicati
 
 | Vers | Pour |
 | --- | --- |
-| M3 Référentiel | Résoudre les codes (niveaux, filières, UE, EC, évaluations, sessions) ; créer la maquette importée |
+| M3 Référentiel | Résoudre les codes (niveaux, filières, UE, EC, sessions) ; trouver ou créer les évaluations (`ReferentielService.evaluation`, décision 0010) ; créer la maquette importée |
 | M7 Délibération | Savoir si la délibération du niveau est en séance ou clôturée (refus de CU07, des notes après clôture et de la saisie manuelle, décision 0009). Tant que M7 n'existe pas, aucune délibération n'est clôturée. |
 | M9 Audit | Chaque import, et chaque note remplacée |
 

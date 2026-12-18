@@ -149,9 +149,9 @@ Associations :
 
 Méthode : `estRattrapage() : boolean`.
 
-### Evaluation [rattachement proposé à M3]
+### Evaluation (rattachée à M3, décision 0010)
 
-`libelle : String`, `dateEvaluation : LocalDate`. Elle relève d'un `TypeEvaluation` et d'une `SessionEvaluation`. Elle est souvent créée par l'import des notes (M5).
+`libelle : String`, `dateEvaluation : LocalDate`. Elle relève d'un `TypeEvaluation` et d'une `SessionEvaluation`. Elle est souvent créée par l'import des notes (M5), par `ReferentielService.evaluation(...)`. Table `evaluation` livrée avec le lot « notes » de M5 ; unicité du libellé par type d'évaluation et par session.
 
 ### Énumérations
 
@@ -212,6 +212,9 @@ public interface ReferentielService {                       // [Proposition]
     boolean filiereCouvre(Long filiereId, Long niveauId);
     SessionEvaluation session(Long anneeId, TypeSession type);
 
+    // Pour M5 : évaluation existante (même type, même session, même libellé) ou créée (décision 0010)
+    Evaluation evaluation(Long typeEvaluationId, Long sessionId, String libelle, LocalDate date);
+
     // Pour M1 : périmètres des affectations de rôles (décidé le 04/12/2026)
     Optional<CycleResume> cycle(Long cycleId);
     Optional<NiveauResume> niveau(Long niveauId);
@@ -265,5 +268,5 @@ Création, modification et suppression de chaque entité, et transitions de stat
 
 1. CU01 n'a pas de description détaillée dans le cahier d'analyse : le déroulé ci-dessus est à valider.
 2. Un même niveau peut-il mener à deux niveaux différents (par exemple L3 vers deux Masters distincts) ? Le modèle actuel n'en prévoit qu'un (multiplicité 0..1).
-3. `TypeEvaluation`, `SessionEvaluation` et `Evaluation` ne sont attribuées à aucun module dans le tableau 5 : ce fichier les rattache à M3.
+3. `TypeEvaluation`, `SessionEvaluation` et `Evaluation` ne sont attribuées à aucun module dans le tableau 5 : ce fichier les rattache à M3. *Confirmé pour `Evaluation` par la décision 0010 (18/12/2026).*
 4. Structure exacte des tables de Saint Jean à reprendre dans les modèles d'import (`enseignement`, `type_evaluation`, `evaluation`) : il faut des exports anonymisés.
