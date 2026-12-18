@@ -23,6 +23,7 @@ final class CodesAnomalie {
   static final String STATUT_NOTE_INCONNU = "STATUT_NOTE_INCONNU";
   static final String RAT_HORS_RATTRAPAGE = "RAT_HORS_RATTRAPAGE";
   static final String DATE_INVALIDE = "DATE_INVALIDE";
+  static final String DATE_EVALUATION_INCOHERENTE = "DATE_EVALUATION_INCOHERENTE";
   static final String NOMBRE_INVALIDE = "NOMBRE_INVALIDE";
   static final String OUI_NON_INVALIDE = "OUI_NON_INVALIDE";
   static final String VALEUR_TROP_LONGUE = "VALEUR_TROP_LONGUE";

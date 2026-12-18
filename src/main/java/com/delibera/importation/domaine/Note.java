@@ -123,6 +123,13 @@ public class Note extends EntiteEcole {
     return Optional.empty();
   }
 
+  /** Même valeur (à l'échelle près) et même statut que cette note. */
+  public boolean memeResultat(BigDecimal autreValeur, StatutNote autreStatut) {
+    boolean memeValeur = valeur == null ? autreValeur == null
+        : autreValeur != null && valeur.compareTo(autreValeur) == 0;
+    return memeValeur && statut == autreStatut;
+  }
+
   /**
    * Remplace cette note active par une nouvelle note de la même inscription et de la même
    * évaluation : celle-ci devient inactive, la nouvelle la désigne. Rien d'autre ne change.

@@ -3,7 +3,7 @@
 ## Rôle
 Seule porte d'entrée des données (BNF11) : le gestionnaire téléverse un classeur `.xlsx` ou un fichier `.csv`, vérifie la correspondance des colonnes et les anomalies **avant tout enregistrement**, puis valide (CU03 ; CU07 pour les notes de rattrapage). Une note n'est jamais écrasée (BNF04).
 
-Spécification : [`SPEC.md`](SPEC.md). Décisions : [`0009`](../../../../../../docs/decisions/0009-import-modeles-fichier-cloture-saisie.md) (modèles provisoires, fichier en attente, notes après clôture, saisie manuelle), [`0010`](../../../../../../docs/decisions/0010-import-lecture-evaluation-dette.md) (bibliothèques de lecture, `Evaluation`, dette), [`0011`](../../../../../../docs/decisions/0011-import-maquette-inscriptions-pedagogiques.md) (maquette et inscriptions aux enseignements).
+Spécification : [`SPEC.md`](SPEC.md). Décisions : [`0009`](../../../../../../docs/decisions/0009-import-modeles-fichier-cloture-saisie.md) (modèles provisoires, fichier en attente, notes après clôture, saisie manuelle), [`0010`](../../../../../../docs/decisions/0010-import-lecture-evaluation-dette.md) (bibliothèques de lecture, `Evaluation`, dette), [`0011`](../../../../../../docs/decisions/0011-import-maquette-inscriptions-pedagogiques.md) (maquette et inscriptions aux enseignements), [`0012`](../../../../../../docs/decisions/0012-import-notes-et-acquis.md) (notes et année des acquis).
 
 ## Fonctionnalités
 | Fonctionnalité | Cas d'utilisation | État | Branche |
@@ -78,11 +78,11 @@ Migrations `V13__creer_table_import_fichier.sql`, `V14__creer_tables_etudiant_in
 
 ### Notes (lot 4)
 - Un traitement par session : `NOTES` (session normale, `DONNEES_IMPORTER`) et `NOTES_RATTRAPAGE` (CU07, `RATTRAPAGE_SAISIR`). La session de l'année doit être définie dans M3 (`SESSION_ABSENTE` sinon).
-- Rattachement : l'inscription de l'étudiant (par matricule) à l'enseignement de l'EC (par code) pour l'année de l'import ; le type d'évaluation de cet enseignement par sa nature (`CC`, `TP`, `SN` ; toujours `RAT` au rattrapage). S'il y en a plusieurs de même nature, la colonne `evaluation` désigne l'un d'eux par son libellé. **[Proposition]**
-- Évaluation (M3) : celle du type, de la session et du libellé de la colonne `evaluation` (par défaut celui du type), créée au besoin par `ReferentielService.evaluation(...)` ; sa date vient de la colonne `date_evaluation` à la création. **[Proposition]**
-- Valeur : 0 à 20, deux décimales au plus, point ou virgule ; vide si le statut n'est pas `PRESENT` ([Proposition] du SPEC).
-- **Jamais d'écrasement** (BNF04) : une note active de la même inscription et de la même évaluation est remplacée — elle reste en base, inactive, désignée par la nouvelle — et chaque remplacement est journalisé `NOTE_REMPLACEE` (avant, après). Une note identique à la note active la remplace aussi. **[Proposition]**
-- Anomalies : `ETUDIANT_NON_INSCRIT`, `EC_INCONNU`, `NON_INSCRIT_ENSEIGNEMENT`, `ENSEIGNEMENT_AMBIGU`, `TYPE_EVALUATION_INCONNU`, `RAT_HORS_RATTRAPAGE` (note RAT dans le fichier de la session normale), `TYPE_EVALUATION_ABSENT` (nature non prévue par la maquette), `TYPE_EVALUATION_AMBIGU`, `NOTE_INVALIDE`, `NOMBRE_INVALIDE`, `STATUT_NOTE_INCONNU`, `DATE_INVALIDE`, `VALEUR_TROP_LONGUE`, `SESSION_ABSENTE`, `DOUBLON_FICHIER` (même étudiant et même évaluation), `HORS_PERIMETRE`.
+- Rattachement : l'inscription de l'étudiant (par matricule) à l'enseignement de l'EC (par code) pour l'année de l'import ; le type d'évaluation de cet enseignement par sa nature (`CC`, `TP`, `SN` ; toujours `RAT` au rattrapage). S'il y en a plusieurs de même nature, la colonne `evaluation` désigne l'un d'eux par son libellé (décision 0012).
+- Évaluation (M3) : celle du type, de la session et du libellé de la colonne `evaluation` (par défaut celui du type), créée au besoin par `ReferentielService.evaluation(...)` ; sa date est la première donnée dans le fichier ; une autre date pour la même évaluation est signalée `DATE_EVALUATION_INCOHERENTE` (décision 0012). La date d'une évaluation déjà en base n'est pas modifiée.
+- Valeur : 0 à 20, deux décimales au plus, point ou virgule ; vide si le statut n'est pas `PRESENT`, y compris `FRAUDE` et `DISPENSE` (décision 0012).
+- **Jamais d'écrasement** (BNF04) : une note active de la même inscription et de la même évaluation est remplacée — elle reste en base, inactive, désignée par la nouvelle — et chaque remplacement est journalisé `NOTE_REMPLACEE` (avant, après). Une note identique à la note active (même valeur à l'échelle près, même statut) est ignorée : ni nouvelle note ni journal, la ligne compte comme importée (décision 0012).
+- Anomalies : `ETUDIANT_NON_INSCRIT`, `EC_INCONNU`, `NON_INSCRIT_ENSEIGNEMENT`, `ENSEIGNEMENT_AMBIGU`, `TYPE_EVALUATION_INCONNU`, `RAT_HORS_RATTRAPAGE` (note RAT dans le fichier de la session normale), `TYPE_EVALUATION_ABSENT` (nature non prévue par la maquette), `TYPE_EVALUATION_AMBIGU`, `NOTE_INVALIDE`, `NOMBRE_INVALIDE`, `STATUT_NOTE_INCONNU`, `DATE_INVALIDE`, `DATE_EVALUATION_INCOHERENTE`, `VALEUR_TROP_LONGUE`, `SESSION_ABSENTE`, `DOUBLON_FICHIER` (même étudiant et même évaluation), `HORS_PERIMETRE`.
 - **Pas encore contrôlé** : délibération en séance ou clôturée (refus de CU07, `DELIBERATION_CLOTUREE`) — M7 n'existe pas, aucune délibération n'est clôturée (SPEC, section 10) ; note RAT sur un EC déjà validé en session normale — il faut le calcul de M6.
 
 ## Codes d'erreur
@@ -124,6 +124,7 @@ Codes d'anomalie de ligne (dans l'aperçu et le rapport, pas des erreurs HTTP) :
 | `SESSION_ABSENTE` | Notes | Session normale ou de rattrapage non définie pour l'année (M3) |
 | `NON_INSCRIT_ENSEIGNEMENT` | Notes | Étudiant non inscrit à l'enseignement de l'EC |
 | `RAT_HORS_RATTRAPAGE`, `TYPE_EVALUATION_ABSENT`, `TYPE_EVALUATION_AMBIGU` | Notes | Note RAT hors rattrapage ; nature non prévue pour l'EC ; plusieurs évaluations de même nature sans libellé |
+| `DATE_EVALUATION_INCOHERENTE` | Notes | Même évaluation avec une autre date plus haut dans le fichier |
 | `NOTE_INVALIDE`, `STATUT_NOTE_INCONNU` | Notes | Valeur hors de 0 à 20, plus de deux décimales, manquante pour un présent ou donnée pour un absent ; statut inconnu |
 | `HORS_PERIMETRE` | Tous | Niveau hors du périmètre d'import de l'utilisateur (`RATTRAPAGE_SAISIR` pour le rattrapage) |
 
@@ -156,9 +157,9 @@ M3 : `ReferentielService` gagne `filieres()`, `specialites()`, `classes(anneeId)
 | `TraitementInscriptionsPedagogiquesTest` | `NORMAL` et `DETTE` rattachés à leur enseignement et enregistrés ; chaque anomalie sur sa colonne ; dette sur un niveau antérieur seulement, dette ambiguë ; périmètre ; invariant `inscriptionCoherente` (`NORMAL` et `DETTE`) |
 | `EtudiantServiceImplTest`, `EtudiantControllerTest` | Recherche, étudiant d'une autre école, population hors périmètre (403) ou d'une autre école (404) ; 401, 400, réponses |
 | `EtudiantsImportIntegrationTest` | PostgreSQL : CSV importé avec provenance et consulté (recherche, fiche, population), réimport en classeur sans doublon, 403 sans `DOSSIER_CONSULTER`, chaque école rattachée à son référentiel, isolation SJI/SJM. Le refus de périmètre est couvert par les tests unitaires : il est journalisé dans sa propre transaction, qui ne voit pas les écoles du test |
-| `NoteTest` | Valeur selon le statut, évaluation d'un autre enseignement refusée, remplacement qui désactive sans modifier |
-| `TraitementNotesTest` | Notes enregistrées avec leur évaluation (créée une fois par type et libellé) ; chaque anomalie sur sa colonne ; note active remplacée sans écrasement, désactivation avant insertion, journal `NOTE_REMPLACEE` ; rattrapage (RAT seulement, `RATTRAPAGE_SAISIR`) ; session absente |
-| `MaquetteImportIntegrationTest` | PostgreSQL : maquette importée (UE en anomalie écartée, UE et EC ajoutés), puis étudiants et inscriptions aux enseignements (`NORMAL`, `DETTE`), réimport sans doublon ; UE déjà programmée non réimportée ; notes de la session normale, correction qui remplace la note (ancienne inactive, journalisée), notes de rattrapage |
+| `NoteTest` | Valeur selon le statut, même résultat (valeur à l'échelle près, statut), évaluation d'un autre enseignement refusée, remplacement qui désactive sans modifier |
+| `TraitementNotesTest` | Notes enregistrées avec leur évaluation (créée une fois par type et libellé) ; chaque anomalie sur sa colonne ; note active remplacée sans écrasement, désactivation avant insertion, journal `NOTE_REMPLACEE` ; note identique ignorée ; date incohérente signalée, date de l'évaluation prise sur la première ligne qui en donne une ; rattrapage (RAT seulement, `RATTRAPAGE_SAISIR`) ; session absente |
+| `MaquetteImportIntegrationTest` | PostgreSQL : maquette importée (UE en anomalie écartée, UE et EC ajoutés), puis étudiants et inscriptions aux enseignements (`NORMAL`, `DETTE`), réimport sans doublon ; UE déjà programmée non réimportée ; notes de la session normale, correction qui remplace la note (ancienne inactive, journalisée) et note inchangée ignorée, notes de rattrapage |
 
 ## Écarts avec le SPEC.md
 - Routes de la section 9 du SPEC (marquées [Proposition]) implémentées telles quelles, avec la recherche `q` sur `/etudiants`. `/inscriptions-annuelles` exige `anneeId` et `niveauId` : le périmètre se vérifie sur le niveau. `/etudiants` ne vérifie que la permission (un étudiant n'a pas de niveau hors de ses inscriptions).

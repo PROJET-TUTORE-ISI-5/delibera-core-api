@@ -48,7 +48,7 @@ import org.springframework.stereotype.Component;
  * {@code RAT} au rattrapage), l'évaluation par son libellé (par défaut celui du type), créée au
  * besoin dans M3. Une note n'est jamais écrasée (BNF04) : une note active de la même évaluation
  * est remplacée, reste en base inactive et le remplacement est journalisé ({@code
- * NOTE_REMPLACEE}).
+ * NOTE_REMPLACEE}) ; une note identique à la note active est ignorée (décision 0012).
  */
 abstract class TraitementNotes implements TraitementImport {
 
@@ -130,6 +130,7 @@ abstract class TraitementNotes implements TraitementImport {
     Contexte contexte = contexte(anneeId, lignes);
     PerimetreImport perimetre = new PerimetreImport(dependances.acces(), type().getPermission());
     Set<String> vues = new HashSet<>();
+    Map<String, LocalDate> dates = new HashMap<>();
     List<AnomalieVue> anomalies = new ArrayList<>();
     for (LigneImport ligne : lignes) {
       ControleLigne controle = new ControleLigne(ligne.numero(), anomalies);
@@ -139,6 +140,13 @@ abstract class TraitementNotes implements TraitementImport {
       }
       perimetre.controler(lue.inscription().getInscriptionAnnuelle().getNiveau(), MATRICULE,
           controle);
+      LocalDate date = lue.date() == null ? null
+          : dates.putIfAbsent(lue.cleEvaluation(), lue.date());
+      if (date != null && !date.equals(lue.date())) {
+        controle.anomalie(DATE_EVALUATION, CodesAnomalie.DATE_EVALUATION_INCOHERENTE,
+            "L'évaluation « " + lue.libelle() + " » de l'EC " + ligne.valeur(CODE_EC)
+                + " a déjà la date " + date + " plus haut dans le fichier.");
+      }
       if (!vues.add(lue.cle())) {
         controle.anomalie(EVALUATION, CodesAnomalie.DOUBLON_FICHIER, "L'étudiant "
             + ligne.valeur(MATRICULE) + " a déjà une note pour cette évaluation de l'EC "
@@ -157,17 +165,26 @@ abstract class TraitementNotes implements TraitementImport {
         .stream().collect(Collectors.toMap(
             n -> n.getInscriptionPedagogique().getId() + "|" + n.getEvaluation().getId(),
             Function.identity()));
+    List<NoteLue> lues = lignes.stream()
+        .map(l -> lire(contexte, l, new ControleLigne(l.numero(), new ArrayList<>())))
+        .toList();
+    // Date d'une évaluation : la première date donnée dans le fichier (les autres concordent).
+    Map<String, LocalDate> dates = new HashMap<>();
+    lues.stream().filter(l -> l.date() != null)
+        .forEach(l -> dates.putIfAbsent(l.cleEvaluation(), l.date()));
     List<Note> nouvelles = new ArrayList<>();
     List<Remplacement> remplacements = new ArrayList<>();
-    for (LigneImport ligne : lignes) {
-      NoteLue lue = lire(contexte, ligne, new ControleLigne(ligne.numero(), new ArrayList<>()));
-      Evaluation evaluation = evaluations.computeIfAbsent(
-          lue.type().getId() + "|" + cle(lue.libelle()),
+    for (NoteLue lue : lues) {
+      Evaluation evaluation = evaluations.computeIfAbsent(lue.cleEvaluation(),
           c -> dependances.referentiel().evaluation(lue.type(), contexte.session(),
-              lue.libelle(), lue.date()));
+              lue.libelle(), dates.get(c)));
+      Note ancienne = actives.get(lue.inscription().getId() + "|" + evaluation.getId());
+      if (ancienne != null && ancienne.memeResultat(lue.valeur(), lue.statut())) {
+        // Note identique à la note active : rien à remplacer (décision 0012).
+        continue;
+      }
       Note nouvelle = new Note(lue.inscription(), evaluation, lue.valeur(), lue.statut(),
           OrigineNote.IMPORT, maintenant, importId);
-      Note ancienne = actives.get(lue.inscription().getId() + "|" + evaluation.getId());
       if (ancienne != null) {
         ancienne.remplacerPar(nouvelle);
         remplacements.add(new Remplacement(ancienne, nouvelle));
@@ -180,7 +197,8 @@ abstract class TraitementNotes implements TraitementImport {
     dependances.notes().saveAll(nouvelles);
     remplacements.forEach(r -> dependances.audit().journaliser(NOTE_REMPLACEE, ENTITE,
         r.ancienne().getId(), trace(r.ancienne()), trace(r.nouvelle())));
-    return nouvelles.size();
+    // Une ligne identique à la note active compte comme importée : sa note est à jour.
+    return lues.size();
   }
 
   private static Map<String, Object> trace(Note note) {
@@ -362,7 +380,12 @@ abstract class TraitementNotes implements TraitementImport {
 
     /** Même étudiant, même enseignement, même évaluation. */
     String cle() {
-      return inscription.getId() + "|" + type.getId() + "|" + ControleLigne.cle(libelle);
+      return inscription.getId() + "|" + cleEvaluation();
+    }
+
+    /** Même évaluation : même type d'évaluation et même libellé. */
+    String cleEvaluation() {
+      return type.getId() + "|" + ControleLigne.cle(libelle);
     }
   }
 
