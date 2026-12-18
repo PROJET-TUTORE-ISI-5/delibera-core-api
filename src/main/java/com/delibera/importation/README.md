@@ -10,11 +10,11 @@ Spécification : [`SPEC.md`](SPEC.md). Décisions : [`0009`](../../../../../../d
 | --- | --- | --- | --- |
 | Socle : modèles téléchargeables, lecture `.xlsx`/`.csv`, correspondance des colonnes, aperçu, validation atomique, historique, purge des aperçus expirés | CU03, CU07 | Terminée | feature/importation-socle |
 | Étudiants et inscriptions annuelles : import (`ETUDIANTS_INSCRIPTIONS`), consultation | CU03 | Terminée | feature/importation-etudiants |
-| Maquette, inscriptions aux enseignements | CU03 | À faire (lot 3) | |
+| Maquette (`MAQUETTE`), inscriptions aux enseignements (`INSCRIPTIONS_PEDAGOGIQUES`) | CU03 | Terminée | feature/importation-maquette |
 | Notes de la session normale et du rattrapage, `Evaluation` (M3), refus après clôture | CU03, CU07 | À faire (lot 4) | |
 | Acquis et équivalences, saisie manuelle (`NOTE_SAISIR`) | CU03 | À faire (lot 5) | |
 
-Tant qu'un type de données n'a pas de traitement (lots 3 à 5), son fichier s'analyse (aperçu, anomalies de valeurs obligatoires) mais sa validation répond `TYPE_NON_DISPONIBLE`.
+Tant qu'un type de données n'a pas de traitement (lots 4 et 5), son fichier s'analyse (aperçu, anomalies de valeurs obligatoires) mais sa validation répond `TYPE_NON_DISPONIBLE`.
 
 ## Routes de l'API
 401 sans jeton ; 403 sans la permission du type de données. Toutes les erreurs suivent `ProblemDetail` avec un champ `code`.
@@ -33,12 +33,13 @@ Tant qu'un type de données n'a pas de traitement (lots 3 à 5), son fichier s'a
 Permission du type : `DONNEES_IMPORTER`, sauf `NOTES_RATTRAPAGE` qui exige `RATTRAPAGE_SAISIR` (`AutorisationsImport`, appelé dans `@PreAuthorize` : un refus est journalisé `REFUS_ACCES`).
 
 ## Modèle
-Migrations `V13__creer_table_import_fichier.sql` et `V14__creer_tables_etudiant_inscription.sql`.
+Migrations `V13__creer_table_import_fichier.sql`, `V14__creer_tables_etudiant_inscription.sql` et `V15__creer_table_inscription_pedagogique.sql`.
 
 - **`ImportFichier`** (`EntiteEcole`) : année (clé étrangère composée `(id, ecole_id)` vers `annee_academique`), `typeDonnees`, `statut` (`EN_ATTENTE` → `VALIDE`), `nomFichier` (sans chemin, 255 caractères), `empreinteSha256`, `contenu` (`bytea`, seulement en attente), `dateImport`, `dateValidation`, `nbLignes`, `nbAnomalies`, `nbImportees`, `nbExclues`. `expireLe()`, `verifierValidable(maintenant)`, `valider(...)`.
 - **`TypeDonneesImport`** : six types, chacun avec son libellé, sa permission et les colonnes de son modèle (`ColonneModele` : nom, description, obligatoire, exemple fictif, alias). Modèles **provisoires** (décision 0009).
 - **`Etudiant`** (`EntiteEcole`) : `matricule` (30 caractères, unique dans l'école, non modifiable), `nom`, `prenom` (100 caractères), `importId` (provenance, nul pour une saisie). `getNomComplet()` : prénom puis nom.
 - **`InscriptionAnnuelle`** (`EntiteEcole`) : étudiant, année, niveau, filière, spécialité et classe facultatives (associations vers M3, clés étrangères composées `(id, ecole_id)`), `statut` (`StatutInscription` : `NOUVEAU`, `PASSANT`, `REDOUBLANT`), `dateInscription` facultative, `importId`. `verifier(annee, placement)` applique les invariants de la section 7 du SPEC. Une seule par étudiant et par année (contrainte unique).
+- **`InscriptionPedagogique`** (`EntiteEcole`) : inscription annuelle, enseignement de la maquette (M3, clés étrangères composées), `motif` (`MotifInscriptionEC` : `NORMAL`, `DETTE`), `detteId` sans clé étrangère (décision 0010), `importId`. `verifier(...)` applique l'invariant `inscriptionCoherente` (même année ; pour `NORMAL`, niveau de l'étudiant et UE ouverte à sa filière et à sa spécialité). Une seule par inscription annuelle et par enseignement (contrainte unique).
 - **Contraintes en base** : contenu présent si et seulement si en attente, date de validation si et seulement si validé, compteurs positifs, type et statut dans leurs listes.
 - Les listes et le détail passent par une projection (`ResumeImport`) : le contenu des fichiers n'est jamais chargé hors de l'aperçu et de la validation.
 
@@ -56,7 +57,24 @@ Migrations `V13__creer_table_import_fichier.sql` et `V14__creer_tables_etudiant_
 - Contrôles de chaque ligne (section 7 du SPEC) : codes connus dans l'école, filière couvrant le niveau, spécialité de la filière, classe de la même année, du même niveau, de la même filière et de la même spécialité ; statut reconnu ; date lisible (AAAA-MM-JJ, JJ/MM/AAAA ou date de cellule Excel) ; longueurs ; matricule en double dans le fichier.
 - Étudiant déjà connu : repris tel quel, jamais modifié. Si le nom ou le prénom du fichier diffère (sans tenir compte de la casse ni des accents), la ligne est signalée `ETUDIANT_DIFFERENT` : le matricule désigne peut-être une autre personne. **[Proposition]**
 - Inscription existante pour l'année : ligne signalée `INSCRIPTION_EXISTANTE`, l'inscription n'est jamais modifiée par un import. **[Proposition]**
-- Périmètre (A8) : `DONNEES_IMPORTER` est vérifiée sur le niveau de chaque ligne, une fois par niveau ; hors périmètre, la ligne est signalée `HORS_PERIMETRE` (et le refus journalisé `REFUS_ACCES`), les autres lignes restent importables.
+- Périmètre (A8) : `DONNEES_IMPORTER` est vérifiée sur le niveau de chaque ligne, une fois par niveau (`PerimetreImport`, commun aux traitements) ; hors périmètre, la ligne est signalée `HORS_PERIMETRE` (et le refus journalisé `REFUS_ACCES`), les autres lignes restent importables.
+
+### Maquette (lot 3)
+- Une ligne = un type d'évaluation d'un EC d'une UE, à un niveau, un semestre et pour une filière (spécialité facultative). Les lignes d'une même UE, d'un même niveau et d'un même semestre forment **une UE programmée** (`MaquetteUE`) : filières et spécialités réunies, un enseignement par EC, ses types d'évaluation.
+- Rattachement : semestre de l'année par son libellé **ou son rang** (« S1 » ou « 1 ») ; niveau, filière, spécialité par leur code. UE et EC inconnus sont **ajoutés au catalogue** avec le libellé du fichier ; une UE ou un EC connus sont repris tels quels (le libellé du fichier est alors ignoré). **[Proposition]**
+- Colonne facultative `libelle_evaluation` (ajoutée au modèle provisoire) : libellé de l'évaluation, unique dans l'EC ; par défaut le type (`CC`, `TP`, `SN`, `RAT`). Pourcentage avec un point ou une virgule. **[Proposition]**
+- Une UE programmée est enregistrée **entière ou pas du tout** : si l'une de ses lignes est en anomalie, les autres sont signalées `UE_INCOMPLETE`. Une ligne exclue à la validation retire son évaluation de l'UE, qui est contrôlée de nouveau sans elle. Les règles de M3 (pourcentages, crédits, filière couvrant le niveau, spécialité de la filière, EC en double…) sont signalées sur toutes les lignes de l'UE, avec le code de M3. **[Proposition]**
+- Crédits ou évaluation différents d'une ligne à l'autre pour un même EC : `CREDITS_INCOHERENTS`, `EVALUATION_INCOHERENTE`.
+- UE déjà programmée à ce niveau et à ce semestre : `MAQUETTE_EXISTANTE`, jamais modifiée par un import (la modification passe par M3). **[Proposition]**
+- Une UE importée est obligatoire : le modèle provisoire n'a pas de colonne pour une UE optionnelle. **[Proposition]**
+- Périmètre : sur le niveau de chaque ligne.
+
+### Inscriptions aux enseignements (lot 3)
+- Rattachement : l'inscription annuelle de l'étudiant pour l'année de l'import (par matricule), l'EC par son code dans la maquette de l'année.
+- `NORMAL` : l'enseignement de l'EC dans une UE du niveau de l'étudiant, ouverte à sa filière et à sa spécialité (section 7 du SPEC). `DETTE` : l'enseignement de l'EC dans l'année, hors du niveau de l'étudiant de préférence ; le lien à la dette viendra avec M6 (décision 0010). **[Proposition]**
+- Aucun enseignement : `ENSEIGNEMENT_INTROUVABLE` ; plusieurs (EC programmé dans plusieurs UE ou semestres) : `ENSEIGNEMENT_AMBIGU`. **[Proposition]**
+- Étudiant sans inscription pour l'année : `ETUDIANT_NON_INSCRIT` ; EC absent de la maquette : `EC_INCONNU` ; motif inconnu : `MOTIF_INCONNU` ; même étudiant et même enseignement plus haut dans le fichier : `DOUBLON_FICHIER` ; déjà inscrit : `INSCRIPTION_PEDAGOGIQUE_EXISTANTE` (jamais modifiée).
+- Périmètre : sur le niveau de l'inscription annuelle de l'étudiant.
 
 ## Codes d'erreur
 | Code | Statut HTTP | Situation |
@@ -77,14 +95,24 @@ Codes d'anomalie de ligne (dans l'aperçu et le rapport, pas des erreurs HTTP) :
 | Code | Type de données | Situation |
 | --- | --- | --- |
 | `VALEUR_OBLIGATOIRE` | Tous | Colonne obligatoire vide |
-| `NIVEAU_INCONNU`, `FILIERE_INCONNUE`, `SPECIALITE_INCONNUE` | Étudiants | Code inconnu dans l'école |
+| `NIVEAU_INCONNU`, `FILIERE_INCONNUE`, `SPECIALITE_INCONNUE` | Étudiants, maquette | Code inconnu dans l'école |
 | `CLASSE_INCONNUE` | Étudiants | Libellé de classe inconnu pour l'année |
 | `FILIERE_NE_COUVRE_PAS_NIVEAU`, `SPECIALITE_HORS_FILIERE`, `CLASSE_INCOHERENTE` | Étudiants | Placement incohérent |
-| `STATUT_INSCRIPTION_INCONNU`, `DATE_INVALIDE`, `VALEUR_TROP_LONGUE` | Étudiants | Valeur illisible ou trop longue |
-| `DOUBLON_FICHIER` | Étudiants | Matricule déjà présent plus haut dans le fichier |
+| `STATUT_INSCRIPTION_INCONNU`, `DATE_INVALIDE` | Étudiants | Valeur illisible |
+| `VALEUR_TROP_LONGUE` | Étudiants, maquette | Valeur trop longue pour la colonne |
+| `DOUBLON_FICHIER` | Étudiants, inscriptions aux enseignements | Matricule (ou étudiant et enseignement) déjà présent plus haut dans le fichier |
 | `ETUDIANT_DIFFERENT` | Étudiants | Matricule connu, mais pour un autre nom |
 | `INSCRIPTION_EXISTANTE` | Étudiants | Étudiant déjà inscrit pour l'année |
-| `HORS_PERIMETRE` | Étudiants | Niveau hors du périmètre d'import de l'utilisateur |
+| `SEMESTRE_INCONNU` | Maquette | Ni libellé ni rang d'un semestre de l'année |
+| `TYPE_EVALUATION_INCONNU`, `NOMBRE_INVALIDE` | Maquette | Type autre que `CC`, `TP`, `SN`, `RAT` ; crédits ou pourcentage illisibles |
+| `CREDITS_INCOHERENTS`, `EVALUATION_INCOHERENTE` | Maquette | Un même EC décrit différemment d'une ligne à l'autre |
+| `MAQUETTE_EXISTANTE` | Maquette | UE déjà programmée à ce niveau et à ce semestre |
+| `UE_INCOMPLETE` | Maquette | Une autre ligne de l'UE est en anomalie |
+| Codes de M3 (`POURCENTAGES_INVALIDES`, `CREDITS_INVALIDES`, `FILIERE_NE_COUVRE_PAS_NIVEAU`, `EC_EN_DOUBLE`…) | Maquette | Règle de la maquette non respectée |
+| `ETUDIANT_NON_INSCRIT`, `EC_INCONNU`, `MOTIF_INCONNU` | Inscriptions aux enseignements | Pas d'inscription pour l'année, EC hors maquette, motif autre que `NORMAL`/`DETTE` |
+| `ENSEIGNEMENT_INTROUVABLE`, `ENSEIGNEMENT_AMBIGU` | Inscriptions aux enseignements | Aucun ou plusieurs enseignements possibles |
+| `INSCRIPTION_PEDAGOGIQUE_EXISTANTE` | Inscriptions aux enseignements | Étudiant déjà inscrit à l'enseignement |
+| `HORS_PERIMETRE` | Tous | Niveau hors du périmètre d'import de l'utilisateur |
 
 ## Journal d'audit
 `IMPORT_ANALYSE` (aperçu produit) et `IMPORT_VALIDE` (avant et après), sur l'entité `ImportFichier` : métadonnées seulement, jamais le contenu du fichier ni une note.
@@ -93,10 +121,10 @@ Codes d'anomalie de ligne (dans l'aperçu et le rapport, pas des erreurs HTTP) :
 | Interface | Méthodes | Appelant |
 | --- | --- | --- |
 | `ImportService` | `analyser`, `importer`, `lister`, `lire`, `modele` | Routes `/imports` |
-| `TraitementImport` (interne) | `type`, `controler`, `enregistrer` | `ImportServiceImpl` ; une implémentation par type de données : `TraitementEtudiants` (lot 2), lots 3 à 5 à venir |
+| `TraitementImport` (interne) | `type`, `controler`, `enregistrer` | `ImportServiceImpl` ; une implémentation par type de données : `TraitementEtudiants` (lot 2), `TraitementMaquette`, `TraitementInscriptionsPedagogiques` (lot 3), lots 4 et 5 à venir |
 | `EtudiantService` | `rechercher`, `lire`, `inscriptions` | Routes `/etudiants`, `/inscriptions-annuelles` |
 
-M3 : `ReferentielService` gagne `filieres()`, `specialites()` et `classes(anneeId)`, listes complètes de l'école pour rattacher les lignes d'un fichier en une seule lecture.
+M3 : `ReferentielService` gagne `filieres()`, `specialites()`, `classes(anneeId)`, `semestres(anneeId)`, `ues()`, `ecs()` et `maquettes(anneeId)`, listes complètes pour rattacher les lignes d'un fichier en une seule lecture, et `ajouter(UE)`, `ajouter(EC)`, `programmer(MaquetteUE)` pour enregistrer la maquette importée (mêmes conflits que les routes de M3, sans journal par UE : l'import est journalisé `IMPORT_VALIDE`).
 
 ## Tests
 | Classe | Ce qu'elle couvre |
@@ -111,8 +139,11 @@ M3 : `ReferentielService` gagne `filieres()`, `specialites()` et `classes(anneeI
 | `ImportIntegrationTest` | PostgreSQL : 401, 403 selon le type (`RATTRAPAGE_SAISIR`), aperçu en attente et journal, année non ouverte, format inconnu, type pas encore enregistrable, isolation SJI/SJM, purge native |
 | `InscriptionAnnuelleTest` | Filière couvrant le niveau, spécialité de la filière, classe cohérente, provenance |
 | `TraitementEtudiantsTest` | Lignes cohérentes ; chaque anomalie sur sa colonne ; étudiant connu (même personne, autre nom, déjà inscrit) ; périmètre vérifié une fois par niveau ; enregistrement (étudiants créés ou repris, inscriptions, provenance) ; dates |
+| `TraitementMaquetteTest` | Lignes cohérentes (semestre par rang, codes sans casse, virgule) ; UE programmée construite et enregistrée, UE et EC nouveaux ajoutés ; anomalies de ligne et `UE_INCOMPLETE` ; règles de M3, crédits incohérents, UE déjà programmée ; périmètre |
+| `TraitementInscriptionsPedagogiquesTest` | `NORMAL` et `DETTE` rattachés à leur enseignement et enregistrés ; chaque anomalie sur sa colonne ; dette ambiguë ; périmètre ; invariant `inscriptionCoherente` |
 | `EtudiantServiceImplTest`, `EtudiantControllerTest` | Recherche, étudiant d'une autre école, population hors périmètre (403) ou d'une autre école (404) ; 401, 400, réponses |
 | `EtudiantsImportIntegrationTest` | PostgreSQL : CSV importé avec provenance et consulté (recherche, fiche, population), réimport en classeur sans doublon, 403 sans `DOSSIER_CONSULTER`, chaque école rattachée à son référentiel, isolation SJI/SJM. Le refus de périmètre est couvert par les tests unitaires : il est journalisé dans sa propre transaction, qui ne voit pas les écoles du test |
+| `MaquetteImportIntegrationTest` | PostgreSQL : maquette importée (UE en anomalie écartée, UE et EC ajoutés), puis étudiants et inscriptions aux enseignements (`NORMAL`, `DETTE`), réimport sans doublon ; UE déjà programmée non réimportée |
 
 ## Écarts avec le SPEC.md
 - Routes de la section 9 du SPEC (marquées [Proposition]) implémentées telles quelles, avec la recherche `q` sur `/etudiants`. `/inscriptions-annuelles` exige `anneeId` et `niveauId` : le périmètre se vérifie sur le niveau. `/etudiants` ne vérifie que la permission (un étudiant n'a pas de niveau hors de ses inscriptions).
@@ -121,3 +152,4 @@ M3 : `ReferentielService` gagne `filieres()`, `specialites()` et `classes(anneeI
 - Le contrôle de périmètre (A8) par niveau se fait ligne à ligne dans chaque traitement : le socle ne connaît pas le niveau des données.
 - La colonne `classe` du modèle des étudiants porte le libellé de la classe (M3 ne donne pas de code aux classes).
 - `InscriptionService` (lecture pour M6 et M7, [Proposition] du SPEC) n'existe pas encore : il viendra avec ses appelants.
+- La colonne `semestre` du modèle de la maquette porte le libellé ou le rang du semestre (M3 ne donne pas de code aux semestres) ; la colonne facultative `libelle_evaluation` est ajoutée.

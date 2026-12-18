@@ -1,6 +1,8 @@
 package com.delibera.importation.service;
 
-import com.delibera.commun.erreur.AccesRefuseException;
+import static com.delibera.importation.service.ControleLigne.parCle;
+import static com.delibera.importation.service.ControleLigne.trouver;
+
 import com.delibera.commun.erreur.RegleMetierException;
 import com.delibera.importation.domaine.Etudiant;
 import com.delibera.importation.domaine.InscriptionAnnuelle;
@@ -16,7 +18,6 @@ import com.delibera.referentiel.domaine.Filiere;
 import com.delibera.referentiel.domaine.Niveau;
 import com.delibera.referentiel.domaine.Specialite;
 import com.delibera.referentiel.service.ReferentielService;
-import com.delibera.securite.domaine.Cible;
 import com.delibera.securite.service.ControleAccesService;
 import java.text.Normalizer;
 import java.time.LocalDate;
@@ -24,7 +25,6 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -47,18 +47,6 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class TraitementEtudiants implements TraitementImport {
-
-  static final String NIVEAU_INCONNU = "NIVEAU_INCONNU";
-  static final String FILIERE_INCONNUE = "FILIERE_INCONNUE";
-  static final String SPECIALITE_INCONNUE = "SPECIALITE_INCONNUE";
-  static final String CLASSE_INCONNUE = "CLASSE_INCONNUE";
-  static final String STATUT_INSCRIPTION_INCONNU = "STATUT_INSCRIPTION_INCONNU";
-  static final String DATE_INVALIDE = "DATE_INVALIDE";
-  static final String VALEUR_TROP_LONGUE = "VALEUR_TROP_LONGUE";
-  static final String DOUBLON_FICHIER = "DOUBLON_FICHIER";
-  static final String ETUDIANT_DIFFERENT = "ETUDIANT_DIFFERENT";
-  static final String INSCRIPTION_EXISTANTE = "INSCRIPTION_EXISTANTE";
-  static final String HORS_PERIMETRE = "HORS_PERIMETRE";
 
   private static final String MATRICULE = "matricule";
   private static final String NOM = "nom";
@@ -99,10 +87,10 @@ class TraitementEtudiants implements TraitementImport {
   public List<AnomalieVue> controler(Long anneeId, List<LigneImport> lignes) {
     Contexte contexte = contexte(anneeId, lignes);
     Set<String> vus = new HashSet<>();
-    Map<Long, Boolean> perimetre = new HashMap<>();
+    PerimetreImport perimetre = new PerimetreImport(acces);
     List<AnomalieVue> anomalies = new ArrayList<>();
     for (LigneImport ligne : lignes) {
-      Controle controle = new Controle(ligne.numero(), anomalies);
+      ControleLigne controle = new ControleLigne(ligne.numero(), anomalies);
       controlerEtudiant(contexte, ligne, vus, controle);
       controlerInscription(contexte, ligne, perimetre, controle);
     }
@@ -118,9 +106,10 @@ class TraitementEtudiants implements TraitementImport {
       Etudiant etudiant = connus.computeIfAbsent(ligne.valeur(MATRICULE), matricule ->
           etudiants.save(new Etudiant(matricule, ligne.valeur(NOM), ligne.valeur(PRENOM),
               importId)));
-      Placement placement = new Placement(contexte.niveau(ligne.valeur(NIVEAU)),
-          contexte.filiere(ligne.valeur(FILIERE)), contexte.specialite(ligne.valeur(SPECIALITE)),
-          contexte.classe(ligne.valeur(CLASSE)));
+      Placement placement = new Placement(trouver(contexte.niveaux(), ligne.valeur(NIVEAU)),
+          trouver(contexte.filieres(), ligne.valeur(FILIERE)),
+          trouver(contexte.specialites(), ligne.valeur(SPECIALITE)),
+          trouver(contexte.classes(), ligne.valeur(CLASSE)));
       nouvelles.add(new InscriptionAnnuelle(etudiant, contexte.annee(), placement,
           statut(ligne.valeur(STATUT)).orElseThrow(),
           date(ligne.valeur(DATE_INSCRIPTION)).orElse(null), importId));
@@ -132,7 +121,7 @@ class TraitementEtudiants implements TraitementImport {
   // --- Contrôles d'une ligne ---
 
   private void controlerEtudiant(Contexte contexte, LigneImport ligne, Set<String> vus,
-      Controle controle) {
+      ControleLigne controle) {
     String matricule = ligne.valeur(MATRICULE);
     controle.longueur(MATRICULE, matricule, Etudiant.LONGUEUR_MATRICULE);
     controle.longueur(NOM, ligne.valeur(NOM), Etudiant.LONGUEUR_NOM);
@@ -141,41 +130,42 @@ class TraitementEtudiants implements TraitementImport {
       return;
     }
     if (!vus.add(matricule)) {
-      controle.anomalie(MATRICULE, DOUBLON_FICHIER,
+      controle.anomalie(MATRICULE, CodesAnomalie.DOUBLON_FICHIER,
           "Le matricule " + matricule + " figure déjà plus haut dans le fichier.");
       return;
     }
     Etudiant connu = contexte.etudiants().get(matricule);
     if (connu != null && !memePersonne(connu, ligne)) {
-      controle.anomalie(MATRICULE, ETUDIANT_DIFFERENT, "Le matricule " + matricule
-          + " appartient déjà à " + connu.getNomComplet() + " : vérifier le matricule.");
+      controle.anomalie(MATRICULE, CodesAnomalie.ETUDIANT_DIFFERENT, "Le matricule "
+          + matricule + " appartient déjà à " + connu.getNomComplet()
+          + " : vérifier le matricule.");
     }
     if (contexte.inscrits().contains(matricule)) {
-      controle.anomalie(MATRICULE, INSCRIPTION_EXISTANTE, "L'étudiant " + matricule
-          + " a déjà une inscription pour cette année.");
+      controle.anomalie(MATRICULE, CodesAnomalie.INSCRIPTION_EXISTANTE, "L'étudiant "
+          + matricule + " a déjà une inscription pour cette année.");
     }
   }
 
   private void controlerInscription(Contexte contexte, LigneImport ligne,
-      Map<Long, Boolean> perimetre, Controle controle) {
+      PerimetreImport perimetre, ControleLigne controle) {
     String statut = ligne.valeur(STATUT);
     if (!statut.isEmpty() && statut(statut).isEmpty()) {
-      controle.anomalie(STATUT, STATUT_INSCRIPTION_INCONNU, "Statut inconnu : " + statut
-          + " (attendu : NOUVEAU, PASSANT ou REDOUBLANT).");
+      controle.anomalie(STATUT, CodesAnomalie.STATUT_INSCRIPTION_INCONNU, "Statut inconnu : "
+          + statut + " (attendu : NOUVEAU, PASSANT ou REDOUBLANT).");
     }
     String date = ligne.valeur(DATE_INSCRIPTION);
     if (!date.isEmpty() && date(date).isEmpty()) {
-      controle.anomalie(DATE_INSCRIPTION, DATE_INVALIDE, "Date illisible : " + date
-          + " (attendu : AAAA-MM-JJ ou JJ/MM/AAAA).");
+      controle.anomalie(DATE_INSCRIPTION, CodesAnomalie.DATE_INVALIDE, "Date illisible : "
+          + date + " (attendu : AAAA-MM-JJ ou JJ/MM/AAAA).");
     }
-    Niveau niveau = controle.reference(NIVEAU, ligne, contexte::niveau, NIVEAU_INCONNU,
-        "Niveau inconnu dans l'école : ");
-    Filiere filiere = controle.reference(FILIERE, ligne, contexte::filiere, FILIERE_INCONNUE,
-        "Filière inconnue dans l'école : ");
-    Specialite specialite = controle.reference(SPECIALITE, ligne, contexte::specialite,
-        SPECIALITE_INCONNUE, "Spécialité inconnue dans l'école : ");
-    Classe classe = controle.reference(CLASSE, ligne, contexte::classe, CLASSE_INCONNUE,
-        "Classe inconnue pour cette année : ");
+    Niveau niveau = controle.reference(NIVEAU, ligne, contexte.niveaux(),
+        CodesAnomalie.NIVEAU_INCONNU, "Niveau inconnu dans l'école : ");
+    Filiere filiere = controle.reference(FILIERE, ligne, contexte.filieres(),
+        CodesAnomalie.FILIERE_INCONNUE, "Filière inconnue dans l'école : ");
+    Specialite specialite = controle.reference(SPECIALITE, ligne, contexte.specialites(),
+        CodesAnomalie.SPECIALITE_INCONNUE, "Spécialité inconnue dans l'école : ");
+    Classe classe = controle.reference(CLASSE, ligne, contexte.classes(),
+        CodesAnomalie.CLASSE_INCONNUE, "Classe inconnue pour cette année : ");
     boolean referencesConnues = (specialite != null || ligne.valeur(SPECIALITE).isEmpty())
         && (classe != null || ligne.valeur(CLASSE).isEmpty());
     if (niveau != null && filiere != null && referencesConnues) {
@@ -186,21 +176,7 @@ class TraitementEtudiants implements TraitementImport {
         controle.anomalie(colonneDe(e.getCode()), e.getCode(), e.getMessage());
       }
     }
-    if (niveau != null && !perimetre.computeIfAbsent(niveau.getId(), id -> autorise(niveau))) {
-      controle.anomalie(NIVEAU, HORS_PERIMETRE, "Le niveau " + niveau.getCode()
-          + " est hors de votre périmètre d'import.");
-    }
-  }
-
-  /** A8 : DONNEES_IMPORTER sur le niveau des données (SPEC M5, section 3). */
-  private boolean autorise(Niveau niveau) {
-    try {
-      acces.verifier(TypeDonneesImport.Permissions.DONNEES_IMPORTER,
-          Cible.niveau(null, niveau.getCycle().getId(), niveau.getId()));
-      return true;
-    } catch (AccesRefuseException e) {
-      return false;
-    }
+    perimetre.controler(niveau, NIVEAU, controle);
   }
 
   private static String colonneDe(String code) {
@@ -267,65 +243,8 @@ class TraitementEtudiants implements TraitementImport {
         parCle(referentiel.classes(anneeId), Classe::getLibelle), connus, inscrits);
   }
 
-  private static <T> Map<String, T> parCle(Collection<T> objets, Function<T, String> cle) {
-    Map<String, T> parCle = new HashMap<>();
-    objets.forEach(o -> parCle.putIfAbsent(cle(cle.apply(o)), o));
-    return parCle;
-  }
-
-  /** Codes et libellés sont rapprochés sans tenir compte de la casse ni des espaces autour. */
-  private static String cle(String valeur) {
-    return valeur.strip().toUpperCase(Locale.ROOT);
-  }
-
   /** Référentiel et étudiants utiles à un fichier, chargés une fois. */
   private record Contexte(AnneeAcademique annee, Map<String, Niveau> niveaux,
       Map<String, Filiere> filieres, Map<String, Specialite> specialites,
-      Map<String, Classe> classes, Map<String, Etudiant> etudiants, Set<String> inscrits) {
-
-    Niveau niveau(String code) {
-      return niveaux.get(cle(code));
-    }
-
-    Filiere filiere(String code) {
-      return filieres.get(cle(code));
-    }
-
-    Specialite specialite(String code) {
-      return code.isEmpty() ? null : specialites.get(cle(code));
-    }
-
-    Classe classe(String libelle) {
-      return libelle.isEmpty() ? null : classes.get(cle(libelle));
-    }
-  }
-
-  /** Anomalies d'une ligne. */
-  private record Controle(int ligne, List<AnomalieVue> anomalies) {
-
-    void anomalie(String colonne, String code, String message) {
-      anomalies.add(new AnomalieVue(ligne, colonne, code, message));
-    }
-
-    void longueur(String colonne, String valeur, int maximum) {
-      if (valeur.length() > maximum) {
-        anomalie(colonne, VALEUR_TROP_LONGUE, "Valeur trop longue pour " + colonne + " : "
-            + maximum + " caractères au plus.");
-      }
-    }
-
-    /** Objet désigné par la colonne ; nul et signalé s'il est inconnu, nul si la case est vide. */
-    <T> T reference(String colonne, LigneImport ligneImport, Function<String, T> recherche,
-        String code, String message) {
-      String valeur = ligneImport.valeur(colonne);
-      if (valeur.isEmpty()) {
-        return null;
-      }
-      T objet = recherche.apply(valeur);
-      if (objet == null) {
-        anomalie(colonne, code, message + valeur + ".");
-      }
-      return objet;
-    }
-  }
+      Map<String, Classe> classes, Map<String, Etudiant> etudiants, Set<String> inscrits) {}
 }
