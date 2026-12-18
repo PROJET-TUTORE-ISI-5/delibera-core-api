@@ -178,10 +178,11 @@ class ImportIntegrationTest {
   @Test
   void laValidationDUnTypePasEncoreEnregistrableEstRefusee() throws Exception {
     Long importId = lireId(mockMvc.perform(multipart("/api/v1/imports")
-            .file(new MockMultipartFile("fichier", "notes.csv", "text/csv",
-                utf8("matricule;code_ec;type_evaluation;statut\nETU-0001;EC-101;SN;PRESENT\n")))
+            .file(new MockMultipartFile("fichier", "acquis.csv", "text/csv",
+                utf8("matricule;code_ec;annee;credits;origine\n"
+                    + "ETU-0001;EC-101;2025-2026;4;IMPORT_HISTORIQUE\n")))
             .with(jeton(gestionnaireSji))
-            .param("type", "NOTES").param("anneeId", anneeOuverte.toString()))
+            .param("type", "ACQUIS").param("anneeId", anneeOuverte.toString()))
         .andExpect(status().isCreated())
         .andReturn().getResponse().getContentAsString());
 

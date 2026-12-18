@@ -11,18 +11,24 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.delibera.TestcontainersConfiguration;
+import com.delibera.audit.repository.JournalAuditRepository;
 import com.delibera.commun.isolation.ContexteEcole;
 import com.delibera.ecole.domaine.Ecole;
 import com.delibera.ecole.repository.EcoleRepository;
 import com.delibera.importation.domaine.InscriptionPedagogique;
 import com.delibera.importation.domaine.MotifInscriptionEC;
+import com.delibera.importation.domaine.Note;
+import com.delibera.importation.domaine.StatutNote;
 import com.delibera.importation.repository.InscriptionPedagogiqueRepository;
+import com.delibera.importation.repository.NoteRepository;
 import com.delibera.referentiel.domaine.AnneeAcademique;
 import com.delibera.referentiel.domaine.Cycle;
 import com.delibera.referentiel.domaine.Filiere;
 import com.delibera.referentiel.domaine.MaquetteUE;
 import com.delibera.referentiel.domaine.Niveau;
 import com.delibera.referentiel.domaine.Semestre;
+import com.delibera.referentiel.domaine.SessionEvaluation;
+import com.delibera.referentiel.domaine.TypeSession;
 import com.delibera.referentiel.service.ReferentielService;
 import com.delibera.securite.config.ContexteEcoleFilter;
 import com.delibera.securite.domaine.Role;
@@ -35,6 +41,7 @@ import com.delibera.securite.repository.SessionUtilisateurRepository;
 import com.delibera.securite.repository.UtilisateurRepository;
 import com.delibera.securite.service.EmetteurJetonAcces;
 import jakarta.persistence.EntityManager;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -54,8 +61,9 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Lot 3 de M5 de bout en bout : import de la maquette (UE et EC ajoutés au catalogue, UE
- * programmées), puis des inscriptions aux enseignements (migration V15). Données fictives.
+ * Lots 3 et 4 de M5 de bout en bout : import de la maquette (UE et EC ajoutés au catalogue, UE
+ * programmées), des inscriptions aux enseignements (V15), puis des notes de la session normale
+ * et du rattrapage (V16, V17), sans jamais écraser une note. Données fictives.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -64,7 +72,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class MaquetteImportIntegrationTest {
 
-  /** UE-INF1 (ING1, S1) : deux EC ; UE-MAT2 (ING2, S2) : un EC ; UE-ERR : pourcentages faux. */
+  /**
+   * UE-INF1 (ING1, S1) : deux EC ; UE-MAT2 (ING2, S2) : un EC avec rattrapage (ligne 7) ;
+   * UE-ERR : pourcentages faux.
+   */
   private static final String MAQUETTE = """
       semestre;niveau;filiere;specialite;code_ue;libelle_ue;code_ec;libelle_ec;credits;\
       type_evaluation;pourcentage
@@ -73,6 +84,7 @@ class MaquetteImportIntegrationTest {
       S1;ING1;TC;;UE-INF1;Informatique 1;EC-PROG1;Programmation;3;SN;100
       2;ING2;TC;;UE-MAT2;Mathématiques 2;EC-ANA2;Analyse 2;5;SN;100
       S1;ING1;TC;;UE-ERR;Erreur;EC-ERR;Erreur;2;SN;90
+      S2;ING2;TC;;UE-MAT2;Mathématiques 2;EC-ANA2;Analyse 2;5;RAT;100
       """;
 
   private static final String ETUDIANTS = """
@@ -107,6 +119,10 @@ class MaquetteImportIntegrationTest {
   @Autowired
   private InscriptionPedagogiqueRepository inscriptions;
   @Autowired
+  private NoteRepository notesRepository;
+  @Autowired
+  private JournalAuditRepository journal;
+  @Autowired
   private EntityManager entityManager;
 
   private Long sji;
@@ -118,7 +134,8 @@ class MaquetteImportIntegrationTest {
     sji = ecoles.save(new Ecole("SJI", "Saint-Jean Ingénieur", "SJI", "Africa/Douala", false,
         LocalDate.of(2026, 9, 1))).getId();
     annee = ContexteEcole.executerPour(sji, this::referentiel);
-    gestionnaire = session(avecRole("gestion@sji.test", sji, "DONNEES_IMPORTER"));
+    gestionnaire = session(avecRole("gestion@sji.test", sji, "DONNEES_IMPORTER",
+        "RATTRAPAGE_SAISIR"));
   }
 
   @Test
@@ -134,7 +151,7 @@ class MaquetteImportIntegrationTest {
     // Quand le gestionnaire valide
     valider(maquette)
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.importees").value(4))
+        .andExpect(jsonPath("$.importees").value(5))
         .andExpect(jsonPath("$.enAnomalie").value(1));
 
     // Alors les deux UE sont programmées, avec leurs enseignements
@@ -191,7 +208,7 @@ class MaquetteImportIntegrationTest {
     televerser("MAQUETTE", "maquette.csv", MAQUETTE)
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.anomalies[?(@.code == 'MAQUETTE_EXISTANTE')].ligne")
-            .value(contains(2, 3, 4, 5)));
+            .value(contains(2, 3, 4, 5, 7)));
 
     ContexteEcole.executerPour(sji, () -> {
       assertThat(referentiel.maquettes(annee)).hasSize(2);
@@ -199,7 +216,81 @@ class MaquetteImportIntegrationTest {
     });
   }
 
-  /** École fictive : ING1 et ING2 (tronc commun), année ouverte, semestres S1 et S2. */
+  @Test
+  void lesNotesSImportentEtUneCorrectionRemplaceLaNoteSansLEcraser() throws Exception {
+    // Étant donné la maquette, les étudiants et leurs inscriptions aux enseignements
+    for (String[] fichier : new String[][] {{"MAQUETTE", MAQUETTE},
+        {"ETUDIANTS_INSCRIPTIONS", ETUDIANTS}, {"INSCRIPTIONS_PEDAGOGIQUES", INSCRIPTIONS}}) {
+      valider(lireId(televerser(fichier[0], "fichier.csv", fichier[1])
+          .andReturn().getResponse().getContentAsString())).andExpect(status().isOk());
+    }
+
+    // Quand les notes de la session normale sont importées (ETU-0002 n'est pas inscrit à
+    // EC-PROG1)
+    Long notes = lireId(televerser("NOTES", "notes.csv", """
+        matricule;code_ec;type_evaluation;evaluation;date_evaluation;note;statut
+        ETU-0001;EC-ALGO1;CC;;;12.5;PRESENT
+        ETU-0001;EC-ALGO1;SN;Examen S1;2027-01-20;;ABSENT
+        ETU-0002;EC-ANA2;SN;;;15;PRESENT
+        ETU-0002;EC-PROG1;SN;;;10;PRESENT
+        """)
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.anomalies.length()").value(1))
+        .andExpect(jsonPath("$.anomalies[0].ligne").value(5))
+        .andExpect(jsonPath("$.anomalies[0].code").value("NON_INSCRIT_ENSEIGNEMENT"))
+        .andReturn().getResponse().getContentAsString());
+    valider(notes).andExpect(status().isOk()).andExpect(jsonPath("$.importees").value(3));
+
+    // Et qu'une correction de la note de CC est importée
+    Long correction = lireId(televerser("NOTES", "correction.csv", """
+        matricule;code_ec;type_evaluation;note;statut
+        ETU-0001;EC-ALGO1;CC;14;PRESENT
+        """).andReturn().getResponse().getContentAsString());
+    valider(correction).andExpect(status().isOk());
+
+    // Et que le rattrapage est importé (EC-ALGO1 n'en prévoit pas)
+    Long rattrapage = lireId(televerser("NOTES_RATTRAPAGE", "rattrapage.csv", """
+        matricule;code_ec;note;statut
+        ETU-0002;EC-ANA2;11;PRESENT
+        ETU-0001;EC-ALGO1;9;PRESENT
+        """)
+        .andExpect(jsonPath("$.anomalies[0].ligne").value(3))
+        .andExpect(jsonPath("$.anomalies[0].code").value("TYPE_EVALUATION_ABSENT"))
+        .andReturn().getResponse().getContentAsString());
+    valider(rattrapage).andExpect(status().isOk()).andExpect(jsonPath("$.importees").value(1));
+    entityManager.flush();
+    entityManager.clear();
+
+    // Alors l'ancienne note reste en base, inactive, désignée par la nouvelle
+    ContexteEcole.executerPour(sji, () -> {
+      List<Note> enregistrees = notesRepository.findAll();
+      assertThat(enregistrees)
+          .extracting(n -> n.getInscriptionPedagogique().getInscriptionAnnuelle().getEtudiant()
+                  .getMatricule(),
+              n -> n.getEvaluation().getLibelle(),
+              n -> n.getEvaluation().getSessionEvaluation().getType(), Note::getValeur,
+              Note::getStatut, Note::isActive)
+          .containsExactlyInAnyOrder(
+              tuple("ETU-0001", "CC", TypeSession.NORMALE, new BigDecimal("12.50"),
+                  StatutNote.PRESENT, false),
+              tuple("ETU-0001", "CC", TypeSession.NORMALE, new BigDecimal("14.00"),
+                  StatutNote.PRESENT, true),
+              tuple("ETU-0001", "Examen S1", TypeSession.NORMALE, null, StatutNote.ABSENT,
+                  true),
+              tuple("ETU-0002", "SN", TypeSession.NORMALE, new BigDecimal("15.00"),
+                  StatutNote.PRESENT, true),
+              tuple("ETU-0002", "RAT", TypeSession.RATTRAPAGE, new BigDecimal("11.00"),
+                  StatutNote.PRESENT, true));
+      Note corrigee = enregistrees.stream().filter(n -> n.isActive()
+          && n.getImportId().equals(correction)).findFirst().orElseThrow();
+      assertThat(corrigee.getNoteRemplacee().getImportId()).isEqualTo(notes);
+      assertThat(journal.findByEntiteAndEntiteIdAndActionStartingWithOrderByDateActionDescIdDesc(
+          "Note", corrigee.getNoteRemplacee().getId(), "NOTE_REMPLACEE")).hasSize(1);
+      return null;
+    });
+  }
+
+  /** École fictive : ING1 et ING2 (tronc commun), année ouverte, semestres et sessions. */
   private Long referentiel() {
     Cycle ing = persister(new Cycle("ING", "Cycle ingénieur"));
     Niveau ing1 = persister(new Niveau("ING1", 1, "Ingénieur 1", false, ing));
@@ -211,6 +302,10 @@ class MaquetteImportIntegrationTest {
     persister(anneeAcademique);
     persister(new Semestre(anneeAcademique, "S1", 1));
     persister(new Semestre(anneeAcademique, "S2", 2));
+    persister(new SessionEvaluation(anneeAcademique, TypeSession.NORMALE,
+        LocalDate.of(2027, 1, 10), LocalDate.of(2027, 1, 31)));
+    persister(new SessionEvaluation(anneeAcademique, TypeSession.RATTRAPAGE,
+        LocalDate.of(2027, 2, 10), LocalDate.of(2027, 2, 20)));
     entityManager.flush();
     return anneeAcademique.getId();
   }

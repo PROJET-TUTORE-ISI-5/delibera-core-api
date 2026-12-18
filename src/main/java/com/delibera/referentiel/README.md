@@ -38,7 +38,7 @@ Lecture : tout utilisateur authentifié de l'école (401 sans jeton). Écriture 
 | DELETE | `/api/v1/maquettes/{id}` | 204 | 404, 422 `ANNEE_NON_MODIFIABLE` |
 
 ## Modèle
-Toutes les entités héritent de `EntiteEcole` (filtre d'isolation). Tables : `V7__creer_tables_cycle_niveau.sql` (cycles, niveaux), `V8__creer_tables_referentiel_academique.sql` (le reste). Comme en V7, chaque clé étrangère vers un objet de l'école est composée `(id, ecole_id)`, pour que la base refuse un lien entre deux écoles (OCL `memeEcole`) ; les tables d'association (`filiere_niveau`, `maquette_ue_filiere`, `maquette_ue_specialite`) ne relient que des objets lus à travers le filtre.
+Toutes les entités héritent de `EntiteEcole` (filtre d'isolation). Tables : `V7__creer_tables_cycle_niveau.sql` (cycles, niveaux), `V8__creer_tables_referentiel_academique.sql` (le reste), `V16__creer_table_evaluation.sql` (évaluations, livrée avec le lot « notes » de M5). Comme en V7, chaque clé étrangère vers un objet de l'école est composée `(id, ecole_id)`, pour que la base refuse un lien entre deux écoles (OCL `memeEcole`) ; les tables d'association (`filiere_niveau`, `maquette_ue_filiere`, `maquette_ue_specialite`) ne relient que des objets lus à travers le filtre.
 
 - **`AnneeAcademique`** : `code`, `dateDebut < dateFin`, `statut` (`EN_PREPARATION` → `OUVERTE` → `CLOTUREE` → `ARCHIVEE`). `ouvrir()`, `cloturer()`, `archiver()`, `estModifiable()`.
 - **`Semestre`** (`rang` unique dans l'année) et **`SessionEvaluation`** (`NORMALE` ou `RATTRAPAGE`, une de chaque au plus par année).
@@ -50,6 +50,7 @@ Toutes les entités héritent de `EntiteEcole` (filtre d'isolation). Tables : `V
 - **`MaquetteUE`** : UE, niveau, semestre (donc année), `obligatoire`, filières (1..*) qui couvrent le niveau, spécialités éventuelles de ces filières, enseignements (composition). `getCredits()` = somme des crédits, **non stockée**. `estOuverteA(filiere, specialite)`. Une UE est programmée au plus une fois par niveau et par semestre.
 - **`Enseignement`** : un EC (au plus une fois par maquette), `credits > 0`, types d'évaluation (1..*).
 - **`TypeEvaluation`** : `nature` (`CC`, `TP`, `SN`, `RAT`, jamais déduite du libellé), `libelle` (unique dans l'enseignement), `pourcentage` (0 exclu à 100). `estRattrapage()`.
+- **`Evaluation`** (décision 0010) : type d'évaluation, session, `libelle` (100 caractères, unique par type et par session), `dateEvaluation` facultative. Invariant `sessionCoherente` : session de l'année de la maquette, rattrapage si et seulement si `RAT` (`EVALUATION_INCOHERENTE`). Créée par l'import des notes (M5) via `ReferentielService.evaluation(...)` ; aucune route.
 
 ## Interfaces de service
 | Interface | Méthodes | Appelant |
@@ -59,6 +60,7 @@ Toutes les entités héritent de `EntiteEcole` (filtre d'isolation). Tables : `V
 | `ReferentielService` | `anneeParId`, `cycleParId`, `niveauParId`, `filiereParId`, `specialiteParId`, `ueParId` (404 si inconnu), `niveaux()` | M4 |
 | `ReferentielService` | `filieres()` (avec cycle et niveaux), `specialites()` (avec filière), `classes(anneeId)` (avec niveau, filière, spécialité) | M5 (rattachement des lignes importées) |
 | `ReferentielService` | `semestres(anneeId)`, `ues()`, `ecs()`, `maquettes(anneeId)` (tous niveaux, enseignements chargés) ; `ajouter(UE)`, `ajouter(EC)` (409 `CODE_UE_DEJA_UTILISE`, `CODE_EC_DEJA_UTILISE`), `programmer(MaquetteUE)` (409 `MAQUETTE_DEJA_DEFINIE`) | M5 (import de la maquette) |
+| `ReferentielService` | `sessions(anneeId)` (liste, sans erreur), `evaluation(type, session, libelle, date)` (évaluation existante ou créée, invariant `sessionCoherente`, décision 0010) | M5 (import des notes) |
 | `AnneeAcademiqueService` | années, transitions, semestres, sessions | Routes `/annees-academiques` |
 | `CycleService`, `NiveauService` | `lister`, `lire`, `creer`, `modifier` | Routes `/cycles`, `/niveaux` |
 | `FiliereService` | filières, niveaux couverts, spécialités | Routes `/filieres`, `/specialites` |
@@ -107,7 +109,7 @@ Actions `REFERENTIEL_<ENTITE>_<ACTION>` (proposition du SPEC validée le 08/12/2
 | `ReferentielAcademiqueIntegrationTest` | Exemple de SJI de bout en bout (PostgreSQL) : lecture et écriture selon la permission, filière hors cycle, classe et maquette d'Ing 1 ouvertes à ISI, pourcentages, EC en double, crédits, remplacement qui garde l'enseignement, maquette en double, suppression, cycle de vie de l'année et année figée, niveau encore utilisé, journal, isolation SJI/SJM, `ReferentielService` |
 
 ## Écarts avec le SPEC.md
-- `Evaluation` n'est pas livrée : reportée à M5 ou M6 (décision du 08/12/2026, question ouverte n° 3). `TypeEvaluation` et `SessionEvaluation` sont dans M3.
+- `Evaluation` est livrée avec le lot « notes » de M5 (décision 0010), sans route : elle naît de l'import des notes. `TypeEvaluation` et `SessionEvaluation` sont dans M3.
 - Un seul niveau suivant par niveau (décision du 08/12/2026, question ouverte n° 2).
 - Pas de `PUT` sur une année : le SPEC ne prévoit que création et transitions.
 - Ajouts non écrits dans le SPEC, déduits de ses règles : une année clôturée ou archivée ne change plus (« un changement de maquette ne modifie jamais les années passées ») ; une session de chaque type par année (`session(anneeId, type)` n'en renvoie qu'une) ; libellé de classe unique dans l'année ; une UE programmée au plus une fois par niveau et par semestre ; libellé d'un type d'évaluation unique dans son enseignement ; un niveau utilisé ne quitte pas sa filière.

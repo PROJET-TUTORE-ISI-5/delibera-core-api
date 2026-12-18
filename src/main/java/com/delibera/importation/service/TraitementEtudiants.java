@@ -20,10 +20,6 @@ import com.delibera.referentiel.domaine.Specialite;
 import com.delibera.referentiel.service.ReferentielService;
 import com.delibera.securite.service.ControleAccesService;
 import java.text.Normalizer;
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
-import java.time.format.ResolverStyle;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -58,11 +54,6 @@ class TraitementEtudiants implements TraitementImport {
   private static final String STATUT = "statut";
   private static final String DATE_INSCRIPTION = "date_inscription";
 
-  /** Origine des dates Excel : un classeur peut livrer une date sous forme de numéro de jour. */
-  private static final LocalDate ORIGINE_EXCEL = LocalDate.of(1899, 12, 30);
-  private static final Pattern NUMERO_JOUR = Pattern.compile("\\d{4,5}(\\.0+)?");
-  private static final DateTimeFormatter DATE_FRANCAISE =
-      DateTimeFormatter.ofPattern("dd/MM/uuuu").withResolverStyle(ResolverStyle.STRICT);
   private static final Pattern DIACRITIQUES = Pattern.compile("\\p{M}+");
 
   private final ReferentielService referentiel;
@@ -112,7 +103,7 @@ class TraitementEtudiants implements TraitementImport {
           trouver(contexte.classes(), ligne.valeur(CLASSE)));
       nouvelles.add(new InscriptionAnnuelle(etudiant, contexte.annee(), placement,
           statut(ligne.valeur(STATUT)).orElseThrow(),
-          date(ligne.valeur(DATE_INSCRIPTION)).orElse(null), importId));
+          ControleLigne.date(ligne.valeur(DATE_INSCRIPTION)).orElse(null), importId));
     }
     inscriptions.saveAll(nouvelles);
     return nouvelles.size();
@@ -154,7 +145,7 @@ class TraitementEtudiants implements TraitementImport {
           + statut + " (attendu : NOUVEAU, PASSANT ou REDOUBLANT).");
     }
     String date = ligne.valeur(DATE_INSCRIPTION);
-    if (!date.isEmpty() && date(date).isEmpty()) {
+    if (!date.isEmpty() && ControleLigne.date(date).isEmpty()) {
       controle.anomalie(DATE_INSCRIPTION, CodesAnomalie.DATE_INVALIDE, "Date illisible : "
           + date + " (attendu : AAAA-MM-JJ ou JJ/MM/AAAA).");
     }
@@ -205,25 +196,6 @@ class TraitementEtudiants implements TraitementImport {
     } catch (IllegalArgumentException e) {
       return Optional.empty();
     }
-  }
-
-  /** AAAA-MM-JJ, JJ/MM/AAAA, ou numéro de jour d'une cellule de date Excel. */
-  static Optional<LocalDate> date(String valeur) {
-    String texte = valeur.strip();
-    if (texte.isEmpty()) {
-      return Optional.empty();
-    }
-    if (NUMERO_JOUR.matcher(texte).matches()) {
-      return Optional.of(ORIGINE_EXCEL.plusDays(Long.parseLong(texte.split("\\.")[0])));
-    }
-    for (DateTimeFormatter format : List.of(DateTimeFormatter.ISO_LOCAL_DATE, DATE_FRANCAISE)) {
-      try {
-        return Optional.of(LocalDate.parse(texte, format));
-      } catch (DateTimeParseException e) {
-        // format suivant
-      }
-    }
-    return Optional.empty();
   }
 
   // --- Rattachement ---

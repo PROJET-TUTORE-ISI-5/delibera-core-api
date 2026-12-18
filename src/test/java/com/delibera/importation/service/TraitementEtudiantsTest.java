@@ -166,11 +166,11 @@ class TraitementEtudiantsTest {
 
   @Test
   void lesDatesSontLuesEnIsoEnFrancaisOuCommeNumeroDeJourExcel() {
-    assertThat(TraitementEtudiants.date("2026-10-01")).contains(LocalDate.of(2026, 10, 1));
-    assertThat(TraitementEtudiants.date("01/10/2026")).contains(LocalDate.of(2026, 10, 1));
-    assertThat(TraitementEtudiants.date("46296")).contains(LocalDate.of(2026, 10, 1));
-    assertThat(TraitementEtudiants.date("46296.0")).contains(LocalDate.of(2026, 10, 1));
-    assertThat(TraitementEtudiants.date("1er octobre")).isEmpty();
+    assertThat(ControleLigne.date("2026-10-01")).contains(LocalDate.of(2026, 10, 1));
+    assertThat(ControleLigne.date("01/10/2026")).contains(LocalDate.of(2026, 10, 1));
+    assertThat(ControleLigne.date("46296")).contains(LocalDate.of(2026, 10, 1));
+    assertThat(ControleLigne.date("46296.0")).contains(LocalDate.of(2026, 10, 1));
+    assertThat(ControleLigne.date("1er octobre")).isEmpty();
     assertThat(traitement.controler(ANNEE, List.of(
             ligne(2, "ETU-0001", "Exemple", "Alice", "ING1", "TC", "", "", "NOUVEAU",
                 "31/02/2026"))))

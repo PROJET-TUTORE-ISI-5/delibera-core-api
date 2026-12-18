@@ -325,3 +325,10 @@ Découvertes pendant le lot 3, tranchées le 18/12/2026 (décision [0011](../../
 9. ~~Import de la maquette : une UE ou un EC inconnus sont-ils ajoutés au catalogue par l'import, ou faut-il les saisir d'abord dans M3 ? Et une UE déjà programmée peut-elle être modifiée par un import (tant qu'aucune note n'y est rattachée) ? ~~ UE et EC inconnus ajoutés au catalogue ; UE déjà programmée signalée `MAQUETTE_EXISTANTE`, jamais modifiée par un import.
 10. ~~Le modèle provisoire de la maquette n'a pas de colonne pour une UE optionnelle ni pour le libellé d'une évaluation (deux CC d'un même EC, par exemple). ~~ Colonnes facultatives `libelle_evaluation` (le type par défaut) et `obligatoire` (`OUI` par défaut).
 11. ~~Inscription `DETTE` : comment désigner l'enseignement quand l'EC est programmé dans plusieurs UE ou semestres de l'année, et faut-il exiger qu'il soit d'un niveau antérieur à celui de l'étudiant ? ~~ Niveau antérieur exigé (même cycle, numéro inférieur) ; plusieurs candidats : `ENSEIGNEMENT_AMBIGU`.
+
+Découvertes pendant le lot 4 (18/12/2026), à trancher (choix provisoires dans le README) :
+
+12. Un EC peut prévoir plusieurs évaluations de même nature (deux CC, décision 0011). Comment une ligne de notes désigne-t-elle la bonne ? Provisoirement, par la colonne `evaluation`, qui porte alors le libellé du type d'évaluation ; sinon `TYPE_EVALUATION_AMBIGU`.
+13. Libellé et date de l'`Evaluation` : provisoirement, le libellé vient de la colonne `evaluation` (par défaut celui du type d'évaluation) et la date est celle de la première ligne qui crée l'évaluation ; une date différente sur une ligne suivante est ignorée. Faut-il la signaler ?
+14. Une note réimportée identique à la note active (même valeur, même statut) la remplace-t-elle (trace d'un nouvel import, journal `NOTE_REMPLACEE`), ou est-elle ignorée ? Provisoirement, elle la remplace.
+15. Statuts `FRAUDE` et `DISPENSE` : la note est-elle toujours sans valeur (comme pour une absence), ou une fraude peut-elle porter un 0 ? Provisoirement, seule une note `PRESENT` a une valeur (proposition du SPEC, section 6).

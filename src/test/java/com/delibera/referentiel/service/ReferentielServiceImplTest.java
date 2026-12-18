@@ -10,6 +10,7 @@ import com.delibera.referentiel.repository.AnneeAcademiqueRepository;
 import com.delibera.referentiel.repository.ClasseRepository;
 import com.delibera.referentiel.repository.CycleRepository;
 import com.delibera.referentiel.repository.ECRepository;
+import com.delibera.referentiel.repository.EvaluationRepository;
 import com.delibera.referentiel.repository.FiliereRepository;
 import com.delibera.referentiel.repository.MaquetteUERepository;
 import com.delibera.referentiel.repository.NiveauRepository;
@@ -36,7 +37,7 @@ class ReferentielServiceImplTest {
         mock(FiliereRepository.class), mock(UERepository.class), mock(ECRepository.class),
         mock(MaquetteUERepository.class), mock(SessionEvaluationRepository.class),
         mock(SpecialiteRepository.class), mock(ClasseRepository.class),
-        mock(SemestreRepository.class));
+        mock(SemestreRepository.class), mock(EvaluationRepository.class));
   }
 
   @Test
