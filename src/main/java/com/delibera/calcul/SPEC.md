@@ -99,6 +99,8 @@ Il concerne une `InscriptionPedagogique`. Il peut être visé par des `OptionRel
 
 `credits : int`, `estSoldee() : boolean`. Elle porte sur un EC précis, provient d'un niveau d'origine, et est rattrapée par une `InscriptionPedagogique` de motif `DETTE` l'année suivante.
 
+**Décision 0010** : la colonne `inscription_pedagogique.dette_id` existe déjà (créée par M5, sans clé étrangère). La migration de M6 qui crée la table `dette` ajoute la clé étrangère, relie les inscriptions de motif `DETTE` déjà importées à leur dette, et active le contrôle `inscriptionCoherente` pour ce motif.
+
 ### PropositionDecision
 
 `etatPropose : EtatDecision`, `dateCalcul : LocalDateTime`, `explication : String`. Exemple d'explication : « crédits annuels 42 < 45 ; seuil limite 42 ; règle ING-N1-N2 version 1 ». Elle suggère des `OptionRelevement` et recommande des `UEPrioritaire` (compositions).
