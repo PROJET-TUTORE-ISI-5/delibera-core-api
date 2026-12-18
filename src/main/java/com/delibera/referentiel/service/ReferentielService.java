@@ -7,6 +7,7 @@ import com.delibera.referentiel.domaine.EC;
 import com.delibera.referentiel.domaine.Filiere;
 import com.delibera.referentiel.domaine.MaquetteUE;
 import com.delibera.referentiel.domaine.Niveau;
+import com.delibera.referentiel.domaine.Semestre;
 import com.delibera.referentiel.domaine.SessionEvaluation;
 import com.delibera.referentiel.domaine.Specialite;
 import com.delibera.referentiel.domaine.TypeSession;
@@ -103,4 +104,36 @@ public interface ReferentielService {
 
   /** Classes de l'année, avec leur niveau, leur filière et leur spécialité. */
   List<Classe> classes(Long anneeId);
+
+  /** Semestres de l'année, par rang. */
+  List<Semestre> semestres(Long anneeId);
+
+  /** Catalogue des UE de l'école. */
+  List<UE> ues();
+
+  /** Catalogue des EC de l'école. */
+  List<EC> ecs();
+
+  /**
+   * UE programmées pour l'année, tous niveaux confondus, avec leurs filières, spécialités,
+   * enseignements et types d'évaluation déjà chargés.
+   */
+  List<MaquetteUE> maquettes(Long anneeId);
+
+  // --- Écriture, pour l'import de la maquette (M5) : sans contrôle d'accès ni journal propre,
+  // l'import est contrôlé et journalisé par M5 ---
+
+  /** Ajoute une UE au catalogue ; le code doit être libre dans l'école. */
+  UE ajouter(UE ue);
+
+  /** Ajoute un EC au catalogue ; le code doit être libre dans l'école. */
+  EC ajouter(EC ec);
+
+  /**
+   * Programme une UE (avec ses enseignements et types d'évaluation).
+   *
+   * @throws com.delibera.commun.erreur.ConflitException {@code MAQUETTE_DEJA_DEFINIE} si l'UE est
+   *     déjà programmée à ce niveau et à ce semestre
+   */
+  MaquetteUE programmer(MaquetteUE maquette);
 }

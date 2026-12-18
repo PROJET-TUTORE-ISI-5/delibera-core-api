@@ -58,6 +58,7 @@ Toutes les entités héritent de `EntiteEcole` (filtre d'isolation). Tables : `V
 | `ReferentielService` | `anneeParCode`, `niveauParCode`, `niveauSuivant`, `filiereParCode`, `ueParCode`, `ecParCode`, `maquettes(anneeId, niveauId)`, `filiereCouvre`, `session(anneeId, type)` | M5, M6 (à venir) |
 | `ReferentielService` | `anneeParId`, `cycleParId`, `niveauParId`, `filiereParId`, `specialiteParId`, `ueParId` (404 si inconnu), `niveaux()` | M4 |
 | `ReferentielService` | `filieres()` (avec cycle et niveaux), `specialites()` (avec filière), `classes(anneeId)` (avec niveau, filière, spécialité) | M5 (rattachement des lignes importées) |
+| `ReferentielService` | `semestres(anneeId)`, `ues()`, `ecs()`, `maquettes(anneeId)` (tous niveaux, enseignements chargés) ; `ajouter(UE)`, `ajouter(EC)` (409 `CODE_UE_DEJA_UTILISE`, `CODE_EC_DEJA_UTILISE`), `programmer(MaquetteUE)` (409 `MAQUETTE_DEJA_DEFINIE`) | M5 (import de la maquette) |
 | `AnneeAcademiqueService` | années, transitions, semestres, sessions | Routes `/annees-academiques` |
 | `CycleService`, `NiveauService` | `lister`, `lire`, `creer`, `modifier` | Routes `/cycles`, `/niveaux` |
 | `FiliereService` | filières, niveaux couverts, spécialités | Routes `/filieres`, `/specialites` |

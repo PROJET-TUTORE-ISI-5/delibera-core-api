@@ -1,5 +1,6 @@
 package com.delibera.referentiel.service;
 
+import com.delibera.commun.erreur.ConflitException;
 import com.delibera.commun.erreur.RessourceIntrouvableException;
 import com.delibera.referentiel.domaine.AnneeAcademique;
 import com.delibera.referentiel.domaine.Classe;
@@ -9,6 +10,7 @@ import com.delibera.referentiel.domaine.Enseignement;
 import com.delibera.referentiel.domaine.Filiere;
 import com.delibera.referentiel.domaine.MaquetteUE;
 import com.delibera.referentiel.domaine.Niveau;
+import com.delibera.referentiel.domaine.Semestre;
 import com.delibera.referentiel.domaine.SessionEvaluation;
 import com.delibera.referentiel.domaine.Specialite;
 import com.delibera.referentiel.domaine.TypeSession;
@@ -20,6 +22,7 @@ import com.delibera.referentiel.repository.ECRepository;
 import com.delibera.referentiel.repository.FiliereRepository;
 import com.delibera.referentiel.repository.MaquetteUERepository;
 import com.delibera.referentiel.repository.NiveauRepository;
+import com.delibera.referentiel.repository.SemestreRepository;
 import com.delibera.referentiel.repository.SessionEvaluationRepository;
 import com.delibera.referentiel.repository.SpecialiteRepository;
 import com.delibera.referentiel.repository.UERepository;
@@ -40,16 +43,18 @@ class ReferentielServiceImpl implements ReferentielService {
   record Depots(CycleRepository cycles, NiveauRepository niveaux,
       AnneeAcademiqueRepository annees, FiliereRepository filieres, UERepository ues,
       ECRepository ecs, MaquetteUERepository maquettes, SessionEvaluationRepository sessions,
-      SpecialiteRepository specialites, ClasseRepository classes) {}
+      SpecialiteRepository specialites, ClasseRepository classes,
+      SemestreRepository semestres) {}
 
   private final Depots depots;
 
   ReferentielServiceImpl(CycleRepository cycles, NiveauRepository niveaux,
       AnneeAcademiqueRepository annees, FiliereRepository filieres, UERepository ues,
       ECRepository ecs, MaquetteUERepository maquettes, SessionEvaluationRepository sessions,
-      SpecialiteRepository specialites, ClasseRepository classes) {
+      SpecialiteRepository specialites, ClasseRepository classes,
+      SemestreRepository semestres) {
     this.depots = new Depots(cycles, niveaux, annees, filieres, ues, ecs, maquettes, sessions,
-        specialites, classes);
+        specialites, classes, semestres);
   }
 
   @Override
@@ -113,7 +118,17 @@ class ReferentielServiceImpl implements ReferentielService {
   public List<MaquetteUE> maquettes(Long anneeId, Long niveauId) {
     Objects.requireNonNull(anneeId, "anneeId");
     Objects.requireNonNull(niveauId, "niveauId");
-    List<MaquetteUE> maquettes = depots.maquettes().rechercher(anneeId, niveauId);
+    return chargees(depots.maquettes().rechercher(anneeId, niveauId));
+  }
+
+  @Override
+  public List<MaquetteUE> maquettes(Long anneeId) {
+    return chargees(depots.maquettes().rechercher(Objects.requireNonNull(anneeId, "anneeId"),
+        null));
+  }
+
+  /** Charge filières, spécialités, enseignements et types d'évaluation de chaque maquette. */
+  private static List<MaquetteUE> chargees(List<MaquetteUE> maquettes) {
     for (MaquetteUE maquette : maquettes) {
       Hibernate.initialize(maquette.getFilieres());
       Hibernate.initialize(maquette.getSpecialites());
@@ -189,5 +204,52 @@ class ReferentielServiceImpl implements ReferentielService {
   @Override
   public List<Classe> classes(Long anneeId) {
     return depots.classes().findByAnneeAcademiqueId(Objects.requireNonNull(anneeId, "anneeId"));
+  }
+
+  @Override
+  public List<Semestre> semestres(Long anneeId) {
+    return depots.semestres().findByAnneeAcademiqueIdOrderByRang(
+        Objects.requireNonNull(anneeId, "anneeId"));
+  }
+
+  @Override
+  public List<UE> ues() {
+    return depots.ues().findAll();
+  }
+
+  @Override
+  public List<EC> ecs() {
+    return depots.ecs().findAll();
+  }
+
+  @Override
+  @Transactional
+  public UE ajouter(UE ue) {
+    if (depots.ues().existsByCodeUE(ue.getCodeUE())) {
+      throw new ConflitException(CatalogueServiceImpl.CODE_UE_DEJA_UTILISE,
+          "Le code d'UE " + ue.getCodeUE() + " est déjà utilisé.");
+    }
+    return depots.ues().save(ue);
+  }
+
+  @Override
+  @Transactional
+  public EC ajouter(EC ec) {
+    if (depots.ecs().existsByCodeEC(ec.getCodeEC())) {
+      throw new ConflitException(CatalogueServiceImpl.CODE_EC_DEJA_UTILISE,
+          "Le code d'EC " + ec.getCodeEC() + " est déjà utilisé.");
+    }
+    return depots.ecs().save(ec);
+  }
+
+  @Override
+  @Transactional
+  public MaquetteUE programmer(MaquetteUE maquette) {
+    if (depots.maquettes().existsByUeIdAndNiveauIdAndSemestreId(maquette.getUe().getId(),
+        maquette.getNiveau().getId(), maquette.getSemestre().getId())) {
+      throw new ConflitException(MaquetteServiceImpl.MAQUETTE_DEJA_DEFINIE,
+          "Cette UE est déjà programmée à ce niveau et à ce semestre.");
+    }
+    return depots.maquettes().save(maquette);
   }
 }

@@ -32,7 +32,8 @@ public enum TypeDonneesImport {
 
   MAQUETTE("Maquette de l'année (UE, EC, crédits, évaluations)", Permissions.DONNEES_IMPORTER,
       List.of(
-          obligatoire("semestre", "Code du semestre", "S1", "code_semestre"),
+          obligatoire("semestre", "Libellé ou rang du semestre dans l'année", "S1",
+              "code_semestre"),
           obligatoire("niveau", "Code du niveau", "ING1", "code_niveau"),
           obligatoire("filiere", "Code de la filière", "TC", "code_filiere"),
           facultative("specialite", "Code de la spécialité", "", "code_specialite"),
@@ -43,7 +44,9 @@ public enum TypeDonneesImport {
           obligatoire("credits", "Crédits de l'EC (> 0)", "4", "credit"),
           obligatoire("type_evaluation", "CC, TP, SN ou RAT", "CC", "type", "nature"),
           obligatoire("pourcentage", "Poids de l'évaluation dans la note de l'EC", "40",
-              "poids"))),
+              "poids"),
+          facultative("libelle_evaluation", "Libellé de l'évaluation, unique dans l'EC ; le "
+              + "type par défaut", "CC", "intitule_evaluation"))),
 
   INSCRIPTIONS_PEDAGOGIQUES("Inscriptions aux enseignements", Permissions.DONNEES_IMPORTER,
       List.of(

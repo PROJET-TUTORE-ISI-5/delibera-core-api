@@ -17,6 +17,13 @@ public interface InscriptionAnnuelleRepository extends JpaRepository<Inscription
       + "where i.anneeAcademique.id = :anneeId and i.etudiant.matricule in :matricules")
   List<String> matriculesInscrits(Long anneeId, Collection<String> matricules);
 
+  /** Inscriptions de l'année de ces étudiants, avec leur placement (import, lot 3). */
+  @EntityGraph(attributePaths = {"etudiant", "anneeAcademique", "niveau", "niveau.cycle",
+      "filiere", "specialite"})
+  @Query("select i from InscriptionAnnuelle i "
+      + "where i.anneeAcademique.id = :anneeId and i.etudiant.matricule in :matricules")
+  List<InscriptionAnnuelle> deMatricules(Long anneeId, Collection<String> matricules);
+
   /** Population d'une année et d'un niveau, avec tout ce qu'affiche la liste. */
   @EntityGraph(attributePaths = {"etudiant", "anneeAcademique", "niveau", "filiere",
       "specialite", "classe"})
