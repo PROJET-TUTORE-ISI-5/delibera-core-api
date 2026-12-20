@@ -335,7 +335,7 @@ La recherche est exponentielle dans le pire cas, mais un étudiant dans la marge
 
 Appelé par : M7 seulement.
 
-**[Proposition]** Les entités de résultat (`SituationAcademique`, `ResultatUE`…) sont définies dans `calcul.domaine`, avec leurs dépôts dans `calcul.depot`. Ces dépôts sont utilisés par un service de persistance distinct (`SituationService`), que seul M7 appelle. Les services de calcul (`CalculService`, `MoteurReglesService`, `CasCritiquesService`) n'y accèdent jamais.
+Les entités de résultat (`SituationAcademique`, `ResultatUE`…) sont définies dans `calcul.domaine` (décision 0014), avec leurs dépôts dans `calcul.depot`. Ces dépôts sont utilisés par un service de persistance distinct (`SituationService`), que seul M7 appelle. Les services de calcul (`CalculService`, `MoteurReglesService`, `CasCritiquesService`) n'y accèdent jamais.
 
 ## 11. Journal d'audit
 
@@ -393,4 +393,11 @@ Questions 1 à 4 tranchées le 18/12/2026 (décision [0013](../../../../../../do
 2. ~~Une dette reprise et validée doit-elle compter dans les crédits annuels du nouveau niveau ? (Choix actuel : non, seulement au cumul.)~~ Non, au cumul seulement.
 3. Valeurs de `modeMoyenne`, `combinaisonCC` et `traitementAbsence` pour SJI et SJM. **Provisoirement** : `PONDEREE_PAR_CREDITS`, `MOYENNE`, `ZERO` pour les deux écoles, à confirmer avec elles.
 4. ~~Arrondi des moyennes d'UE et de la moyenne annuelle : même règle que les notes d'EC ?~~ Oui : deux décimales, `HALF_UP`, une seule fois.
-5. Emplacement des dépôts des entités de résultat (proposition de la section 10).
+5. ~~Emplacement des dépôts des entités de résultat (proposition de la section 10).~~ Tranchée le 20/12/2026 (décision [0014](../../../../../../docs/decisions/0014-calcul-entites-et-ordre-des-lots.md)) : entités dans `calcul.domaine`, dépôts dans `calcul.depot`, `SituationService` appelé par M7 seul.
+
+Découvertes pendant le lot 1 (20/12/2026), à trancher (choix provisoires dans le README) :
+
+6. Note manquante pour un type d'évaluation (aucune note, même pas une absence) : l'EC est-il incomplet ? Provisoirement oui.
+7. EC dont toutes les évaluations sont dispensées : pas de note calculable. Provisoirement, l'EC est incomplet. Faut-il plutôt le valider sans note, ou l'exclure du calcul ?
+8. Crédits cumulés : `AcquisEC` ne porte pas de niveau, on ne peut donc pas limiter le cumul « aux acquis du cycle ». Provisoirement, tous les acquis de l'étudiant comptent. Faut-il ajouter le niveau (ou le cycle) à `AcquisEC` ?
+9. Moyenne annuelle : provisoirement, seules les UE du niveau de l'étudiant comptent (pas celles des dettes reprises), et elle est nulle si une UE est incomplète.
