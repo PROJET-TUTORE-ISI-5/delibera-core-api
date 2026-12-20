@@ -44,10 +44,10 @@ class CasCritiquesServiceImplTest {
         paul.dossier(), REGLAGES);
 
     assertThat(s.getCreditsAnnuels()).isEqualTo(42);
-    assertThat(options).extracting(o -> o.resultatEC().getEc().getCodeEC(),
-        o -> o.noteActuelle().toPlainString(), o -> o.noteCible().toPlainString(),
-        o -> o.pointsAjoutes().toPlainString(), OptionRelevement::creditsObtenus,
-        OptionRelevement::rang)
+    assertThat(options).extracting(o -> o.getResultatEC().getEc().getCodeEC(),
+        o -> o.getNoteActuelle().toPlainString(), o -> o.getNoteCible().toPlainString(),
+        o -> o.getPointsAjoutes().toPlainString(), OptionRelevement::getCreditsObtenus,
+        OptionRelevement::getRang)
         .containsExactly(tuple("EC-ALGO2", "8.50", "10", "1.50", 45, 1),
             // Lever seulement l'élimination de Chimie (7) ne valide pas son UE : pas d'option
             tuple("EC-CHIM1", "6.00", "10", "4.00", 45, 2));
@@ -64,9 +64,9 @@ class CasCritiquesServiceImplTest {
         e.dossier(), REGLAGES);
 
     assertThat(s.getCreditsAnnuels()).isEqualTo(42); // EC-MIX-1 capitalisé
-    assertThat(options).extracting(o -> o.resultatEC().getEc().getCodeEC(),
-        o -> o.noteCible().toPlainString(), OptionRelevement::creditsObtenus,
-        OptionRelevement::rang)
+    assertThat(options).extracting(o -> o.getResultatEC().getEc().getCodeEC(),
+        o -> o.getNoteCible().toPlainString(), OptionRelevement::getCreditsObtenus,
+        OptionRelevement::getRang)
         .containsExactly(tuple("EC-MIX-2", "7", 45, 1), tuple("EC-MIX-2", "10", 45, 2));
   }
 
@@ -89,13 +89,13 @@ class CasCritiquesServiceImplTest {
     SituationAcademique s = situation(e);
 
     // Manque 3 : une UE suffit, la plus proche de la validation
-    assertThat(prioritaires(s, e, 39)).extracting(UEPrioritaire::rang, u -> code(u),
-        UEPrioritaire::creditsApportes, u -> u.ecart().toPlainString())
+    assertThat(prioritaires(s, e, 39)).extracting(UEPrioritaire::getRang, u -> code(u),
+        UEPrioritaire::getCreditsApportes, u -> u.getEcart().toPlainString())
         .containsExactly(tuple(1, "UE-Z", 3, "0.50"));
     // Manque 6 : UE-Y seule plutôt que UE-Z et UE-X (moins d'UE, malgré un écart plus grand)
     assertThat(prioritaires(s, e, 42)).extracting(u -> code(u)).containsExactly("UE-Y");
     // Manque 9 : deux UE, UE-Z et UE-Y (écart total 2,5 contre 3), rangées par écart
-    assertThat(prioritaires(s, e, 45)).extracting(UEPrioritaire::rang, u -> code(u))
+    assertThat(prioritaires(s, e, 45)).extracting(UEPrioritaire::getRang, u -> code(u))
         .containsExactly(tuple(1, "UE-Z"), tuple(2, "UE-Y"));
     // Manque 13 : aucune composition ne suffit
     assertThat(prioritaires(s, e, 49)).isEmpty();
@@ -130,7 +130,7 @@ class CasCritiquesServiceImplTest {
   }
 
   private static String code(UEPrioritaire u) {
-    return u.resultatUE().getMaquetteUE().getUe().getCodeUE();
+    return u.getResultatUE().getMaquetteUE().getUe().getCodeUE();
   }
 
   private static ConditionRegle credits(int valeur, Integer seuilLimite) {

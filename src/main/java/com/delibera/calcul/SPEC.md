@@ -101,6 +101,8 @@ Il concerne une `InscriptionPedagogique`. Il peut être visé par des `OptionRel
 
 **Décision 0010** : la colonne `inscription_pedagogique.dette_id` existe déjà (créée par M5, sans clé étrangère). La migration de M6 qui crée la table `dette` ajoute la clé étrangère, relie les inscriptions de motif `DETTE` déjà importées à leur dette, et active le contrôle `inscriptionCoherente` pour ce motif.
 
+**Décision [0017](../../../../../../docs/decisions/0017-calcul-persistance-deliberation-et-dettes.md)** : V20 ajoute la clé étrangère seulement ; le rattachement à l'import et le contrôle du motif `DETTE` viennent avec M7, quand des dettes existent. `situation_academique.deliberation_id` reste sans clé étrangère jusqu'à M7. Une dette antérieure toujours due est reportée (copiée) dans chaque nouvelle situation.
+
 ### PropositionDecision
 
 `etatPropose : EtatDecision`, `dateCalcul : LocalDateTime`, `explication : String`. Exemple d'explication : « crédits annuels 42 < 45 ; seuil limite 42 ; règle ING-N1-N2 version 1 ». Elle suggère des `OptionRelevement` et recommande des `UEPrioritaire` (compositions).
@@ -335,7 +337,7 @@ La recherche est exponentielle dans le pire cas, mais un étudiant dans la marge
 
 Appelé par : M7 seulement.
 
-Les entités de résultat (`SituationAcademique`, `ResultatUE`…) sont définies dans `calcul.domaine` (décision 0014), avec leurs dépôts dans `calcul.depot`. Ces dépôts sont utilisés par un service de persistance distinct (`SituationService`), que seul M7 appelle. Les services de calcul (`CalculService`, `MoteurReglesService`, `CasCritiquesService`) n'y accèdent jamais.
+Les entités de résultat (`SituationAcademique`, `ResultatUE`…) sont définies dans `calcul.domaine` (décision 0014), avec leurs dépôts dans `calcul.repository` (décision 0017, comme les autres modules). Ces dépôts sont utilisés par un service de persistance distinct (`SituationService`), que seul M7 appelle. Les services de calcul (`CalculService`, `MoteurReglesService`, `CasCritiquesService`) n'y accèdent jamais.
 
 ## 11. Journal d'audit
 

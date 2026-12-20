@@ -1,10 +1,17 @@
 package com.delibera.calcul.domaine;
 
+import com.delibera.commun.entite.EntiteEcole;
 import com.delibera.importation.domaine.InscriptionPedagogique;
 import com.delibera.referentiel.domaine.EC;
 import com.delibera.referentiel.domaine.Enseignement;
 import com.delibera.referentiel.domaine.Niveau;
 import com.delibera.regles.domaine.Reglages;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.util.Objects;
 
@@ -12,14 +19,35 @@ import java.util.Objects;
  * Note d'un EC pour une inscription pédagogique (algorithme A3). La note calculée n'est jamais
  * modifiée : une note relevée par le jury la double ({@link #noteRetenue()}).
  */
-public class ResultatEC {
+@Entity
+@Table(name = "resultat_ec")
+public class ResultatEC extends EntiteEcole {
 
-  private final InscriptionPedagogique inscriptionPedagogique;
-  private final BigDecimal noteEC;
-  private final BigDecimal noteRelevee;
-  private final boolean valide;
-  private final boolean eliminatoire;
+  @ManyToOne(fetch = FetchType.LAZY, optional = false)
+  @JoinColumn(name = "resultat_ue_id", nullable = false, updatable = false)
+  private ResultatUE resultatUE;
+
+  @ManyToOne(fetch = FetchType.LAZY, optional = false)
+  @JoinColumn(name = "inscription_pedagogique_id", nullable = false, updatable = false)
+  private InscriptionPedagogique inscriptionPedagogique;
+
+  @Column(name = "note_ec", precision = 4, scale = 2, updatable = false)
+  private BigDecimal noteEC;
+
+  @Column(name = "note_relevee", precision = 4, scale = 2, updatable = false)
+  private BigDecimal noteRelevee;
+
+  @Column(nullable = false, updatable = false)
+  private boolean valide;
+
+  @Column(nullable = false, updatable = false)
+  private boolean eliminatoire;
+
+  @Column(name = "credits_acquis", nullable = false, updatable = false)
   private int creditsAcquis;
+
+  /** Réservé à JPA. */
+  protected ResultatEC() {}
 
   private ResultatEC(InscriptionPedagogique inscriptionPedagogique, BigDecimal noteEC,
       BigDecimal noteRelevee, Reglages p) {
@@ -70,8 +98,13 @@ public class ResultatEC {
     return getEnseignement().getMaquetteUE().getNiveau();
   }
 
-  void attribuerCredits(int credits) {
+  void rattacherA(ResultatUE ue, int credits) {
+    this.resultatUE = ue;
     this.creditsAcquis = credits;
+  }
+
+  public ResultatUE getResultatUE() {
+    return resultatUE;
   }
 
   public InscriptionPedagogique getInscriptionPedagogique() {

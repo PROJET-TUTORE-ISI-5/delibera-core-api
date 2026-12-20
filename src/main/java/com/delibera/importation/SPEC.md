@@ -136,7 +136,7 @@ Associations :
 
 `motif : MotifInscriptionEC` (`NORMAL`, `DETTE`), `getNotesActives() : List<Note>`. Elle porte sur un `Enseignement`, reçoit des `Note` et peut rattraper une `Dette` (M6).
 
-**Lien vers la dette (décision 0010)** : colonne `dette_id` nullable, **sans clé étrangère** tant que M6 n'existe pas. Une inscription de motif `DETTE` est acceptée sans contrôle du lien ; M6 ajoutera la contrainte et reliera les inscriptions déjà importées.
+**Lien vers la dette (décision 0010)** : colonne `dette_id` nullable, **sans clé étrangère** tant que M6 n'existe pas. Une inscription de motif `DETTE` est acceptée sans contrôle du lien ; M6 ajoutera la contrainte et reliera les inscriptions déjà importées. Décision 0017 : la clé étrangère existe depuis V20 (M6) ; le rattachement à l'import et le contrôle du motif `DETTE` viendront avec M7.
 
 ### Note
 
