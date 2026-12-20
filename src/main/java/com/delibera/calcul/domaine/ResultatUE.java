@@ -1,0 +1,93 @@
+package com.delibera.calcul.domaine;
+
+import com.delibera.referentiel.domaine.MaquetteUE;
+import com.delibera.regles.domaine.ModeMoyenne;
+import com.delibera.regles.domaine.Reglages;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Résultat d'une UE (algorithme A4) : moyenne de ses EC, validation, crédits acquis. Une UE
+ * validée donne tous ses crédits ; sinon, seuls ses EC validés sont crédités si la capitalisation
+ * est permise.
+ */
+public class ResultatUE {
+
+  private final MaquetteUE maquetteUE;
+  private final List<ResultatEC> resultatsEC;
+  private final boolean complete;
+  private final BigDecimal moyenne;
+  private final boolean valide;
+  private final int creditsAcquis;
+
+  /**
+   * @param complete l'étudiant suit tous les enseignements de l'UE ; une UE incomplète (dette
+   *     reprise en partie) n'est jamais validée en bloc
+   */
+  public ResultatUE(MaquetteUE maquetteUE, List<ResultatEC> resultatsEC, boolean complete,
+      Reglages p) {
+    this.maquetteUE = Objects.requireNonNull(maquetteUE, "maquetteUE");
+    this.resultatsEC = List.copyOf(resultatsEC);
+    this.complete = complete;
+    this.moyenne = moyenne(this.resultatsEC, p.modeMoyenne());
+    this.valide = complete && moyenne != null && moyenne.compareTo(p.noteValidation()) >= 0
+        && this.resultatsEC.stream().noneMatch(ResultatEC::isEliminatoire);
+    int credits = 0;
+    for (ResultatEC ec : this.resultatsEC) {
+      int acquis = valide || (p.capitalisationEC() && ec.isValide()) ? ec.getCredits() : 0;
+      ec.attribuerCredits(acquis);
+      credits += acquis;
+    }
+    this.creditsAcquis = credits;
+  }
+
+  /** Moyenne des notes retenues ; nulle si un EC est incomplet. */
+  private static BigDecimal moyenne(List<ResultatEC> ecs, ModeMoyenne mode) {
+    if (ecs.isEmpty() || ecs.stream().anyMatch(ResultatEC::estIncomplet)) {
+      return null;
+    }
+    BigDecimal somme = BigDecimal.ZERO;
+    BigDecimal poids = BigDecimal.ZERO;
+    for (ResultatEC ec : ecs) {
+      BigDecimal coefficient = mode == ModeMoyenne.PONDEREE_PAR_CREDITS
+          ? BigDecimal.valueOf(ec.getCredits()) : BigDecimal.ONE;
+      somme = somme.add(ec.noteRetenue().multiply(coefficient));
+      poids = poids.add(coefficient);
+    }
+    return poids.signum() == 0 ? null : Arrondi.final2(Arrondi.diviser(somme, poids));
+  }
+
+  /** Crédits de l'UE dans la maquette (somme de ses enseignements). */
+  public int getCredits() {
+    return maquetteUE.getCredits();
+  }
+
+  public boolean estIncomplet() {
+    return resultatsEC.stream().anyMatch(ResultatEC::estIncomplet);
+  }
+
+  public MaquetteUE getMaquetteUE() {
+    return maquetteUE;
+  }
+
+  public List<ResultatEC> getResultatsEC() {
+    return resultatsEC;
+  }
+
+  public boolean isComplete() {
+    return complete;
+  }
+
+  public BigDecimal getMoyenne() {
+    return moyenne;
+  }
+
+  public boolean isValide() {
+    return valide;
+  }
+
+  public int getCreditsAcquis() {
+    return creditsAcquis;
+  }
+}

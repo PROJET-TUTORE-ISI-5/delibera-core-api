@@ -1,0 +1,62 @@
+# M6 – Calcul
+
+## Rôle
+Cœur du système : pour un étudiant, note de chaque EC, résultat de chaque UE, crédits annuels et cumulés, dettes EC par EC (lot 1) ; puis évaluation de la règle de passage, proposition de décision, options de relèvement et UE prioritaires (lots 2 et 3). Calcul **en mémoire, sans accès à la base** : M7 charge les données, contrôle l'accès et enregistre.
+
+Spécification : [`SPEC.md`](SPEC.md). Décisions : [`0013`](../../../../../../docs/decisions/0013-acquis-et-regles-de-calcul.md) (absences, dettes, arrondi), [`0014`](../../../../../../docs/decisions/0014-calcul-entites-et-ordre-des-lots.md) (entités dans M6, calcul pur avant M7).
+
+## Fonctionnalités
+| Fonctionnalité | Cas d'utilisation | État | Branche |
+| --- | --- | --- | --- |
+| Lot 1 : note d'un EC (A3), résultats d'UE, crédits et dettes (A4) | CU04, CU06 | Terminée | feature/calcul-notes-credits |
+| Lot 2 : évaluation de la règle et proposition (A5), scénarios T01 à T10 | CU04 | À faire | |
+| Lot 3 : options de relèvement (A6) et UE prioritaires (A7) | CU05 | À faire | |
+| Lot 4 : persistance (entités, migration, `SituationService`, clé étrangère `dette_id`) | CU04, CU06 | À faire (avant M7) | |
+
+## Routes de l'API
+Aucune : M6 est appelé par M7, qui contrôle l'accès.
+
+## Modèle (lot 1, en mémoire)
+Classes de `calcul.domaine`, sans mapping JPA jusqu'au lot 4 (décision 0014) :
+- **`ResultatEC`** : inscription pédagogique, `noteEC` (calculée, jamais modifiée), `noteRelevee` (jury), `noteRetenue()`, `valide` (note retenue ≥ note de validation), `eliminatoire` (< note éliminatoire), `creditsAcquis`, `estIncomplet()` (notes manquantes).
+- **`ResultatUE`** : maquette d'UE, résultats de ses EC, `complete` (l'étudiant suit tous ses enseignements), `moyenne`, `valide`, `creditsAcquis`.
+- **`Dette`** : EC, crédits, niveau et année d'origine.
+- **`SituationAcademique`** : inscription annuelle, résultats des UE, dettes, `creditsAnnuels`, `creditsCumules`, `moyenne`, `getDetteTotale()`, `estIncomplete()`, `versContexte()` (contexte d'évaluation de M4 : crédits, dettes par niveau, moyenne, UE validées).
+- **`Arrondi`** : deux décimales, `HALF_UP`, une seule fois à la fin ; quotients intermédiaires en `DECIMAL64`.
+
+## Règles appliquées
+### Note d'un EC (A3)
+- Moyenne des types d'évaluation (hors RAT) pondérée par leurs pourcentages, arrondie une seule fois.
+- Plusieurs notes d'un même type : moyenne, ou meilleure note pour les CC si `combinaisonCC = MEILLEURE_NOTE`.
+- Rattrapage (si demandé) : `REMPLACE_SN`, la note RAT remplace la SN même plus basse ; `MEILLEURE_NOTE`, la meilleure des deux.
+- Statuts : `ABSENT` vaut 0 (`traitementAbsence = ZERO`) ou rend l'EC incomplet (`NON_EVALUE`) ; `ABSENT_JUSTIFIE` rend l'EC incomplet ; `FRAUDE` vaut 0 (décision 0013) ; `DISPENSE` retire la note et redistribue le poids du type.
+- **Note manquante** pour un type d'évaluation : EC incomplet. **[Proposition]**
+- **Toutes les évaluations dispensées** : EC incomplet (aucune note à calculer). **[Proposition]**
+- Note RAT `DISPENSE` : ignorée (la SN compte). **[Proposition]**
+- Note relevée par le jury : retenue pour la validation, la note calculée reste inchangée.
+
+### Résultats d'UE, crédits, dettes (A4)
+- UE : moyenne des notes retenues de ses EC, pondérée par leurs crédits (`PONDEREE_PAR_CREDITS`) ou arithmétique ; validée si complète, moyenne ≥ note de validation et aucun EC éliminatoire ; nulle et non validée si un EC est incomplet.
+- Crédits : UE validée, tous ses crédits ; sinon les EC validés si `capitalisationEC`.
+- Un EC déjà acquis (`AcquisEC`) n'est ni recrédité ni compté en dette (T10).
+- Crédits annuels : EC du niveau de l'étudiant seulement ; une dette reprise et validée ne compte qu'au cumul (décision 0013).
+- Crédits cumulés : tous les acquis de l'étudiant (un par EC) plus les nouveaux EC acquis. **[Proposition]** : `AcquisEC` ne porte pas de niveau, le cumul ne se limite donc pas au cycle.
+- Dettes : chaque EC suivi sans crédit (niveau d'origine : celui de son UE), plus les dettes antérieures dont l'EC n'est ni acquis ni repris cette année.
+- Moyenne annuelle : moyenne des UE du niveau de l'étudiant pondérée par leurs crédits, nulle si une UE est incomplète ; les UE de dettes reprises n'y comptent pas. **[Proposition]**
+
+## Interfaces de service
+| Interface | Méthodes | Appelant |
+| --- | --- | --- |
+| `CalculService` | `calculerSituation(DossierEtudiant, Reglages, avecRattrapage)`, `calculerNoteEC(ip, notes, noteRelevee, Reglages, avecRattrapage)`, `calculerResultatUE(maquette, ecs, Reglages, complete)` | M7 (A1, recalcul après relèvement) ; A5 (second calcul sans rattrapage) |
+
+`DossierEtudiant` : inscription annuelle, inscriptions pédagogiques, notes actives, acquis, dettes antérieures, notes relevées ; M7 le construit à partir de `InscriptionService` (M5).
+
+## Tests
+| Classe | Couvre |
+| --- | --- |
+| `CalculServiceImplTest` | A3 : moyenne pondérée, rattrapage (`REMPLACE_SN`, `MEILLEURE_NOTE`, sans rattrapage), plusieurs CC, absences, fraude, dispense, note manquante, arrondi unique (9,995 → 10,00), note relevée. A4 : UE validée, capitalisation et dettes, EC éliminatoire, dette reprise (UE incomplète, cumul sans annuel, dette soldée), T10, situation incomplète |
+
+## Écarts avec le SPEC.md
+- Les services reçoivent `Reglages` et un `DossierEtudiant` au lieu d'une `Deliberation` (décision 0014).
+- `calculerResultatUE` reçoit `complete` (A4 l'utilise, la signature du SPEC ne l'avait pas).
+- Versions, « en vigueur », date de calcul et proposition de `SituationAcademique` : lots 2 et 4.

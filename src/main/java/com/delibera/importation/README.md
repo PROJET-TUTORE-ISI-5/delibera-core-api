@@ -35,7 +35,7 @@ Chaque type de données a son traitement. Un type sans traitement s'analyserait 
 Permission du type : `DONNEES_IMPORTER`, sauf `NOTES_RATTRAPAGE` qui exige `RATTRAPAGE_SAISIR` (`AutorisationsImport`, appelé dans `@PreAuthorize` : un refus est journalisé `REFUS_ACCES`).
 
 ## Modèle
-Migrations `V13__creer_table_import_fichier.sql`, `V14__creer_tables_etudiant_inscription.sql`, `V15__creer_table_inscription_pedagogique.sql`, `V17__creer_table_note.sql` `V18__creer_table_acquis_ec.sql` et `V19__inserer_permission_note_saisir.sql` (`NOTE_SAISIR`, accordée au gestionnaire académique prédéfini) (la V16 crée la table `evaluation` de M3).
+Migrations `V13__creer_table_import_fichier.sql`, `V14__creer_tables_etudiant_inscription.sql`, `V15__creer_table_inscription_pedagogique.sql`, `V17__creer_table_note.sql`, `V18__creer_table_acquis_ec.sql` et `V19__inserer_permission_note_saisir.sql` (`NOTE_SAISIR`, accordée au gestionnaire académique prédéfini) (la V16 crée la table `evaluation` de M3).
 
 - **`ImportFichier`** (`EntiteEcole`) : année (clé étrangère composée `(id, ecole_id)` vers `annee_academique`), `typeDonnees`, `statut` (`EN_ATTENTE` → `VALIDE`), `nomFichier` (sans chemin, 255 caractères), `empreinteSha256`, `contenu` (`bytea`, seulement en attente), `dateImport`, `dateValidation`, `nbLignes`, `nbAnomalies`, `nbImportees`, `nbExclues`. `expireLe()`, `verifierValidable(maintenant)`, `valider(...)`.
 - **`TypeDonneesImport`** : six types, chacun avec son libellé, sa permission et les colonnes de son modèle (`ColonneModele` : nom, description, obligatoire, exemple fictif, alias). Modèles **provisoires** (décision 0009).
