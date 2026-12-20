@@ -176,22 +176,6 @@ class ImportIntegrationTest {
   }
 
   @Test
-  void laValidationDUnTypePasEncoreEnregistrableEstRefusee() throws Exception {
-    Long importId = lireId(mockMvc.perform(multipart("/api/v1/imports")
-            .file(new MockMultipartFile("fichier", "notes.csv", "text/csv",
-                utf8("matricule;code_ec;type_evaluation;statut\nETU-0001;EC-101;SN;PRESENT\n")))
-            .with(jeton(gestionnaireSji))
-            .param("type", "NOTES").param("anneeId", anneeOuverte.toString()))
-        .andExpect(status().isCreated())
-        .andReturn().getResponse().getContentAsString());
-
-    mockMvc.perform(post("/api/v1/imports/" + importId + "/validation")
-            .with(jeton(gestionnaireSji)).contentType(MediaType.APPLICATION_JSON).content("{}"))
-        .andExpect(status().isUnprocessableContent())
-        .andExpect(jsonPath("$.code").value("TYPE_NON_DISPONIBLE"));
-  }
-
-  @Test
   void unImportSurUneAnneeNonOuverteOuDansUnFormatInconnuEstRefuse() throws Exception {
     televerser(gestionnaireSji, TypeDonneesImport.ETUDIANTS_INSCRIPTIONS, anneeEnPreparation)
         .andExpect(status().isUnprocessableContent())

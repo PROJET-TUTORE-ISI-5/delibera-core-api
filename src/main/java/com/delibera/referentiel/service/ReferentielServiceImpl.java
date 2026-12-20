@@ -1,33 +1,41 @@
 package com.delibera.referentiel.service;
 
+import com.delibera.commun.erreur.ConflitException;
 import com.delibera.commun.erreur.RessourceIntrouvableException;
 import com.delibera.referentiel.domaine.AnneeAcademique;
 import com.delibera.referentiel.domaine.Classe;
 import com.delibera.referentiel.domaine.Cycle;
 import com.delibera.referentiel.domaine.EC;
+import com.delibera.referentiel.domaine.Evaluation;
 import com.delibera.referentiel.domaine.Enseignement;
 import com.delibera.referentiel.domaine.Filiere;
 import com.delibera.referentiel.domaine.MaquetteUE;
 import com.delibera.referentiel.domaine.Niveau;
+import com.delibera.referentiel.domaine.Semestre;
 import com.delibera.referentiel.domaine.SessionEvaluation;
 import com.delibera.referentiel.domaine.Specialite;
+import com.delibera.referentiel.domaine.TypeEvaluation;
 import com.delibera.referentiel.domaine.TypeSession;
 import com.delibera.referentiel.domaine.UE;
 import com.delibera.referentiel.repository.AnneeAcademiqueRepository;
 import com.delibera.referentiel.repository.ClasseRepository;
 import com.delibera.referentiel.repository.CycleRepository;
 import com.delibera.referentiel.repository.ECRepository;
+import com.delibera.referentiel.repository.EvaluationRepository;
 import com.delibera.referentiel.repository.FiliereRepository;
 import com.delibera.referentiel.repository.MaquetteUERepository;
 import com.delibera.referentiel.repository.NiveauRepository;
+import com.delibera.referentiel.repository.SemestreRepository;
 import com.delibera.referentiel.repository.SessionEvaluationRepository;
 import com.delibera.referentiel.repository.SpecialiteRepository;
 import com.delibera.referentiel.repository.UERepository;
 import java.util.Comparator;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import org.hibernate.Hibernate;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -40,16 +48,18 @@ class ReferentielServiceImpl implements ReferentielService {
   record Depots(CycleRepository cycles, NiveauRepository niveaux,
       AnneeAcademiqueRepository annees, FiliereRepository filieres, UERepository ues,
       ECRepository ecs, MaquetteUERepository maquettes, SessionEvaluationRepository sessions,
-      SpecialiteRepository specialites, ClasseRepository classes) {}
+      SpecialiteRepository specialites, ClasseRepository classes,
+      SemestreRepository semestres, EvaluationRepository evaluations) {}
 
   private final Depots depots;
 
   ReferentielServiceImpl(CycleRepository cycles, NiveauRepository niveaux,
       AnneeAcademiqueRepository annees, FiliereRepository filieres, UERepository ues,
       ECRepository ecs, MaquetteUERepository maquettes, SessionEvaluationRepository sessions,
-      SpecialiteRepository specialites, ClasseRepository classes) {
+      SpecialiteRepository specialites, ClasseRepository classes,
+      SemestreRepository semestres, EvaluationRepository evaluations) {
     this.depots = new Depots(cycles, niveaux, annees, filieres, ues, ecs, maquettes, sessions,
-        specialites, classes);
+        specialites, classes, semestres, evaluations);
   }
 
   @Override
@@ -113,7 +123,17 @@ class ReferentielServiceImpl implements ReferentielService {
   public List<MaquetteUE> maquettes(Long anneeId, Long niveauId) {
     Objects.requireNonNull(anneeId, "anneeId");
     Objects.requireNonNull(niveauId, "niveauId");
-    List<MaquetteUE> maquettes = depots.maquettes().rechercher(anneeId, niveauId);
+    return chargees(depots.maquettes().rechercher(anneeId, niveauId));
+  }
+
+  @Override
+  public List<MaquetteUE> maquettes(Long anneeId) {
+    return chargees(depots.maquettes().rechercher(Objects.requireNonNull(anneeId, "anneeId"),
+        null));
+  }
+
+  /** Charge filières, spécialités, enseignements et types d'évaluation de chaque maquette. */
+  private static List<MaquetteUE> chargees(List<MaquetteUE> maquettes) {
     for (MaquetteUE maquette : maquettes) {
       Hibernate.initialize(maquette.getFilieres());
       Hibernate.initialize(maquette.getSpecialites());
@@ -129,6 +149,24 @@ class ReferentielServiceImpl implements ReferentielService {
   public boolean filiereCouvre(Long filiereId, Long niveauId) {
     return filiereId != null && niveauId != null
         && depots.filieres().couvre(filiereId, niveauId);
+  }
+
+  @Override
+  public List<SessionEvaluation> sessions(Long anneeId) {
+    return depots.sessions().findByAnneeAcademiqueIdOrderByDateDebut(
+        Objects.requireNonNull(anneeId, "anneeId"));
+  }
+
+  @Override
+  @Transactional
+  public Evaluation evaluation(TypeEvaluation type, SessionEvaluation session, String libelle,
+      LocalDate date) {
+    String libelleNet = Objects.requireNonNull(libelle, "libelle").strip();
+    return depots.evaluations()
+        .findByTypeEvaluationIdAndSessionEvaluationIdAndLibelle(type.getId(), session.getId(),
+            libelleNet)
+        .orElseGet(() -> depots.evaluations().save(new Evaluation(type, session, libelleNet,
+            date)));
   }
 
   @Override
@@ -189,5 +227,62 @@ class ReferentielServiceImpl implements ReferentielService {
   @Override
   public List<Classe> classes(Long anneeId) {
     return depots.classes().findByAnneeAcademiqueId(Objects.requireNonNull(anneeId, "anneeId"));
+  }
+
+  @Override
+  public List<Semestre> semestres(Long anneeId) {
+    return depots.semestres().findByAnneeAcademiqueIdOrderByRang(
+        Objects.requireNonNull(anneeId, "anneeId"));
+  }
+
+  @Override
+  public List<UE> ues() {
+    return depots.ues().findAll();
+  }
+
+  @Override
+  public Evaluation evaluationParId(Long evaluationId) {
+    return Chargement.un(depots.evaluations(), evaluationId, "Évaluation");
+  }
+
+  @Override
+  public List<AnneeAcademique> annees() {
+    return depots.annees().findAll(Sort.by("dateDebut"));
+  }
+
+  @Override
+  public List<EC> ecs() {
+    return depots.ecs().findAll();
+  }
+
+  @Override
+  @Transactional
+  public UE ajouter(UE ue) {
+    if (depots.ues().existsByCodeUE(ue.getCodeUE())) {
+      throw new ConflitException(CatalogueServiceImpl.CODE_UE_DEJA_UTILISE,
+          "Le code d'UE " + ue.getCodeUE() + " est déjà utilisé.");
+    }
+    return depots.ues().save(ue);
+  }
+
+  @Override
+  @Transactional
+  public EC ajouter(EC ec) {
+    if (depots.ecs().existsByCodeEC(ec.getCodeEC())) {
+      throw new ConflitException(CatalogueServiceImpl.CODE_EC_DEJA_UTILISE,
+          "Le code d'EC " + ec.getCodeEC() + " est déjà utilisé.");
+    }
+    return depots.ecs().save(ec);
+  }
+
+  @Override
+  @Transactional
+  public MaquetteUE programmer(MaquetteUE maquette) {
+    if (depots.maquettes().existsByUeIdAndNiveauIdAndSemestreId(maquette.getUe().getId(),
+        maquette.getNiveau().getId(), maquette.getSemestre().getId())) {
+      throw new ConflitException(MaquetteServiceImpl.MAQUETTE_DEJA_DEFINIE,
+          "Cette UE est déjà programmée à ce niveau et à ce semestre.");
+    }
+    return depots.maquettes().save(maquette);
   }
 }

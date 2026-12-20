@@ -136,7 +136,7 @@ Associations :
 
 `motif : MotifInscriptionEC` (`NORMAL`, `DETTE`), `getNotesActives() : List<Note>`. Elle porte sur un `Enseignement`, reçoit des `Note` et peut rattraper une `Dette` (M6).
 
-**Lien vers la dette (décision 0010)** : colonne `dette_id` nullable, **sans clé étrangère** tant que M6 n'existe pas. Une inscription de motif `DETTE` est acceptée sans contrôle du lien ; M6 ajoutera la contrainte et reliera les inscriptions déjà importées.
+**Lien vers la dette (décision 0010)** : colonne `dette_id` nullable, **sans clé étrangère** tant que M6 n'existe pas. Une inscription de motif `DETTE` est acceptée sans contrôle du lien ; M6 ajoutera la contrainte et reliera les inscriptions déjà importées. Décision 0017 : la clé étrangère existe depuis V20 (M6) ; le rattachement à l'import et le contrôle du motif `DETTE` viendront avec M7.
 
 ### Note
 
@@ -289,7 +289,7 @@ Appelé par : M6 (inscriptions, notes, acquis : lecture) et M7 (population de la
   - filière qui ne couvre pas le niveau ;
   - note RAT dans une session normale.
 - Lignes exclues : non enregistrées ; les autres le sont.
-- Second import d'une note sur la même évaluation : l'ancienne devient inactive et reste en base, reliée à la nouvelle. Jamais d'écrasement.
+- Second import d'une note différente sur la même évaluation : l'ancienne devient inactive et reste en base, reliée à la nouvelle. Jamais d'écrasement. Une note identique est ignorée (décision 0012).
 - Second import du même fichier : signalé par l'empreinte.
 - CU07 :
   - délibération en séance : import refusé ;
@@ -312,10 +312,34 @@ Tranchées le 18/12/2026 (décision [0009](../../../../../../docs/decisions/0009
 
 Découverte pendant le socle (18/12/2026), à trancher :
 
-5. CU03 exige une année `OUVERTE`, mais son scénario alternatif accepte un « fichier d'une année antérieure » (acquis, crédits cumulés). Le socle exige pour l'instant une année ouverte pour tous les types : faut-il accepter le type `ACQUIS` sur une année clôturée ou archivée ?
+5. ~~CU03 exige une année `OUVERTE`, mais son scénario alternatif accepte un « fichier d'une année antérieure » (acquis, crédits cumulés). Le socle exige pour l'instant une année ouverte pour tous les types : faut-il accepter le type `ACQUIS` sur une année clôturée ou archivée ?~~ Tranchée le 18/12/2026 (décision [0012](../../../../../../docs/decisions/0012-import-notes-et-acquis.md)) : l'import se fait sur l'année ouverte, chaque ligne porte l'année d'acquisition (colonne `annee`), qui peut être antérieure et clôturée.
 
 Découvertes pendant le lot 2 (18/12/2026), à trancher (choix provisoires dans le README) :
 
 6. Un étudiant déjà connu revient avec un autre nom ou prénom : faut-il corriger son nom (et comment le journaliser), ou signaler la ligne ? Provisoirement, la ligne est signalée `ETUDIANT_DIFFERENT` et l'étudiant n'est pas modifié.
 7. Une inscription annuelle existe déjà pour l'étudiant et l'année : faut-il permettre à un import de la corriger (changement de filière, de classe), tant qu'aucune note n'y est rattachée ? Provisoirement, la ligne est signalée `INSCRIPTION_EXISTANTE`.
 8. `GET /etudiants` ne vérifie que `DOSSIER_CONSULTER` : un utilisateur limité à un niveau voit tous les étudiants de l'école. Faut-il restreindre la recherche aux étudiants inscrits dans son périmètre ?
+
+Découvertes pendant le lot 3, tranchées le 18/12/2026 (décision [0011](../../../../../../docs/decisions/0011-import-maquette-inscriptions-pedagogiques.md)) :
+
+9. ~~Import de la maquette : une UE ou un EC inconnus sont-ils ajoutés au catalogue par l'import, ou faut-il les saisir d'abord dans M3 ? Et une UE déjà programmée peut-elle être modifiée par un import (tant qu'aucune note n'y est rattachée) ? ~~ UE et EC inconnus ajoutés au catalogue ; UE déjà programmée signalée `MAQUETTE_EXISTANTE`, jamais modifiée par un import.
+10. ~~Le modèle provisoire de la maquette n'a pas de colonne pour une UE optionnelle ni pour le libellé d'une évaluation (deux CC d'un même EC, par exemple). ~~ Colonnes facultatives `libelle_evaluation` (le type par défaut) et `obligatoire` (`OUI` par défaut).
+11. ~~Inscription `DETTE` : comment désigner l'enseignement quand l'EC est programmé dans plusieurs UE ou semestres de l'année, et faut-il exiger qu'il soit d'un niveau antérieur à celui de l'étudiant ? ~~ Niveau antérieur exigé (même cycle, numéro inférieur) ; plusieurs candidats : `ENSEIGNEMENT_AMBIGU`.
+
+Découvertes pendant le lot 4, tranchées le 18/12/2026 (décision [0012](../../../../../../docs/decisions/0012-import-notes-et-acquis.md)) :
+
+12. ~~Un EC peut prévoir plusieurs évaluations de même nature (deux CC, décision 0011). Comment une ligne de notes désigne-t-elle la bonne ?~~ Par la colonne `evaluation` (libellé du type d'évaluation de la maquette) ; sinon `TYPE_EVALUATION_AMBIGU`.
+13. ~~Libellé et date de l'`Evaluation` : provisoirement, le libellé vient de la colonne `evaluation` (par défaut celui du type d'évaluation) et la date est celle de la première ligne qui crée l'évaluation ; une date différente sur une ligne suivante est ignorée. Faut-il la signaler ?~~ Une date différente pour la même évaluation dans le fichier est signalée `DATE_EVALUATION_INCOHERENTE`.
+14. ~~Une note réimportée identique à la note active (même valeur, même statut) la remplace-t-elle (trace d'un nouvel import, journal `NOTE_REMPLACEE`), ou est-elle ignorée ?~~ Ignorée : pas de nouvelle note ni de journal ; la ligne compte comme importée.
+15. ~~Statuts `FRAUDE` et `DISPENSE` : la note est-elle toujours sans valeur (comme pour une absence), ou une fraude peut-elle porter un 0 ?~~ Jamais de valeur hors `PRESENT`.
+
+Découvertes pendant le lot 5a, tranchées le 18/12/2026 (décision [0013](../../../../../../docs/decisions/0013-acquis-et-regles-de-calcul.md)) :
+
+16. ~~Un acquis s'importe-t-il pour un étudiant sans inscription annuelle sur l'année de l'import ?~~ Non : inscription exigée.
+17. ~~Année d'acquisition : provisoirement, toute année de l'école jusqu'à celle de l'import comprise (une équivalence peut être accordée l'année en cours) ; une année postérieure est signalée `ANNEE_POSTERIEURE`.~~ Égale admise pour une `EQUIVALENCE` seulement ; un acquis historique porte sur une année antérieure (`ANNEE_NON_ANTERIEURE`).
+18. ~~Crédits d'un acquis : provisoirement, ceux de l'EC dans la maquette de l'année d'acquisition quand Delibera l'a (`CREDITS_INCOHERENTS` sinon) ; sans maquette, ceux du fichier. Faut-il exiger une maquette, ou laisser des crédits différents pour une équivalence ?~~ Crédits du fichier acceptés sans maquette.
+19. ~~Date d'acquisition absente : provisoirement, la fin de l'année d'acquisition.~~ Fin de l'année d'acquisition.
+
+Découverte pendant le lot 5b (18/12/2026), à trancher (choix provisoire dans le README) :
+
+20. La saisie manuelle porte sur une évaluation déjà créée par l'import des notes. Faut-il permettre de saisir une note sur une évaluation qui n'existe pas encore (type d'évaluation, session et libellé), comme le fait l'import ?

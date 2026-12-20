@@ -101,6 +101,8 @@ Il concerne une `InscriptionPedagogique`. Il peut être visé par des `OptionRel
 
 **Décision 0010** : la colonne `inscription_pedagogique.dette_id` existe déjà (créée par M5, sans clé étrangère). La migration de M6 qui crée la table `dette` ajoute la clé étrangère, relie les inscriptions de motif `DETTE` déjà importées à leur dette, et active le contrôle `inscriptionCoherente` pour ce motif.
 
+**Décision [0017](../../../../../../docs/decisions/0017-calcul-persistance-deliberation-et-dettes.md)** : V20 ajoute la clé étrangère seulement ; le rattachement à l'import et le contrôle du motif `DETTE` viennent avec M7, quand des dettes existent. `situation_academique.deliberation_id` reste sans clé étrangère jusqu'à M7. Une dette antérieure toujours due est reportée (copiée) dans chaque nouvelle situation.
+
 ### PropositionDecision
 
 `etatPropose : EtatDecision`, `dateCalcul : LocalDateTime`, `explication : String`. Exemple d'explication : « crédits annuels 42 < 45 ; seuil limite 42 ; règle ING-N1-N2 version 1 ». Elle suggère des `OptionRelevement` et recommande des `UEPrioritaire` (compositions).
@@ -121,14 +123,14 @@ Il concerne une `InscriptionPedagogique`. Il peut être visé par des `OptionRel
 
 ## 6. Règles de calcul
 
-- **Nombres** : `BigDecimal`, deux décimales, `RoundingMode.HALF_UP` **une seule fois**, à la fin du calcul de chaque note d'EC (A3). Moyennes d'UE et moyenne annuelle : même règle **[Proposition]**.
+- **Nombres** : `BigDecimal`, deux décimales, `RoundingMode.HALF_UP` **une seule fois**, à la fin du calcul de chaque note d'EC (A3). Moyennes d'UE et moyenne annuelle : même règle (décision 0013).
 - **Rattrapage** : avec `REMPLACE_SN`, la note RAT remplace la SN **dans tous les cas**, même si elle est plus basse. Avec `MEILLEURE_NOTE`, on garde la meilleure des deux.
 - **Note éliminatoire** : un EC dont la note est strictement inférieure à `noteEliminatoire` empêche la validation de son UE.
 - **Capitalisation** : une UE validée donne tous ses crédits ; sinon, seuls ses EC validés sont crédités, si `capitalisationEC` est vrai.
 - **UE incomplète** (l'étudiant ne suit qu'une partie de ses EC, en reprise de dette) : jamais validée en bloc ; seuls ses EC validés sont crédités.
 - **Un EC n'est crédité qu'une fois** (T10) : un EC déjà présent dans `AcquisEC` est ignoré.
-- **Dette reprise et validée** : elle augmente les crédits cumulés et disparaît des dettes, **sans compter dans les crédits annuels** du nouveau niveau (à confirmer avec SJI et SJM).
-- **Crédits cumulés** : somme des acquis du cycle, plus les nouveaux EC acquis.
+- **Dette reprise et validée** : elle augmente les crédits cumulés et disparaît des dettes, **sans compter dans les crédits annuels** du nouveau niveau (décision 0013).
+- **Crédits cumulés** : somme des acquis de l'étudiant (un par EC), plus les nouveaux EC acquis (décision 0015 : `AcquisEC` ne porte pas de niveau).
 
 ### Contraintes d'intégrité
 
@@ -193,8 +195,8 @@ FONCTION valeurPourCalcul(n, p)
   SELON n.statut
     PRESENT         : RETOURNER n.valeur
     ABSENT          : RETOURNER SI p.traitementAbsence = ZERO ALORS 0 SINON INCOMPLET
-    ABSENT_JUSTIFIE : RETOURNER INCOMPLET                                // a confirmer avec les ecoles
-    FRAUDE          : RETOURNER 0                                        // a confirmer avec les ecoles
+    ABSENT_JUSTIFIE : RETOURNER INCOMPLET                                // decision 0013
+    FRAUDE          : RETOURNER 0                                        // decision 0013
     DISPENSE        : RETOURNER DISPENSE                                 // retiree, poids redistribue
 FIN
 ```
@@ -324,6 +326,7 @@ La recherche est exponentielle dans le pire cas, mais un étudiant dans la marge
 - Aucun accès à la base pendant le calcul : M7 charge en amont, par requêtes groupées, maquettes, enseignements, notes actives, acquis et dettes (A1).
 - Calcul par lots de 50 étudiants, éventuellement en parallèle. Chaque fil d'exécution doit alors recevoir l'école par `ContexteEcole.executerPour`.
 - Objectifs : pré-délibération de 500 étudiants en moins de 30 s ; recalcul après un relèvement en moins de 5 s. Prévoir un test de performance.
+- Mesures du lot 5 (décision [0018](../../../../../../docs/decisions/0018-calcul-performance-pre-deliberation.md)) : calcul seul 0,75 s ; calcul et enregistrement par lots de 50 (`SituationService.enregistrerTout`) 32 s, acceptées ; recalcul 0,5 s. Le regroupement des insertions JDBC reste à vérifier avec M7.
 
 ## 10. Dépendances
 
@@ -335,7 +338,7 @@ La recherche est exponentielle dans le pire cas, mais un étudiant dans la marge
 
 Appelé par : M7 seulement.
 
-**[Proposition]** Les entités de résultat (`SituationAcademique`, `ResultatUE`…) sont définies dans `calcul.domaine`, avec leurs dépôts dans `calcul.depot`. Ces dépôts sont utilisés par un service de persistance distinct (`SituationService`), que seul M7 appelle. Les services de calcul (`CalculService`, `MoteurReglesService`, `CasCritiquesService`) n'y accèdent jamais.
+Les entités de résultat (`SituationAcademique`, `ResultatUE`…) sont définies dans `calcul.domaine` (décision 0014), avec leurs dépôts dans `calcul.repository` (décision 0017, comme les autres modules). Ces dépôts sont utilisés par un service de persistance distinct (`SituationService`), que seul M7 appelle. Les services de calcul (`CalculService`, `MoteurReglesService`, `CasCritiquesService`) n'y accèdent jamais.
 
 ## 11. Journal d'audit
 
@@ -387,8 +390,27 @@ T08 (décision du jury auditée) et T09 (règle historique identifiable) se test
 
 ## 13. Questions ouvertes
 
-1. Traitement de `ABSENT_JUSTIFIE` (incomplet ?) et de `FRAUDE` (zéro ?) : à confirmer avec les écoles.
-2. Une dette reprise et validée doit-elle compter dans les crédits annuels du nouveau niveau ? (Choix actuel : non, seulement au cumul.)
-3. Valeurs de `modeMoyenne`, `combinaisonCC` et `traitementAbsence` pour SJI et SJM.
-4. Arrondi des moyennes d'UE et de la moyenne annuelle : même règle que les notes d'EC ?
-5. Emplacement des dépôts des entités de résultat (proposition de la section 10).
+Questions 1 à 4 tranchées le 18/12/2026 (décision [0013](../../../../../../docs/decisions/0013-acquis-et-regles-de-calcul.md)) :
+
+1. ~~Traitement de `ABSENT_JUSTIFIE` (incomplet ?) et de `FRAUDE` (zéro ?) : à confirmer avec les écoles.~~ Absence justifiée : EC incomplet ; fraude : 0.
+2. ~~Une dette reprise et validée doit-elle compter dans les crédits annuels du nouveau niveau ? (Choix actuel : non, seulement au cumul.)~~ Non, au cumul seulement.
+3. Valeurs de `modeMoyenne`, `combinaisonCC` et `traitementAbsence` pour SJI et SJM. **Provisoirement** : `PONDEREE_PAR_CREDITS`, `MOYENNE`, `ZERO` pour les deux écoles, à confirmer avec elles.
+4. ~~Arrondi des moyennes d'UE et de la moyenne annuelle : même règle que les notes d'EC ?~~ Oui : deux décimales, `HALF_UP`, une seule fois.
+5. ~~Emplacement des dépôts des entités de résultat (proposition de la section 10).~~ Tranchée le 20/12/2026 (décision [0014](../../../../../../docs/decisions/0014-calcul-entites-et-ordre-des-lots.md)) : entités dans `calcul.domaine`, dépôts dans `calcul.depot`, `SituationService` appelé par M7 seul.
+
+Découvertes pendant le lot 1, tranchées le 20/12/2026 (décision [0015](../../../../../../docs/decisions/0015-calcul-notes-manquantes-cumul-moyenne.md)) :
+
+6. ~~Note manquante pour un type d'évaluation (aucune note, même pas une absence) : l'EC est-il incomplet ?~~ Oui.
+7. ~~EC dont toutes les évaluations sont dispensées : pas de note calculable. Faut-il le valider sans note, ou l'exclure du calcul ?~~ Ni l'un ni l'autre : l'EC est incomplet.
+8. ~~Crédits cumulés : `AcquisEC` ne porte pas de niveau, on ne peut donc pas limiter le cumul « aux acquis du cycle ». Faut-il ajouter le niveau (ou le cycle) à `AcquisEC` ?~~ Non : tous les acquis de l'étudiant comptent.
+9. ~~Moyenne annuelle : quelles UE comptent ?~~ Les UE du niveau de l'étudiant seulement (pas celles des dettes reprises) ; nulle si une UE est incomplète.
+
+10. ~~Note RAT `DISPENSE` : faut-il rendre l'EC incomplet ?~~ Non : elle est ignorée, la SN compte (décision 0015).
+
+Découverte pendant le lot 2, tranchée le 20/12/2026 (décision 0015) :
+
+11. ~~Proposition pour un dossier incomplet (notes manquantes) : état dédié, ou délibération bloquée ?~~ Ni l'un ni l'autre : `A_DELIBERER` avec l'explication « dossier incomplet ».
+
+Découverte pendant le lot 3, tranchée le 20/12/2026 (décision [0016](../../../../../../docs/decisions/0016-calcul-ue-prioritaires-incompletes.md)) :
+
+12. ~~UE prioritaires (A7) : une UE incomplète n'a pas d'écart mesurable. Faut-il la proposer en dernier, ou la compter avec un écart égal à la note de validation ?~~ Ni l'un ni l'autre : elle est écartée des candidates.

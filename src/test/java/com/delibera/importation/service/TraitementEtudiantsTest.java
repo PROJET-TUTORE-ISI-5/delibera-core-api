@@ -83,15 +83,15 @@ class TraitementEtudiantsTest {
     assertThat(anomalies).extracting(AnomalieVue::ligne, AnomalieVue::colonne,
             AnomalieVue::code)
         .containsExactly(
-            tuple(2, "niveau", TraitementEtudiants.NIVEAU_INCONNU),
-            tuple(3, "filiere", TraitementEtudiants.FILIERE_INCONNUE),
+            tuple(2, "niveau", CodesAnomalie.NIVEAU_INCONNU),
+            tuple(3, "filiere", CodesAnomalie.FILIERE_INCONNUE),
             tuple(4, "filiere", InscriptionAnnuelle.FILIERE_NE_COUVRE_PAS_NIVEAU),
             tuple(5, "specialite", InscriptionAnnuelle.SPECIALITE_HORS_FILIERE),
             tuple(6, "classe", InscriptionAnnuelle.CLASSE_INCOHERENTE),
-            tuple(7, "statut", TraitementEtudiants.STATUT_INSCRIPTION_INCONNU),
-            tuple(7, "classe", TraitementEtudiants.CLASSE_INCONNUE),
-            tuple(8, "matricule", TraitementEtudiants.DOUBLON_FICHIER),
-            tuple(9, "matricule", TraitementEtudiants.VALEUR_TROP_LONGUE));
+            tuple(7, "statut", CodesAnomalie.STATUT_INSCRIPTION_INCONNU),
+            tuple(7, "classe", CodesAnomalie.CLASSE_INCONNUE),
+            tuple(8, "matricule", CodesAnomalie.DOUBLON_FICHIER),
+            tuple(9, "matricule", CodesAnomalie.VALEUR_TROP_LONGUE));
   }
 
   @Test
@@ -110,12 +110,12 @@ class TraitementEtudiantsTest {
 
     // Alors la casse et les accents ne comptent pas, et un autre nom est signalé
     assertThat(anomalies).extracting(AnomalieVue::ligne, AnomalieVue::code).containsExactly(
-        tuple(2, TraitementEtudiants.INSCRIPTION_EXISTANTE),
-        tuple(4, TraitementEtudiants.DOUBLON_FICHIER));
+        tuple(2, CodesAnomalie.INSCRIPTION_EXISTANTE),
+        tuple(4, CodesAnomalie.DOUBLON_FICHIER));
     List<AnomalieVue> autre = traitement.controler(ANNEE, List.of(
         ligne(2, "ETU-0002", "Autre", "Personne", "ING2", "TC", "", "", "PASSANT")));
     assertThat(autre).extracting(AnomalieVue::code)
-        .containsExactly(TraitementEtudiants.ETUDIANT_DIFFERENT);
+        .containsExactly(CodesAnomalie.ETUDIANT_DIFFERENT);
   }
 
   @Test
@@ -130,8 +130,8 @@ class TraitementEtudiantsTest {
         ligne(4, "ETU-0003", "Essai", "Chloé", "ING3", "ISI", "", "", "NOUVEAU")));
 
     assertThat(anomalies).extracting(AnomalieVue::ligne, AnomalieVue::code).containsExactly(
-        tuple(3, TraitementEtudiants.HORS_PERIMETRE),
-        tuple(4, TraitementEtudiants.HORS_PERIMETRE));
+        tuple(3, CodesAnomalie.HORS_PERIMETRE),
+        tuple(4, CodesAnomalie.HORS_PERIMETRE));
     // Une seule vérification par niveau
     verify(acces, times(1)).verifier("DONNEES_IMPORTER", ing3);
   }
@@ -166,15 +166,15 @@ class TraitementEtudiantsTest {
 
   @Test
   void lesDatesSontLuesEnIsoEnFrancaisOuCommeNumeroDeJourExcel() {
-    assertThat(TraitementEtudiants.date("2026-10-01")).contains(LocalDate.of(2026, 10, 1));
-    assertThat(TraitementEtudiants.date("01/10/2026")).contains(LocalDate.of(2026, 10, 1));
-    assertThat(TraitementEtudiants.date("46296")).contains(LocalDate.of(2026, 10, 1));
-    assertThat(TraitementEtudiants.date("46296.0")).contains(LocalDate.of(2026, 10, 1));
-    assertThat(TraitementEtudiants.date("1er octobre")).isEmpty();
+    assertThat(ControleLigne.date("2026-10-01")).contains(LocalDate.of(2026, 10, 1));
+    assertThat(ControleLigne.date("01/10/2026")).contains(LocalDate.of(2026, 10, 1));
+    assertThat(ControleLigne.date("46296")).contains(LocalDate.of(2026, 10, 1));
+    assertThat(ControleLigne.date("46296.0")).contains(LocalDate.of(2026, 10, 1));
+    assertThat(ControleLigne.date("1er octobre")).isEmpty();
     assertThat(traitement.controler(ANNEE, List.of(
             ligne(2, "ETU-0001", "Exemple", "Alice", "ING1", "TC", "", "", "NOUVEAU",
                 "31/02/2026"))))
-        .extracting(AnomalieVue::code).containsExactly(TraitementEtudiants.DATE_INVALIDE);
+        .extracting(AnomalieVue::code).containsExactly(CodesAnomalie.DATE_INVALIDE);
   }
 
   private static LigneImport ligne(int numero, String matricule, String nom, String prenom,
