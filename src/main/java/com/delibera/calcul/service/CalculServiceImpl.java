@@ -140,7 +140,7 @@ class CalculServiceImpl implements CalculService {
       poids = poids.add(t.getPourcentage());
     }
     if (poids.signum() == 0) {
-      // Toutes les évaluations dispensées : aucune note à calculer [Proposition]
+      // Toutes les évaluations dispensées : aucune note à calculer (décision 0015)
       return ResultatEC.incomplet(ip, p);
     }
     return ResultatEC.note(ip, Arrondi.final2(Arrondi.diviser(somme, poids)), noteRelevee, p);
@@ -161,7 +161,7 @@ class CalculServiceImpl implements CalculService {
 
   /**
    * Moyenne annuelle : moyenne des UE du niveau de l'étudiant pondérée par leurs crédits ; nulle
-   * si une UE est incomplète. [Proposition] : les UE de dettes reprises n'y comptent pas.
+   * si une UE est incomplète ; les UE de dettes reprises n'y comptent pas (décision 0015).
    */
   private static BigDecimal moyenne(List<ResultatUE> resultats, InscriptionAnnuelle ia) {
     List<ResultatUE> duNiveau = resultats.stream()
