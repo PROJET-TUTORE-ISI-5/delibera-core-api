@@ -212,7 +212,9 @@ class CalculServiceImplTest {
     assertThat(s.getCreditsAnnuels()).isEqualTo(5); // EC-ANA2 seulement
     assertThat(s.getCreditsCumules()).isEqualTo(50 + 5 + 4);
     // La dette d'EC-ALGO1 est soldée ; celle d'EC-PROG1, non reprise, reste due
-    assertThat(s.getDettes()).containsExactly(detteProg);
+    assertThat(s.getDettes()).singleElement()
+        .satisfies(d -> assertThat(d.memeDette(detteProg)).isTrue())
+        .isNotSameAs(detteProg); // reportée dans la nouvelle situation
     // La moyenne annuelle ne porte que sur les UE du niveau de l'étudiant
     assertThat(s.getMoyenne()).isEqualByComparingTo("11.00");
   }

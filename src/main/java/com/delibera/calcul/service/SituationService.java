@@ -1,0 +1,32 @@
+package com.delibera.calcul.service;
+
+import com.delibera.calcul.domaine.PropositionDecision;
+import com.delibera.calcul.domaine.SituationAcademique;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * Enregistrement et lecture des situations calculées (décision 0014). Appelé par M7 seul, qui
+ * contrôle l'accès et journalise : aucune vérification de permission ici.
+ */
+public interface SituationService {
+
+  /**
+   * Enregistre une situation calculée et sa proposition (options et UE prioritaires comprises) :
+   * version 1, ou version suivante de la situation en vigueur, qui ne l'est plus et reste
+   * consultable.
+   *
+   * @param deliberationId délibération (M7)
+   */
+  SituationAcademique enregistrer(Long deliberationId, SituationAcademique situation,
+      PropositionDecision proposition);
+
+  /** Situation en vigueur d'une inscription annuelle pour une délibération. */
+  Optional<SituationAcademique> enVigueur(Long deliberationId, Long inscriptionAnnuelleId);
+
+  /** Situations en vigueur d'une délibération. */
+  List<SituationAcademique> enVigueur(Long deliberationId);
+
+  /** Toutes les versions d'une inscription annuelle pour une délibération, de la première. */
+  List<SituationAcademique> versions(Long deliberationId, Long inscriptionAnnuelleId);
+}

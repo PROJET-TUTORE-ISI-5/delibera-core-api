@@ -81,11 +81,11 @@ class CalculServiceImpl implements CalculService {
         }
       }
     }
-    // Dettes antérieures non reprises cette année et toujours dues
+    // Dettes antérieures non reprises cette année et toujours dues : reportées
     for (Dette ancienne : dossier.dettesAnterieures()) {
       Long ec = ancienne.getEc().getId();
       if (!acquis.contains(ec) && !ecsDeLAnnee.contains(ec)) {
-        dettes.add(ancienne);
+        dettes.add(ancienne.reporter());
       }
     }
     return new SituationAcademique(ia, resultatsUE, dettes, creditsAnnuels,

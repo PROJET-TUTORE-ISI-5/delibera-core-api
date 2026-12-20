@@ -54,14 +54,13 @@ class CasCritiquesServiceImpl implements CasCritiquesService {
             rec.getInscriptionPedagogique().getId(), cible), p, true);
         if (condition.estSatisfaite(copie.versContexte())) {
           options.add(new OptionRelevement(rec, rec.noteRetenue(), cible,
-              cible.subtract(rec.noteRetenue()),
-              condition.valeurObservee(copie.versContexte()).intValue(), 0));
+              condition.valeurObservee(copie.versContexte()).intValue()));
         }
       }
     }
-    options.sort(Comparator.comparing(OptionRelevement::pointsAjoutes)
-        .thenComparing(OptionRelevement::creditsObtenus, Comparator.reverseOrder())
-        .thenComparing(o -> o.resultatEC().getEc().getCodeEC()));
+    options.sort(Comparator.comparing(OptionRelevement::getPointsAjoutes)
+        .thenComparing(OptionRelevement::getCreditsObtenus, Comparator.reverseOrder())
+        .thenComparing(o -> o.getResultatEC().getEc().getCodeEC()));
     return Classement.options(options);
   }
 
