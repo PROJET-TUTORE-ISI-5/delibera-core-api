@@ -3,14 +3,14 @@
 ## Rôle
 Cœur du système : pour un étudiant, note de chaque EC, résultat de chaque UE, crédits annuels et cumulés, dettes EC par EC (lot 1) ; puis évaluation de la règle de passage, proposition de décision, options de relèvement et UE prioritaires (lots 2 et 3). Calcul **en mémoire, sans accès à la base** : M7 charge les données, contrôle l'accès et enregistre.
 
-Spécification : [`SPEC.md`](SPEC.md). Décisions : [`0013`](../../../../../../docs/decisions/0013-acquis-et-regles-de-calcul.md) (absences, dettes, arrondi), [`0014`](../../../../../../docs/decisions/0014-calcul-entites-et-ordre-des-lots.md) (entités dans M6, calcul pur avant M7), [`0015`](../../../../../../docs/decisions/0015-calcul-notes-manquantes-cumul-moyenne.md) (notes manquantes, cumul, moyenne annuelle, dossier incomplet).
+Spécification : [`SPEC.md`](SPEC.md). Décisions : [`0013`](../../../../../../docs/decisions/0013-acquis-et-regles-de-calcul.md) (absences, dettes, arrondi), [`0014`](../../../../../../docs/decisions/0014-calcul-entites-et-ordre-des-lots.md) (entités dans M6, calcul pur avant M7), [`0015`](../../../../../../docs/decisions/0015-calcul-notes-manquantes-cumul-moyenne.md) (notes manquantes, cumul, moyenne annuelle, dossier incomplet), [`0016`](../../../../../../docs/decisions/0016-calcul-ue-prioritaires-incompletes.md) (UE incomplètes et UE prioritaires).
 
 ## Fonctionnalités
 | Fonctionnalité | Cas d'utilisation | État | Branche |
 | --- | --- | --- | --- |
 | Lot 1 : note d'un EC (A3), résultats d'UE, crédits et dettes (A4) | CU04, CU06 | Terminée | feature/calcul-notes-credits |
 | Lot 2 : évaluation de la règle et proposition (A5), scénarios T01 à T07 et T10 | CU04 | Terminée | feature/calcul-proposition |
-| Lot 3 : options de relèvement (A6) et UE prioritaires (A7) | CU05 | À faire | |
+| Lot 3 : options de relèvement (A6) et UE prioritaires (A7) | CU05 | Terminée | feature/calcul-cas-critiques |
 | Lot 4 : persistance (entités, migration, `SituationService`, clé étrangère `dette_id`) | CU04, CU06 | À faire (avant M7) | |
 
 ## Routes de l'API
@@ -26,6 +26,8 @@ Classes de `calcul.domaine`, sans mapping JPA jusqu'au lot 4 (décision 0014) :
 
 - **`EtatDecision`** : `ADMIS`, `A_DELIBERER`, `AJOURNE`, `BLOQUE_POUR_DETTE`, `ADMIS_APRES_RATTRAPAGE`, `SOUS_CONDITION` (jamais proposé : décision du jury, M7).
 - **`PropositionDecision`** : état proposé, explication, règle appliquée, conditions non satisfaites ; `conditionDerogee()` (condition de crédits dérogeable visée par A6 et A7, pour un dossier à délibérer).
+- **`OptionRelevement`** : EC visé, note actuelle, note cible, points ajoutés, crédits obtenus (valeur de la variable de la condition après relèvement), rang.
+- **`UEPrioritaire`** : UE, crédits apportés (crédits de ses EC encore non acquis), écart à la note de validation, rang.
 
 ## Règles appliquées
 ### Note d'un EC (A3)
@@ -54,11 +56,23 @@ Classes de `calcul.domaine`, sans mapping JPA jusqu'au lot 4 (décision 0014) :
 - **Dossier incomplet** (notes manquantes) : `A_DELIBERER`, explication « dossier incomplet », sans décision automatique (décision 0015).
 - Explication : chaque échec (« crédits annuels 42 < 45 »), son seuil limite, « condition non dérogeable », puis « règle CODE version N ».
 
+### Options de relèvement (A6)
+- Pour la condition de crédits dérogée, chaque EC de l'année, du niveau de l'étudiant, ni validé, ni acquis, ni incomplet est relevé seul à la note de validation, et aussi à la note éliminatoire s'il est éliminatoire.
+- La situation est recalculée en mémoire avec cette note relevée ; l'option est retenue si la condition est alors satisfaite.
+- Classement : points ajoutés croissants, puis crédits obtenus décroissants (puis code de l'EC, pour un ordre stable). Liste vide si aucun relèvement ne suffit seul : le jury peut relever plusieurs EC un par un.
+
+### UE prioritaires (A7)
+- Manque = valeur de la condition moins la valeur observée ; rien si rien ne manque.
+- Candidates : UE non validées du niveau, avec une moyenne ; apport = crédits de leurs EC encore non acquis ; écart = note de validation moins moyenne (zéro si l'UE n'est bloquée que par un EC éliminatoire).
+- Séparation et évaluation : la composition qui comble le manque avec le moins d'UE, à égalité le plus petit écart total ; rangs par écart croissant. Vide si aucune ne suffit.
+- **UE incomplètes** (moyenne nulle) écartées des candidates (décision 0016).
+
 ## Interfaces de service
 | Interface | Méthodes | Appelant |
 | --- | --- | --- |
 | `CalculService` | `calculerSituation(DossierEtudiant, Reglages, avecRattrapage)`, `calculerNoteEC(ip, notes, noteRelevee, Reglages, avecRattrapage)`, `calculerResultatUE(maquette, ecs, Reglages, complete)` | M7 (A1, recalcul après relèvement) ; A5 (second calcul sans rattrapage) |
 | `MoteurReglesService` | `proposer(situation, regle, DossierEtudiant, Reglages)` | M7 (A1) |
+| `CasCritiquesService` | `optionsRelevement(situation, condition, DossierEtudiant, Reglages)`, `uesPrioritaires(situation, condition, DossierEtudiant, Reglages)` | M7 (A1, CU05), pour un dossier à délibérer |
 
 `DossierEtudiant` : inscription annuelle, inscriptions pédagogiques, notes actives, acquis, dettes antérieures, notes relevées ; M7 le construit à partir de `InscriptionService` (M5).
 
@@ -67,8 +81,12 @@ Classes de `calcul.domaine`, sans mapping JPA jusqu'au lot 4 (décision 0014) :
 | --- | --- |
 | `CalculServiceImplTest` | A3 : moyenne pondérée, rattrapage (`REMPLACE_SN`, `MEILLEURE_NOTE`, sans rattrapage), plusieurs CC, absences, fraude, dispense, note manquante, arrondi unique (9,995 → 10,00), note relevée. A4 : UE validée, capitalisation et dettes, EC éliminatoire, dette reprise (UE incomplète, cumul sans annuel, dette soldée), T10, situation incomplète |
 | `ScenariosAcceptationTest` | De bout en bout (notes, A3, A4, A5) : T01, T02, T03 (et sous le seuil limite), T04, T05, T06 (avec et sans seuil limite), T07, T10, dossier incomplet, condition non dérogeable hors dette |
+| `CasCritiquesServiceImplTest` | A6 : exemple de Paul (Algorithmique 2, 8,5 → 10, +1,5, 45 crédits, rang 1), EC éliminatoire à deux cibles, aucune option. A7 : une UE, moins d'UE malgré un écart plus grand, deux UE rangées par écart, aucune composition, rien ne manque, condition hors crédits |
+
+`DossierFictif` (tests) construit les dossiers fictifs UE par UE pour les scénarios et les cas critiques.
 
 ## Écarts avec le SPEC.md
 - Les services reçoivent `Reglages`, la règle figée et un `DossierEtudiant` au lieu d'une `Deliberation` (décision 0014).
+- `CasCritiquesService` reçoit aussi le `DossierEtudiant` et les `Reglages`, pour recalculer la situation après relèvement (A6) et exclure les EC acquis (A7).
 - `calculerResultatUE` reçoit `complete` (A4 l'utilise, la signature du SPEC ne l'avait pas).
-- Versions, « en vigueur » et date de calcul de `SituationAcademique` et `PropositionDecision` : lot 4. Options de relèvement et UE prioritaires de la proposition : lot 3.
+- Versions, « en vigueur » et date de calcul de `SituationAcademique` et `PropositionDecision` : lot 4. Les options et UE prioritaires ne sont pas encore rattachées à la `PropositionDecision` : M7 les demande à `CasCritiquesService` (lot 4 pour leur enregistrement).

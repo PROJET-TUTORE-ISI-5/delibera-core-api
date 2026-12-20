@@ -407,3 +407,7 @@ Découvertes pendant le lot 1, tranchées le 20/12/2026 (décision [0015](../../
 Découverte pendant le lot 2, tranchée le 20/12/2026 (décision 0015) :
 
 11. ~~Proposition pour un dossier incomplet (notes manquantes) : état dédié, ou délibération bloquée ?~~ Ni l'un ni l'autre : `A_DELIBERER` avec l'explication « dossier incomplet ».
+
+Découverte pendant le lot 3, tranchée le 20/12/2026 (décision [0016](../../../../../../docs/decisions/0016-calcul-ue-prioritaires-incompletes.md)) :
+
+12. ~~UE prioritaires (A7) : une UE incomplète n'a pas d'écart mesurable. Faut-il la proposer en dernier, ou la compter avec un écart égal à la note de validation ?~~ Ni l'un ni l'autre : elle est écartée des candidates.
