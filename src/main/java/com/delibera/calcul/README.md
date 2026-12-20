@@ -3,7 +3,7 @@
 ## Rôle
 Cœur du système : pour un étudiant, note de chaque EC, résultat de chaque UE, crédits annuels et cumulés, dettes EC par EC (lot 1) ; puis évaluation de la règle de passage, proposition de décision, options de relèvement et UE prioritaires (lots 2 et 3). Calcul **en mémoire, sans accès à la base** : M7 charge les données, contrôle l'accès et enregistre.
 
-Spécification : [`SPEC.md`](SPEC.md). Décisions : [`0013`](../../../../../../docs/decisions/0013-acquis-et-regles-de-calcul.md) (absences, dettes, arrondi), [`0014`](../../../../../../docs/decisions/0014-calcul-entites-et-ordre-des-lots.md) (entités dans M6, calcul pur avant M7), [`0015`](../../../../../../docs/decisions/0015-calcul-notes-manquantes-cumul-moyenne.md) (notes manquantes, cumul, moyenne annuelle, dossier incomplet), [`0016`](../../../../../../docs/decisions/0016-calcul-ue-prioritaires-incompletes.md) (UE incomplètes et UE prioritaires), [`0017`](../../../../../../docs/decisions/0017-calcul-persistance-deliberation-et-dettes.md) (enregistrement avant M7, dettes).
+Spécification : [`SPEC.md`](SPEC.md). Décisions : [`0013`](../../../../../../docs/decisions/0013-acquis-et-regles-de-calcul.md) (absences, dettes, arrondi), [`0014`](../../../../../../docs/decisions/0014-calcul-entites-et-ordre-des-lots.md) (entités dans M6, calcul pur avant M7), [`0015`](../../../../../../docs/decisions/0015-calcul-notes-manquantes-cumul-moyenne.md) (notes manquantes, cumul, moyenne annuelle, dossier incomplet), [`0016`](../../../../../../docs/decisions/0016-calcul-ue-prioritaires-incompletes.md) (UE incomplètes et UE prioritaires), [`0017`](../../../../../../docs/decisions/0017-calcul-persistance-deliberation-et-dettes.md) (enregistrement avant M7, dettes), [`0018`](../../../../../../docs/decisions/0018-calcul-performance-pre-deliberation.md) (performances).
 
 ## Fonctionnalités
 | Fonctionnalité | Cas d'utilisation | État | Branche |
@@ -12,6 +12,7 @@ Spécification : [`SPEC.md`](SPEC.md). Décisions : [`0013`](../../../../../../d
 | Lot 2 : évaluation de la règle et proposition (A5), scénarios T01 à T07 et T10 | CU04 | Terminée | feature/calcul-proposition |
 | Lot 3 : options de relèvement (A6) et UE prioritaires (A7) | CU05 | Terminée | feature/calcul-cas-critiques |
 | Lot 4 : persistance (entités, migration V20, `SituationService`, clé étrangère `dette_id`) | CU04, CU06 | Terminée | feature/calcul-persistance |
+| Lot 5 : performances (BNF06), enregistrement par lots `enregistrerTout` | CU04 | Terminée (32 s pour 500 étudiants, acceptées) | feature/calcul-performance |
 
 ## Routes de l'API
 Aucune : M6 est appelé par M7, qui contrôle l'accès.
@@ -77,7 +78,7 @@ Détail des valeurs calculées :
 | --- | --- | --- |
 | `CalculService` | `calculerSituation(DossierEtudiant, Reglages, avecRattrapage)`, `calculerNoteEC(ip, notes, noteRelevee, Reglages, avecRattrapage)`, `calculerResultatUE(maquette, ecs, Reglages, complete)` | M7 (A1, recalcul après relèvement) ; A5 (second calcul sans rattrapage) |
 | `MoteurReglesService` | `proposer(situation, regle, DossierEtudiant, Reglages)` | M7 (A1) |
-| `SituationService` | `enregistrer(deliberationId, situation, proposition)`, `enVigueur(deliberationId, inscriptionAnnuelleId)`, `enVigueur(deliberationId)`, `versions(deliberationId, inscriptionAnnuelleId)` | M7 seul (aucun contrôle de permission ici) |
+| `SituationService` | `enregistrer(deliberationId, situation, proposition)`, `enregistrerTout(deliberationId, List<SituationCalculee>)` (lots de 50, A1 ; une seule lecture des versions en vigueur), `enVigueur(deliberationId, inscriptionAnnuelleId)`, `enVigueur(deliberationId)`, `versions(deliberationId, inscriptionAnnuelleId)` | M7 seul (aucun contrôle de permission ici) |
 | `CasCritiquesService` | `optionsRelevement(situation, condition, DossierEtudiant, Reglages)`, `uesPrioritaires(situation, condition, DossierEtudiant, Reglages)` | M7 (A1, CU05), pour un dossier à délibérer |
 
 `DossierEtudiant` : inscription annuelle, inscriptions pédagogiques, notes actives, acquis, dettes antérieures, notes relevées ; M7 le construit à partir de `InscriptionService` (M5).
@@ -89,7 +90,8 @@ Détail des valeurs calculées :
 | `ScenariosAcceptationTest` | De bout en bout (notes, A3, A4, A5) : T01, T02, T03 (et sous le seuil limite), T04, T05, T06 (avec et sans seuil limite), T07, T10, dossier incomplet, condition non dérogeable hors dette |
 | `CasCritiquesServiceImplTest` | A6 : exemple de Paul (Algorithmique 2, 8,5 → 10, +1,5, 45 crédits, rang 1), EC éliminatoire à deux cibles, aucune option. A7 : une UE, moins d'UE malgré un écart plus grand, deux UE rangées par écart, aucune composition, rien ne manque, condition hors crédits |
 
-| `SituationServiceIntegrationTest` | PostgreSQL (V20) : dossier à délibérer enregistré avec résultats, dette, proposition, option et UE prioritaire ; relèvement puis version 2 seule en vigueur, version 1 consultable, note calculée intacte ; clé étrangère `dette_id` |
+| `SituationServiceIntegrationTest` | PostgreSQL (V20) : dossier à délibérer enregistré avec résultats, dette, proposition, option et UE prioritaire ; relèvement puis version 2 seule en vigueur, version 1 consultable, note calculée intacte ; clé étrangère `dette_id` ; lot refusé s'il contient deux fois le même étudiant |
+| `PerformanceCalculIntegrationTest` | BNF06 sur PostgreSQL : 500 étudiants (10 UE de 3 EC), calcul, proposition, cas critiques et enregistrement par lots de 50 en moins de 40 s (32 s mesurées, objectif 30 s, décision 0018) ; recalcul après relèvement en moins de 5 s (0,5 s) |
 
 `DossierFictif` (tests) construit les dossiers fictifs UE par UE pour les scénarios et les cas critiques.
 

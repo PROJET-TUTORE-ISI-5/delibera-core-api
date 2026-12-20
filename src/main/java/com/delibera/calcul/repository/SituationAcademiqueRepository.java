@@ -1,6 +1,7 @@
 package com.delibera.calcul.repository;
 
 import com.delibera.calcul.domaine.SituationAcademique;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -10,6 +11,9 @@ public interface SituationAcademiqueRepository extends JpaRepository<SituationAc
 
   Optional<SituationAcademique> findByDeliberationIdAndInscriptionAnnuelleIdAndEnVigueurTrue(
       Long deliberationId, Long inscriptionAnnuelleId);
+
+  List<SituationAcademique> findByDeliberationIdAndEnVigueurTrueAndInscriptionAnnuelleIdIn(
+      Long deliberationId, Collection<Long> inscriptionAnnuelleIds);
 
   List<SituationAcademique> findByDeliberationIdAndEnVigueurTrueOrderByIdAsc(
       Long deliberationId);

@@ -16,6 +16,7 @@ import com.delibera.calcul.service.CalculService;
 import com.delibera.calcul.service.CasCritiquesService;
 import com.delibera.calcul.service.DossierEtudiant;
 import com.delibera.calcul.service.MoteurReglesService;
+import com.delibera.calcul.service.SituationCalculee;
 import com.delibera.calcul.service.SituationService;
 import com.delibera.commun.isolation.ContexteEcole;
 import com.delibera.ecole.repository.EcoleRepository;
@@ -221,15 +222,30 @@ class SituationServiceIntegrationTest {
         .hasMessageContaining("fk_inscription_pedagogique_dette");
   }
 
+  @Test
+  void unLotNePeutPasContenirDeuxFoisLeMemeEtudiant() {
+    SituationCalculee a = calculer(dossier(Map.of()));
+    SituationCalculee b = calculer(dossier(Map.of()));
+
+    assertThatThrownBy(() -> situations.enregistrerTout(DELIBERATION, List.of(a, b)))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThat(situations.enVigueur(DELIBERATION, inscription.getId())).isEmpty();
+  }
+
   // --- Calcul et enregistrement, comme le fera M7 ---
 
-  private SituationAcademique calculerEtEnregistrer(DossierEtudiant dossier) {
+  private SituationCalculee calculer(DossierEtudiant dossier) {
     SituationAcademique s = calcul.calculerSituation(dossier, REGLAGES, true);
     PropositionDecision p = moteur.proposer(s, regle, dossier, REGLAGES);
     p.conditionDerogee().ifPresent(c -> p.completer(
         casCritiques.optionsRelevement(s, c, dossier, REGLAGES),
         casCritiques.uesPrioritaires(s, c, dossier, REGLAGES)));
-    return situations.enregistrer(DELIBERATION, s, p);
+    return new SituationCalculee(s, p);
+  }
+
+  private SituationAcademique calculerEtEnregistrer(DossierEtudiant dossier) {
+    SituationCalculee c = calculer(dossier);
+    return situations.enregistrer(DELIBERATION, c.situation(), c.proposition());
   }
 
   private DossierEtudiant dossier(Map<Long, BigDecimal> relevees) {
