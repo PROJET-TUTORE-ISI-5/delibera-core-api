@@ -128,7 +128,7 @@ Il concerne une `InscriptionPedagogique`. Il peut être visé par des `OptionRel
 - **UE incomplète** (l'étudiant ne suit qu'une partie de ses EC, en reprise de dette) : jamais validée en bloc ; seuls ses EC validés sont crédités.
 - **Un EC n'est crédité qu'une fois** (T10) : un EC déjà présent dans `AcquisEC` est ignoré.
 - **Dette reprise et validée** : elle augmente les crédits cumulés et disparaît des dettes, **sans compter dans les crédits annuels** du nouveau niveau (décision 0013).
-- **Crédits cumulés** : somme des acquis du cycle, plus les nouveaux EC acquis.
+- **Crédits cumulés** : somme des acquis de l'étudiant (un par EC), plus les nouveaux EC acquis (décision 0015 : `AcquisEC` ne porte pas de niveau).
 
 ### Contraintes d'intégrité
 
@@ -395,9 +395,15 @@ Questions 1 à 4 tranchées le 18/12/2026 (décision [0013](../../../../../../do
 4. ~~Arrondi des moyennes d'UE et de la moyenne annuelle : même règle que les notes d'EC ?~~ Oui : deux décimales, `HALF_UP`, une seule fois.
 5. ~~Emplacement des dépôts des entités de résultat (proposition de la section 10).~~ Tranchée le 20/12/2026 (décision [0014](../../../../../../docs/decisions/0014-calcul-entites-et-ordre-des-lots.md)) : entités dans `calcul.domaine`, dépôts dans `calcul.depot`, `SituationService` appelé par M7 seul.
 
-Découvertes pendant le lot 1 (20/12/2026), à trancher (choix provisoires dans le README) :
+Découvertes pendant le lot 1, tranchées le 20/12/2026 (décision [0015](../../../../../../docs/decisions/0015-calcul-notes-manquantes-cumul-moyenne.md)) :
 
-6. Note manquante pour un type d'évaluation (aucune note, même pas une absence) : l'EC est-il incomplet ? Provisoirement oui.
-7. EC dont toutes les évaluations sont dispensées : pas de note calculable. Provisoirement, l'EC est incomplet. Faut-il plutôt le valider sans note, ou l'exclure du calcul ?
-8. Crédits cumulés : `AcquisEC` ne porte pas de niveau, on ne peut donc pas limiter le cumul « aux acquis du cycle ». Provisoirement, tous les acquis de l'étudiant comptent. Faut-il ajouter le niveau (ou le cycle) à `AcquisEC` ?
-9. Moyenne annuelle : provisoirement, seules les UE du niveau de l'étudiant comptent (pas celles des dettes reprises), et elle est nulle si une UE est incomplète.
+6. ~~Note manquante pour un type d'évaluation (aucune note, même pas une absence) : l'EC est-il incomplet ?~~ Oui.
+7. ~~EC dont toutes les évaluations sont dispensées : pas de note calculable. Faut-il le valider sans note, ou l'exclure du calcul ?~~ Ni l'un ni l'autre : l'EC est incomplet.
+8. ~~Crédits cumulés : `AcquisEC` ne porte pas de niveau, on ne peut donc pas limiter le cumul « aux acquis du cycle ». Faut-il ajouter le niveau (ou le cycle) à `AcquisEC` ?~~ Non : tous les acquis de l'étudiant comptent.
+9. ~~Moyenne annuelle : quelles UE comptent ?~~ Les UE du niveau de l'étudiant seulement (pas celles des dettes reprises) ; nulle si une UE est incomplète.
+
+10. ~~Note RAT `DISPENSE` : faut-il rendre l'EC incomplet ?~~ Non : elle est ignorée, la SN compte (décision 0015).
+
+Découverte pendant le lot 2, tranchée le 20/12/2026 (décision 0015) :
+
+11. ~~Proposition pour un dossier incomplet (notes manquantes) : état dédié, ou délibération bloquée ?~~ Ni l'un ni l'autre : `A_DELIBERER` avec l'explication « dossier incomplet ».
