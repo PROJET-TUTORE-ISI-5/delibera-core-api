@@ -326,6 +326,7 @@ La recherche est exponentielle dans le pire cas, mais un étudiant dans la marge
 - Aucun accès à la base pendant le calcul : M7 charge en amont, par requêtes groupées, maquettes, enseignements, notes actives, acquis et dettes (A1).
 - Calcul par lots de 50 étudiants, éventuellement en parallèle. Chaque fil d'exécution doit alors recevoir l'école par `ContexteEcole.executerPour`.
 - Objectifs : pré-délibération de 500 étudiants en moins de 30 s ; recalcul après un relèvement en moins de 5 s. Prévoir un test de performance.
+- Mesures du lot 5 (décision [0018](../../../../../../docs/decisions/0018-calcul-performance-pre-deliberation.md)) : calcul seul 0,75 s ; calcul et enregistrement par lots de 50 (`SituationService.enregistrerTout`) 32 s, acceptées ; recalcul 0,5 s. Le regroupement des insertions JDBC reste à vérifier avec M7.
 
 ## 10. Dépendances
 

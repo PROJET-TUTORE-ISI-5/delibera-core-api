@@ -5,8 +5,13 @@ import com.delibera.calcul.domaine.PropositionDecision;
 import com.delibera.calcul.domaine.SituationAcademique;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,13 +38,38 @@ class SituationServiceImpl implements SituationService {
   @Transactional
   public SituationAcademique enregistrer(Long deliberationId, SituationAcademique situation,
       PropositionDecision proposition) {
-    Optional<SituationAcademique> precedente = enVigueur(deliberationId,
-        situation.getInscriptionAnnuelle().getId());
-    situation.enregistrer(deliberationId, precedente.orElse(null), proposition,
-        LocalDateTime.now(horloge));
-    // La précédente quitte la vigueur avant l'insertion (index unique partiel)
-    precedente.ifPresent(p -> situations.flush());
-    return situations.save(situation);
+    return enregistrerTout(deliberationId,
+        List.of(new SituationCalculee(situation, proposition))).getFirst();
+  }
+
+  @Override
+  @Transactional
+  public List<SituationAcademique> enregistrerTout(Long deliberationId,
+      List<SituationCalculee> lot) {
+    Set<Long> inscriptions = new HashSet<>();
+    for (SituationCalculee c : lot) {
+      if (!inscriptions.add(c.situation().getInscriptionAnnuelle().getId())) {
+        throw new IllegalArgumentException(
+            "Deux situations du lot portent sur la même inscription annuelle.");
+      }
+    }
+    // Une seule lecture pour tout le lot (évite un vidage du contexte par étudiant)
+    Map<Long, SituationAcademique> precedentes = new HashMap<>();
+    situations.findByDeliberationIdAndEnVigueurTrueAndInscriptionAnnuelleIdIn(deliberationId,
+        inscriptions).forEach(s -> precedentes.put(s.getInscriptionAnnuelle().getId(), s));
+    LocalDateTime maintenant = LocalDateTime.now(horloge);
+    for (SituationCalculee c : lot) {
+      c.situation().enregistrer(deliberationId,
+          precedentes.get(c.situation().getInscriptionAnnuelle().getId()), c.proposition(),
+          maintenant);
+    }
+    // Les précédentes quittent la vigueur avant l'insertion (index unique partiel)
+    if (!precedentes.isEmpty()) {
+      situations.flush();
+    }
+    List<SituationAcademique> enregistrees = new ArrayList<>();
+    lot.forEach(c -> enregistrees.add(situations.save(c.situation())));
+    return enregistrees;
   }
 
   @Override

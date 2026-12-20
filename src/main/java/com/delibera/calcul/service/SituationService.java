@@ -21,6 +21,15 @@ public interface SituationService {
   SituationAcademique enregistrer(Long deliberationId, SituationAcademique situation,
       PropositionDecision proposition);
 
+  /**
+   * Enregistre un lot de situations (pré-délibération par lots de 50, A1) : une seule lecture
+   * des versions en vigueur du lot, puis le même traitement que {@link #enregistrer}.
+   *
+   * @return les situations enregistrées, dans l'ordre du lot
+   * @throws IllegalArgumentException si deux situations du lot portent sur la même inscription
+   */
+  List<SituationAcademique> enregistrerTout(Long deliberationId, List<SituationCalculee> lot);
+
   /** Situation en vigueur d'une inscription annuelle pour une délibération. */
   Optional<SituationAcademique> enVigueur(Long deliberationId, Long inscriptionAnnuelleId);
 
