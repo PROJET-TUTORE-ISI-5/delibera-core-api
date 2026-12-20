@@ -74,6 +74,7 @@ final class CatalogueActions {
     note("NOTE_REMPLACEE", "Note remplacée");
     // M7 – Délibération et jury
     note("RELEVEMENT_NOTE", "Relèvement de note");
+    deliberation("DELIBERATION_CREEE", "Délibération créée");
     deliberation("PRE_DELIBERATION", "Pré-délibération lancée");
     deliberation("DECISION_JURY", "Décision du jury");
     deliberation("DELIBERATION_CLOTUREE", "Délibération clôturée");

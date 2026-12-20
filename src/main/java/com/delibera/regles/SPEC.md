@@ -220,6 +220,7 @@ L'évaluation de la règle et la proposition de décision (A5) relèvent de M6, 
 public interface ResolutionService {                       // cahier de conception, §6.1.8
     ParametreDeliberation parametresApplicables(Long anneeId, Long niveauId);
     Optional<ReglePassage> regleApplicable(Long niveauId, Long filiereId, Long specialiteId);
+    List<ReglePassage> reglesActives(Long niveauId);   // règles qu'une délibération fige (M7, A1)
 }
 ```
 

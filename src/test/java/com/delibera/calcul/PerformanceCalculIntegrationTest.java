@@ -13,6 +13,7 @@ import com.delibera.calcul.service.MoteurReglesService;
 import com.delibera.calcul.service.SituationCalculee;
 import com.delibera.calcul.service.SituationService;
 import com.delibera.commun.isolation.ContexteEcole;
+import com.delibera.deliberation.domaine.Deliberation;
 import com.delibera.ecole.domaine.Ecole;
 import com.delibera.ecole.repository.EcoleRepository;
 import com.delibera.importation.domaine.Etudiant;
@@ -86,7 +87,7 @@ class PerformanceCalculIntegrationTest {
   private static final int LOT = 50;
   private static final int UES = 10;
   private static final int ECS_PAR_UE = 3;
-  private static final Long DELIBERATION = 11L;
+  private Long deliberationId;
   /**
    * Objectif BNF06 : 30 s. Mesuré à 32 s en local (Testcontainers sous Docker Desktop, Windows),
    * accepté le 20/12/2026 (décision 0018) ; 40 s laissent une marge pour la CI.
@@ -125,6 +126,7 @@ class PerformanceCalculIntegrationTest {
         LocalDate.of(2027, 7, 31));
     annee.ouvrir();
     persister(annee);
+    deliberationId = persister(new Deliberation(annee, ing1)).getId();
     Semestre s1 = persister(new Semestre(annee, "S1", 1));
     SessionEvaluation normale = persister(new SessionEvaluation(annee, TypeSession.NORMALE,
         LocalDate.of(2027, 1, 10), LocalDate.of(2027, 1, 25)));
@@ -192,7 +194,7 @@ class PerformanceCalculIntegrationTest {
     for (int i = 0; i < dossiers.size(); i += LOT) {
       List<SituationCalculee> lot = dossiers.subList(i, Math.min(i + LOT, dossiers.size()))
           .stream().map(this::calculer).toList();
-      situations.enregistrerTout(DELIBERATION, lot).forEach(s -> etats.merge(
+      situations.enregistrerTout(deliberationId, lot).forEach(s -> etats.merge(
           s.getProposition().getEtatPropose(), 1, Integer::sum));
     }
     em.flush();
@@ -200,10 +202,10 @@ class PerformanceCalculIntegrationTest {
 
     // Puis le jury relève une note d'un dossier à délibérer, recalculé et enregistré
     DossierEtudiant aDeliberer = dossiers.stream()
-        .filter(d -> situations.enVigueur(DELIBERATION, d.inscription().getId()).orElseThrow()
+        .filter(d -> situations.enVigueur(deliberationId, d.inscription().getId()).orElseThrow()
             .getProposition().getEtatPropose() == EtatDecision.A_DELIBERER)
         .findFirst().orElseThrow();
-    SituationAcademique v1 = situations.enVigueur(DELIBERATION,
+    SituationAcademique v1 = situations.enVigueur(deliberationId,
         aDeliberer.inscription().getId()).orElseThrow();
     var option = v1.getProposition().getOptions().getFirst();
     debut = System.nanoTime();
@@ -215,7 +217,7 @@ class PerformanceCalculIntegrationTest {
     System.out.printf("BNF06 : pré-délibération de %d étudiants en %d ms %s ; "
         + "recalcul en %d ms%n", ETUDIANTS, preDeliberation.toMillis(), etats,
         recalcul.toMillis());
-    assertThat(situations.enVigueur(DELIBERATION)).hasSize(ETUDIANTS);
+    assertThat(situations.enVigueur(deliberationId)).hasSize(ETUDIANTS);
     // Le jeu couvre les principaux états, dont des dossiers à délibérer (A6 et A7)
     assertThat(etats).containsKeys(EtatDecision.ADMIS, EtatDecision.A_DELIBERER,
         EtatDecision.AJOURNE);
@@ -236,7 +238,7 @@ class PerformanceCalculIntegrationTest {
 
   private SituationAcademique calculerEtEnregistrer(DossierEtudiant dossier) {
     SituationCalculee c = calculer(dossier);
-    return situations.enregistrer(DELIBERATION, c.situation(), c.proposition());
+    return situations.enregistrer(deliberationId, c.situation(), c.proposition());
   }
 
   /** Note entre 0 et 20, à deux décimales, autour du niveau de l'étudiant. */

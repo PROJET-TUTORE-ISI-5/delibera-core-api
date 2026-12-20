@@ -19,6 +19,7 @@ import com.delibera.calcul.service.MoteurReglesService;
 import com.delibera.calcul.service.SituationCalculee;
 import com.delibera.calcul.service.SituationService;
 import com.delibera.commun.isolation.ContexteEcole;
+import com.delibera.deliberation.domaine.Deliberation;
 import com.delibera.ecole.repository.EcoleRepository;
 import com.delibera.ecole.domaine.Ecole;
 import com.delibera.importation.domaine.Etudiant;
@@ -81,7 +82,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class SituationServiceIntegrationTest {
 
-  private static final Long DELIBERATION = 7L; // sans clé étrangère tant que M7 n'existe pas
+  private Long deliberationId;
   private static final Reglages REGLAGES = new Reglages(60, new BigDecimal("10"),
       new BigDecimal("7"), true, ModeRattrapage.REMPLACE_SN, ModeMoyenne.PONDEREE_PAR_CREDITS,
       CombinaisonCC.MOYENNE, TraitementAbsence.ZERO, 15, 3);
@@ -117,6 +118,7 @@ class SituationServiceIntegrationTest {
         LocalDate.of(2027, 7, 31));
     annee.ouvrir();
     persister(annee);
+    deliberationId = persister(new Deliberation(annee, ing1)).getId();
     Semestre s1 = persister(new Semestre(annee, "S1", 1));
     SessionEvaluation normale = persister(new SessionEvaluation(annee, TypeSession.NORMALE,
         LocalDate.of(2027, 1, 10), LocalDate.of(2027, 1, 25)));
@@ -153,7 +155,7 @@ class SituationServiceIntegrationTest {
     em.clear();
 
     // Alors la version 1 est en vigueur, avec ses résultats, sa dette et sa proposition
-    SituationAcademique lue = situations.enVigueur(DELIBERATION, inscription.getId())
+    SituationAcademique lue = situations.enVigueur(deliberationId, inscription.getId())
         .orElseThrow();
     assertThat(lue.getId()).isEqualTo(v1.getId());
     assertThat(lue.getNumeroVersion()).isEqualTo(1);
@@ -188,11 +190,11 @@ class SituationServiceIntegrationTest {
     em.clear();
 
     // Alors la version 2 est seule en vigueur, la version 1 reste consultable
-    assertThat(situations.versions(DELIBERATION, inscription.getId()))
+    assertThat(situations.versions(deliberationId, inscription.getId()))
         .extracting(SituationAcademique::getNumeroVersion, SituationAcademique::isEnVigueur,
             SituationAcademique::getCreditsAnnuels)
         .containsExactly(tuple(1, false, 4), tuple(2, true, 7));
-    assertThat(situations.enVigueur(DELIBERATION)).singleElement().satisfies(s -> {
+    assertThat(situations.enVigueur(deliberationId)).singleElement().satisfies(s -> {
       assertThat(s.getId()).isEqualTo(v2.getId());
       assertThat(s.getVersionPrecedente().getId()).isEqualTo(v1.getId());
       assertThat(s.getProposition().getEtatPropose()).isEqualTo(EtatDecision.ADMIS);
@@ -227,9 +229,9 @@ class SituationServiceIntegrationTest {
     SituationCalculee a = calculer(dossier(Map.of()));
     SituationCalculee b = calculer(dossier(Map.of()));
 
-    assertThatThrownBy(() -> situations.enregistrerTout(DELIBERATION, List.of(a, b)))
+    assertThatThrownBy(() -> situations.enregistrerTout(deliberationId, List.of(a, b)))
         .isInstanceOf(IllegalArgumentException.class);
-    assertThat(situations.enVigueur(DELIBERATION, inscription.getId())).isEmpty();
+    assertThat(situations.enVigueur(deliberationId, inscription.getId())).isEmpty();
   }
 
   // --- Calcul et enregistrement, comme le fera M7 ---
@@ -245,7 +247,7 @@ class SituationServiceIntegrationTest {
 
   private SituationAcademique calculerEtEnregistrer(DossierEtudiant dossier) {
     SituationCalculee c = calculer(dossier);
-    return situations.enregistrer(DELIBERATION, c.situation(), c.proposition());
+    return situations.enregistrer(deliberationId, c.situation(), c.proposition());
   }
 
   private DossierEtudiant dossier(Map<Long, BigDecimal> relevees) {

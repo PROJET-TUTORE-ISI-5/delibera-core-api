@@ -2,6 +2,7 @@ package com.delibera.regles.service;
 
 import com.delibera.regles.domaine.ParametreDeliberation;
 import com.delibera.regles.domaine.ReglePassage;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -35,4 +36,10 @@ public interface ResolutionService {
    * @return vide si aucune règle ne s'applique : le dossier est bloqué
    */
   Optional<ReglePassage> regleApplicable(Long niveauId, Long filiereId, Long specialiteId);
+
+  /**
+   * Règles actives partant d'un niveau, toutes portées (niveau, filières, spécialités) : celles
+   * qu'une délibération fige à son premier lancement (M7, A1).
+   */
+  List<ReglePassage> reglesActives(Long niveauId);
 }

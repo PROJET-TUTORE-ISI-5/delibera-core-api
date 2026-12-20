@@ -24,4 +24,10 @@ public interface ControleAccesService {
    * @throws com.delibera.commun.erreur.AccesRefuseException {@code ACCES_REFUSE} (403)
    */
   void verifier(String permission, Cible cible);
+
+  /**
+   * Comme {@link #verifier}, sans exception ni journal : pour filtrer une liste aux objets que
+   * l'utilisateur connecté peut voir. Faux sans utilisateur connecté.
+   */
+  boolean estAutorise(String permission, Cible cible);
 }
