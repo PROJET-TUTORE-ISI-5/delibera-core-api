@@ -6,9 +6,12 @@ import com.delibera.importation.domaine.InscriptionAnnuelle;
 import com.delibera.importation.domaine.InscriptionPedagogique;
 import com.delibera.importation.domaine.Note;
 import java.math.BigDecimal;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Données d'un étudiant, chargées par M7 par requêtes groupées (A1), sur lesquelles M6 calcule
@@ -31,6 +34,19 @@ public record DossierEtudiant(InscriptionAnnuelle inscription,
     acquis = List.copyOf(acquis);
     dettesAnterieures = List.copyOf(dettesAnterieures);
     notesRelevees = notesRelevees == null ? Map.of() : Map.copyOf(notesRelevees);
+  }
+
+  /** Copie du dossier où le jury relève la note d'une inscription pédagogique (A6). */
+  public DossierEtudiant avecNoteRelevee(Long inscriptionPedagogiqueId, BigDecimal note) {
+    Map<Long, BigDecimal> relevees = new HashMap<>(notesRelevees);
+    relevees.put(inscriptionPedagogiqueId, note);
+    return new DossierEtudiant(inscription, pedagogiques, notesActives, acquis,
+        dettesAnterieures, relevees);
+  }
+
+  /** Identifiants des EC déjà acquis. */
+  public Set<Long> ecsAcquis() {
+    return acquis.stream().map(a -> a.getEc().getId()).collect(Collectors.toSet());
   }
 
   /** Notes actives d'une inscription pédagogique. */
