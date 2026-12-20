@@ -3,7 +3,7 @@
 ## Rôle
 Cœur du système : pour un étudiant, note de chaque EC, résultat de chaque UE, crédits annuels et cumulés, dettes EC par EC (lot 1) ; puis évaluation de la règle de passage, proposition de décision, options de relèvement et UE prioritaires (lots 2 et 3). Calcul **en mémoire, sans accès à la base** : M7 charge les données, contrôle l'accès et enregistre.
 
-Spécification : [`SPEC.md`](SPEC.md). Décisions : [`0013`](../../../../../../docs/decisions/0013-acquis-et-regles-de-calcul.md) (absences, dettes, arrondi), [`0014`](../../../../../../docs/decisions/0014-calcul-entites-et-ordre-des-lots.md) (entités dans M6, calcul pur avant M7), [`0015`](../../../../../../docs/decisions/0015-calcul-notes-manquantes-cumul-moyenne.md) (notes manquantes, cumul, moyenne annuelle).
+Spécification : [`SPEC.md`](SPEC.md). Décisions : [`0013`](../../../../../../docs/decisions/0013-acquis-et-regles-de-calcul.md) (absences, dettes, arrondi), [`0014`](../../../../../../docs/decisions/0014-calcul-entites-et-ordre-des-lots.md) (entités dans M6, calcul pur avant M7), [`0015`](../../../../../../docs/decisions/0015-calcul-notes-manquantes-cumul-moyenne.md) (notes manquantes, cumul, moyenne annuelle, dossier incomplet).
 
 ## Fonctionnalités
 | Fonctionnalité | Cas d'utilisation | État | Branche |
@@ -35,7 +35,7 @@ Classes de `calcul.domaine`, sans mapping JPA jusqu'au lot 4 (décision 0014) :
 - Statuts : `ABSENT` vaut 0 (`traitementAbsence = ZERO`) ou rend l'EC incomplet (`NON_EVALUE`) ; `ABSENT_JUSTIFIE` rend l'EC incomplet ; `FRAUDE` vaut 0 (décision 0013) ; `DISPENSE` retire la note et redistribue le poids du type.
 - **Note manquante** pour un type d'évaluation : EC incomplet (décision 0015).
 - **Toutes les évaluations dispensées** : EC incomplet, aucune note à calculer (décision 0015).
-- Note RAT `DISPENSE` : ignorée (la SN compte). **[Proposition]**
+- Note RAT `DISPENSE` : ignorée, la SN compte (décision 0015).
 - Note relevée par le jury : retenue pour la validation, la note calculée reste inchangée.
 
 ### Résultats d'UE, crédits, dettes (A4)
@@ -51,7 +51,7 @@ Classes de `calcul.domaine`, sans mapping JPA jusqu'au lot 4 (décision 0014) :
 - Règle satisfaite : `ADMIS`, ou `ADMIS_APRES_RATTRAPAGE` si elle ne l'est pas sans les notes de rattrapage (second calcul en mémoire, non enregistré).
 - Une condition non dérogeable échoue : `BLOQUE_POUR_DETTE` si c'est une dette de niveau, sinon `AJOURNE`.
 - Une condition de crédits échoue sans seuil limite, ou en dessous : `AJOURNE` ; sinon `A_DELIBERER`.
-- **Dossier incomplet** (notes manquantes) : `A_DELIBERER`, explication « dossier incomplet », sans décision automatique. **[Proposition]** (question ouverte 11)
+- **Dossier incomplet** (notes manquantes) : `A_DELIBERER`, explication « dossier incomplet », sans décision automatique (décision 0015).
 - Explication : chaque échec (« crédits annuels 42 < 45 »), son seuil limite, « condition non dérogeable », puis « règle CODE version N ».
 
 ## Interfaces de service

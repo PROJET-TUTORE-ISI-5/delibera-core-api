@@ -402,8 +402,8 @@ Découvertes pendant le lot 1, tranchées le 20/12/2026 (décision [0015](../../
 8. ~~Crédits cumulés : `AcquisEC` ne porte pas de niveau, on ne peut donc pas limiter le cumul « aux acquis du cycle ». Faut-il ajouter le niveau (ou le cycle) à `AcquisEC` ?~~ Non : tous les acquis de l'étudiant comptent.
 9. ~~Moyenne annuelle : quelles UE comptent ?~~ Les UE du niveau de l'étudiant seulement (pas celles des dettes reprises) ; nulle si une UE est incomplète.
 
-10. Note RAT `DISPENSE` : provisoirement ignorée (la SN compte, comme sans rattrapage). Faut-il plutôt rendre l'EC incomplet ?
+10. ~~Note RAT `DISPENSE` : faut-il rendre l'EC incomplet ?~~ Non : elle est ignorée, la SN compte (décision 0015).
 
-Découverte pendant le lot 2 (20/12/2026) :
+Découverte pendant le lot 2, tranchée le 20/12/2026 (décision 0015) :
 
-11. Proposition pour un dossier incomplet (notes manquantes) : A5 ne la prévoit pas. Provisoirement `A_DELIBERER` avec l'explication « dossier incomplet », pour que le jury examine le dossier sans décision automatique. Faut-il plutôt un état dédié, ou bloquer la délibération (M7) tant que des notes manquent ?
+11. ~~Proposition pour un dossier incomplet (notes manquantes) : état dédié, ou délibération bloquée ?~~ Ni l'un ni l'autre : `A_DELIBERER` avec l'explication « dossier incomplet ».

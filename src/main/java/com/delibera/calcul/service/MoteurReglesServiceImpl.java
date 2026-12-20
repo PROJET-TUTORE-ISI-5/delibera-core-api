@@ -36,8 +36,7 @@ class MoteurReglesServiceImpl implements MoteurReglesService {
     ResultatEvaluation res = r.evaluer(ctx);
     String regle = "règle " + r.getCode() + " version " + r.getVersion();
     if (s.estIncomplete()) {
-      // Des notes manquent : aucune décision automatique, le jury examine le dossier
-      // [Proposition]
+      // Des notes manquent : aucune décision automatique, le jury examine le dossier (0015)
       return new PropositionDecision(EtatDecision.A_DELIBERER,
           "dossier incomplet : notes manquantes ; " + regle, r, res.echecs());
     }
