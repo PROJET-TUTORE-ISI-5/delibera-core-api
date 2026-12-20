@@ -50,13 +50,26 @@ class ControleAccesServiceImpl implements ControleAccesService {
     Objects.requireNonNull(permission, "permission");
     Utilisateur utilisateur = utilisateurConnecte()
         .orElseThrow(() -> new AccesRefuseException("Aucun utilisateur connecté."));
-    Cible visee = cible == null ? Cible.ecole(utilisateur.getEcoleId())
-        : cible.ecoleId() == null ? new Cible(utilisateur.getEcoleId(), cible.cycleId(),
-            cible.niveauId(), cible.deliberationId())
-        : cible;
+    Cible visee = completer(cible, utilisateur);
     if (!autorise(utilisateur, permission, visee)) {
       refuser(utilisateur, permission, visee);
     }
+  }
+
+  @Override
+  public boolean estAutorise(String permission, Cible cible) {
+    Objects.requireNonNull(permission, "permission");
+    return utilisateurConnecte()
+        .map(u -> autorise(u, permission, completer(cible, u)))
+        .orElse(false);
+  }
+
+  /** École de l'utilisateur pour une cible sans école. */
+  private static Cible completer(Cible cible, Utilisateur utilisateur) {
+    return cible == null ? Cible.ecole(utilisateur.getEcoleId())
+        : cible.ecoleId() == null ? new Cible(utilisateur.getEcoleId(), cible.cycleId(),
+            cible.niveauId(), cible.deliberationId())
+        : cible;
   }
 
   private boolean autorise(Utilisateur utilisateur, String permission, Cible cible) {

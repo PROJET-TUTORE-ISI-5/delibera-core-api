@@ -19,7 +19,7 @@ Aucune : M6 est appelé par M7, qui contrôle l'accès.
 
 ## Modèle
 Migration `V20__creer_tables_calcul.sql`. Entités de `calcul.domaine` (`EntiteEcole`, clés étrangères composées `(id, ecole_id)`), calculées en mémoire par les services de calcul puis enregistrées par `SituationService` :
-- **`SituationAcademique`** (`situation_academique`) : `deliberationId` (M7, **sans clé étrangère** jusqu'à M7, décision 0017), inscription annuelle, `numeroVersion` (colonne `version`), `enVigueur` (index unique partiel : une seule par délibération et par inscription), `versionPrecedente`, `dateCalcul`, crédits, `detteTotale`, moyenne ; compose ses `ResultatUE`, ses `Dette` et sa `PropositionDecision`. `enregistrer(deliberationId, precedente, proposition, date)` fixe la version et retire la précédente de la vigueur.
+- **`SituationAcademique`** (`situation_academique`) : `deliberationId` (clé étrangère vers `deliberation` ajoutée par V21 de M7, décisions 0017 et 0019), inscription annuelle, `numeroVersion` (colonne `version`), `enVigueur` (index unique partiel : une seule par délibération et par inscription), `versionPrecedente`, `dateCalcul`, crédits, `detteTotale`, moyenne ; compose ses `ResultatUE`, ses `Dette` et sa `PropositionDecision`. `enregistrer(deliberationId, precedente, proposition, date)` fixe la version et retire la précédente de la vigueur.
 - **`ResultatUE`**, **`ResultatEC`**, **`Dette`** (`dette`, clé étrangère `inscription_pedagogique.dette_id` vers elle) ; une dette antérieure toujours due est reportée (copiée) dans chaque situation.
 - **`PropositionDecision`** (`proposition_decision`) : état, explication, règle, condition dérogée ; compose ses `OptionRelevement` et `UEPrioritaire` (`completer(options, ues)`). Les autres conditions non satisfaites ne sont pas enregistrées.
 
@@ -99,6 +99,6 @@ Détail des valeurs calculées :
 - Les services reçoivent `Reglages`, la règle figée et un `DossierEtudiant` au lieu d'une `Deliberation` (décision 0014).
 - `CasCritiquesService` reçoit aussi le `DossierEtudiant` et les `Reglages`, pour recalculer la situation après relèvement (A6) et exclure les EC acquis (A7).
 - `calculerResultatUE` reçoit `complete` (A4 l'utilise, la signature du SPEC ne l'avait pas).
-- `situation_academique.deliberation_id` sans clé étrangère ; dettes : clé étrangère seulement, rattachement et contrôle des inscriptions `DETTE` avec M7 (décision 0017).
+- Dettes : clé étrangère seulement, rattachement et contrôle des inscriptions `DETTE` avec M7 (décision 0017).
 - Dépôts dans `calcul.repository` (convention du code) et non `calcul.depot`.
 - À faire avec M7 : `getResultatRetenu()` (décision du jury), lecture des dettes ouvertes de la dernière délibération clôturée.

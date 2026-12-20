@@ -45,7 +45,9 @@ Paquetage : `com.delibera.deliberation`.
 | CU14 Enregistrer et instruire une réclamation | Gestionnaire académique | `RECLAMATION_TRAITER` |
 | CU14 Autoriser la réouverture | Président **de ce jury** | `REOUVERTURE_AUTORISER` |
 
-Les droits de jury viennent de `MembreJury` et ne valent que pour la délibération concernée (algorithme A8, M1).
+Les droits de jury viennent de `MembreJury` et ne valent que pour la délibération concernée (algorithme A8, M1). Les méthodes du jury vérifient la permission dans le service, par rôle ou par qualité de jury (décision 0019).
+
+Ouverture de la séance : président du jury (`DELIB_VALIDER`) ou gestionnaire (`PREDELIB_LANCER`). Publication : gestionnaire (`PV_GENERER`). Décision 0019.
 
 ## 4. Cycle de vie d'une délibération
 
@@ -231,7 +233,7 @@ context SituationAcademique inv regleAppliquee:          -- voir M6
 
 Autres règles :
 - **Jury** : exactement un président, au moins un membre, tous comptes actifs de l'école.
-- **Une délibération par année et par niveau** dans l'école **[Proposition]**.
+- **Une délibération par année et par niveau** dans l'école : toutes les filières du niveau y sont, filtrables (décision 0019).
 - **Une seule situation en vigueur** par inscription et par délibération. Les versions précédentes restent consultables.
 - Une décision porte sur la proposition d'une **version** de situation. Après une réouverture, l'ancienne décision reste attachée à l'ancienne version.
 - **SOUS CONDITION** : l'étudiant reprend l'année suivante les UE exigées ; leurs EC non validés deviennent des dettes.
@@ -268,6 +270,8 @@ FIN
 
 Toutes les données étant chargées en mémoire, chaque situation se calcule sans accès à la base, et l'enregistrement se fait par lots (Hibernate `batch_size` 50, identifiants par séquence). En cas de calcul parallèle, chaque fil reçoit l'école par `ContexteEcole.executerPour`.
 
+Implémentation (lot 1, décision 0019) : les lots de 50 sont calculés l'un après l'autre (`SituationService.enregistrerTout`, décision 0018), dans une seule transaction. Les dettes antérieures ne sont pas encore chargées (lot 4). Le rapport de lancement donne le nombre de situations par état, les dossiers incomplets et les étudiants sans règle.
+
 ## 9. Interfaces de service (cahier de conception, §6.1.8)
 
 ```java
@@ -300,7 +304,7 @@ public interface ReclamationService {
 | GET | `/api/v1/deliberations/{id}` | `DOSSIER_CONSULTER` |
 | PUT | `/api/v1/deliberations/{id}/jury` | `JURY_CONSTITUER` |
 | POST | `/api/v1/deliberations/{id}/pre-deliberation` | `PREDELIB_LANCER` |
-| POST | `/api/v1/deliberations/{id}/seance` | À préciser (question 1) |
+| POST | `/api/v1/deliberations/{id}/seance` | Président du jury (`DELIB_VALIDER`) ou `PREDELIB_LANCER` (décision 0019) |
 | GET | `/api/v1/deliberations/{id}/situations?etat=&filiere=&ecart=` | `DOSSIER_CONSULTER` |
 | GET | `/api/v1/deliberations/{id}/cas-critiques` | `DOSSIER_CONSULTER` |
 | GET | `/api/v1/situations/{id}` (dossier, versions, options, UE prioritaires) | `DOSSIER_CONSULTER` |
@@ -308,7 +312,7 @@ public interface ReclamationService {
 | POST | `/api/v1/propositions/{id}/decision` (avec le `verrou`) | `DOSSIER_STATUER` |
 | POST | `/api/v1/resultats-ec/{id}/relevement` (avec le `verrou` de la situation) | `DOSSIER_STATUER` |
 | POST | `/api/v1/deliberations/{id}/validation` | `DELIB_VALIDER` |
-| POST | `/api/v1/deliberations/{id}/publication` | À préciser (question 2) |
+| POST | `/api/v1/deliberations/{id}/publication` | `PV_GENERER` (décision 0019) |
 | GET, POST | `/api/v1/deliberations/{id}/reclamations` | `RECLAMATION_TRAITER` |
 | POST | `/api/v1/reclamations/{id}/cloture` | `RECLAMATION_TRAITER` |
 | POST | `/api/v1/reclamations/{id}/demande-reouverture` (motif) | `RECLAMATION_TRAITER` |
@@ -394,8 +398,10 @@ Les noms `PRE_DELIBERATION` et `REFUS_ACCES` viennent du cahier ; les autres son
 
 ## 14. Questions ouvertes
 
-1. Qui ouvre la séance (`PRE_DELIBEREE` → `EN_SEANCE`), et avec quelle permission ? La matrice §3.5 ne le précise pas. Proposition : le président (`DELIB_VALIDER`) ou le gestionnaire (`PREDELIB_LANCER`).
-2. Qui publie les résultats, et avec quelle permission ? Proposition : le gestionnaire (`PV_GENERER`).
-3. Décision en lot (BF12) : sur quels critères (toutes les propositions `ADMIS` confirmées d'un coup) ?
-4. Dépendances circulaires M7 ↔ M8 (PV) et M7 ↔ M1 (jury) : M7 transmet-il à M8 un `record` avec les données du PV, plutôt que l'identifiant de la délibération ?
-5. Plusieurs délibérations pour le même niveau et la même année (par filière) sont-elles possibles ? Si oui, le sélecteur de délibération et le fil d'Ariane du client devront afficher la filière.
+Les questions 1 à 5 sont tranchées par la décision 0019 :
+
+1. ~~Qui ouvre la séance ?~~ Le président du jury (`DELIB_VALIDER`) ou le gestionnaire (`PREDELIB_LANCER`).
+2. ~~Qui publie les résultats ?~~ Le gestionnaire, avec `PV_GENERER`.
+3. ~~Décision en lot (BF12) ?~~ Le jury confirme d'un coup les propositions sélectionnées, avec un motif commun, jamais un dossier `A_DELIBERER`. Les propositions hors `A_DELIBERER` valent décision à la clôture.
+4. ~~Dépendances M7 ↔ M8 ?~~ M7 clôture sans PV et prépare un `record` des données du PV, que M8 utilisera. Le jury est contrôlé par M1 (A8, `permissionsJury`) à partir des membres de M7.
+5. ~~Plusieurs délibérations par niveau ?~~ Non : une par année et par niveau ; filtre par filière.
