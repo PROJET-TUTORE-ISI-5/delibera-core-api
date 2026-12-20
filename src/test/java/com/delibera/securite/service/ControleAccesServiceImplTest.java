@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -18,6 +19,7 @@ import com.delibera.commun.erreur.AccesRefuseException;
 import com.delibera.ecole.service.EcoleService;
 import com.delibera.securite.domaine.Cible;
 import com.delibera.securite.domaine.Permission;
+import com.delibera.securite.domaine.QualiteJury;
 import com.delibera.securite.domaine.Role;
 import com.delibera.securite.domaine.TypePerimetre;
 import com.delibera.securite.domaine.Utilisateur;
@@ -173,6 +175,47 @@ class ControleAccesServiceImplTest {
     assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
     assertThatThrownBy(() -> controle.verifier("PREDELIB_LANCER", Cible.ecole(SJI)))
         .isInstanceOf(AccesRefuseException.class);
+  }
+
+  @Test
+  void unMembreDuJuryNAQueSesDroitsDeJurySurSaSeuleDeliberation() {
+    // Étant donné un compte sans rôle, membre du jury de la délibération 40, président de la 41
+    controle = new ControleAccesServiceImpl(utilisateurs, mock(EcoleService.class), audit,
+        ProprietesDeTest.SECURITE, horloge, (u, d) -> u.equals(3L) && d.equals(40L)
+            ? Optional.of(QualiteJury.MEMBRE)
+            : u.equals(3L) && d.equals(41L) ? Optional.of(QualiteJury.PRESIDENT)
+            : Optional.empty());
+    Utilisateur jure = new Utilisateur("jure@sji.test", "Jean", "Juré", SJI);
+    ReflectionTestUtils.setField(jure, "id", 3L);
+    connecter(jure);
+
+    // Alors il statue sur la 40, sans pouvoir la valider, et n'a rien sur la 42
+    assertThatCode(() -> controle.verifier("DOSSIER_STATUER", jury(40L)))
+        .doesNotThrowAnyException();
+    assertThatThrownBy(() -> controle.verifier("DELIB_VALIDER", jury(40L)))
+        .isInstanceOf(AccesRefuseException.class);
+    assertThatThrownBy(() -> controle.verifier("DOSSIER_CONSULTER", jury(42L)))
+        .isInstanceOf(AccesRefuseException.class);
+    assertThat(controle.estAutorise("DELIB_VALIDER", jury(41L))).isTrue();
+    assertThat(controle.estAutorise("PREDELIB_LANCER", jury(41L))).isFalse();
+    // Hors délibération, la qualité de jury ne donne rien
+    assertThat(controle.estAutorise("DOSSIER_CONSULTER", Cible.niveau(SJI, LICENCE, L3)))
+        .isFalse();
+  }
+
+  @Test
+  void unePanneDuJournalLaisseLeRefusEn403() {
+    connecter(compte(1L, SJI, TypePerimetre.CYCLE, LICENCE));
+    doThrow(new IllegalStateException("journal indisponible")).when(audit)
+        .journaliserHorsTransaction(anyString(), anyString(), anyLong(), any(), anyString(),
+            any(), any(), any());
+
+    assertThatThrownBy(() -> controle.verifier("PREDELIB_LANCER", Cible.cycle(SJI, MASTER)))
+        .isInstanceOf(AccesRefuseException.class);
+  }
+
+  private static Cible jury(Long deliberationId) {
+    return Cible.deliberation(SJI, LICENCE, L3, deliberationId);
   }
 
   private Utilisateur compte(Long id, Long ecoleId, TypePerimetre type, Long perimetreId) {

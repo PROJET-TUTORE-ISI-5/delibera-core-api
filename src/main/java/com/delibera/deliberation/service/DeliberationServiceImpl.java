@@ -10,10 +10,13 @@ import com.delibera.calcul.service.DossierEtudiant;
 import com.delibera.calcul.service.MoteurReglesService;
 import com.delibera.calcul.service.SituationCalculee;
 import com.delibera.calcul.service.SituationService;
+import com.delibera.commun.erreur.AccesRefuseException;
 import com.delibera.commun.erreur.ConflitException;
 import com.delibera.commun.erreur.RegleMetierException;
 import com.delibera.commun.erreur.RessourceIntrouvableException;
+import com.delibera.commun.isolation.ContexteEcole;
 import com.delibera.deliberation.domaine.Deliberation;
+import com.delibera.deliberation.domaine.MembreJury;
 import com.delibera.deliberation.domaine.StatutDeliberation;
 import com.delibera.deliberation.repository.DeliberationRepository;
 import com.delibera.deliberation.service.RapportPreDeliberation.EtudiantSansRegle;
@@ -30,14 +33,18 @@ import com.delibera.regles.domaine.Reglages;
 import com.delibera.regles.domaine.ReglePassage;
 import com.delibera.regles.service.ResolutionService;
 import com.delibera.securite.domaine.Cible;
+import com.delibera.securite.service.ComptesJury;
+import com.delibera.securite.service.ComptesJury.CompteJury;
 import com.delibera.securite.service.ControleAccesService;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,6 +60,8 @@ class DeliberationServiceImpl implements DeliberationService {
   static final String DELIBERATION_EXISTANTE = "DELIBERATION_EXISTANTE";
   static final String PREDELIB_LANCER = "PREDELIB_LANCER";
   static final String DOSSIER_CONSULTER = "DOSSIER_CONSULTER";
+  static final String JURY_CONSTITUER = "JURY_CONSTITUER";
+  static final String DELIB_VALIDER = "DELIB_VALIDER";
   /** Taille des lots de calcul et d'enregistrement (A1, Hibernate batch_size). */
   static final int LOT = 50;
 
@@ -60,7 +69,8 @@ class DeliberationServiceImpl implements DeliberationService {
   record Dependances(DeliberationRepository deliberations, ReferentielService referentiel,
       ResolutionService resolution, InscriptionService inscriptions, CalculService calcul,
       MoteurReglesService moteur, CasCritiquesService casCritiques,
-      SituationService situations, ControleAccesService acces, AuditService audit) {}
+      SituationService situations, ControleAccesService acces, AuditService audit,
+      ComptesJury comptes, DesignationsJury designations) {}
 
   private final Dependances d;
   private final Clock horloge;
@@ -69,9 +79,10 @@ class DeliberationServiceImpl implements DeliberationService {
   DeliberationServiceImpl(DeliberationRepository deliberations, ReferentielService referentiel,
       ResolutionService resolution, InscriptionService inscriptions, CalculService calcul,
       MoteurReglesService moteur, CasCritiquesService casCritiques, SituationService situations,
-      ControleAccesService acces, AuditService audit) {
+      ControleAccesService acces, AuditService audit, ComptesJury comptes,
+      DesignationsJury designations) {
     this(new Dependances(deliberations, referentiel, resolution, inscriptions, calcul, moteur,
-        casCritiques, situations, acces, audit), Clock.systemUTC());
+        casCritiques, situations, acces, audit, comptes, designations), Clock.systemUTC());
   }
 
   DeliberationServiceImpl(Dependances dependances, Clock horloge) {
@@ -97,7 +108,59 @@ class DeliberationServiceImpl implements DeliberationService {
     d.audit().journaliser("DELIBERATION_CREEE", "Deliberation", deliberation.getId(),
         deliberation.getId(), niveau.getCode() + " " + annee.getCode(), null, null,
         Map.of("anneeId", anneeId, "niveauId", niveauId));
-    return DeliberationVue.de(deliberation, true);
+    return vue(deliberation, true);
+  }
+
+  @Override
+  @Transactional
+  public DeliberationVue constituerJury(Long deliberationId, Long presidentId,
+      List<Long> membreIds) {
+    Deliberation deliberation = charger(deliberationId);
+    d.acces().verifier(JURY_CONSTITUER, cible(deliberation.getNiveau(), deliberationId));
+    List<Long> designes = new ArrayList<>();
+    designes.add(presidentId);
+    if (membreIds != null) {
+      designes.addAll(membreIds);
+    }
+    Map<Long, CompteJury> comptes = d.comptes().comptes(designes.stream()
+        .filter(Objects::nonNull).distinct().toList());
+    List<String> refuses = designes.stream().filter(Objects::nonNull).distinct()
+        .filter(id -> comptes.get(id) == null || !comptes.get(id).actif())
+        .map(String::valueOf).toList();
+    if (!refuses.isEmpty()) {
+      throw new RegleMetierException(Deliberation.JURY_INVALIDE, "Seuls les comptes actifs de "
+          + "l'école peuvent être désignés (comptes refusés : " + String.join(", ", refuses)
+          + ").");
+    }
+    List<Map<String, Object>> avant = composition(deliberation, comptes);
+    List<MembreJury> aPrevenir = deliberation.constituerJury(presidentId, membreIds,
+        d.designations().aujourdhui());
+    List<Map<String, Object>> apres = composition(deliberation, comptes);
+    d.audit().journaliser("JURY_CONSTITUE", "Deliberation", deliberationId, deliberationId,
+        "Jury de " + deliberation.getNiveau().getCode() + " " + deliberation.getAnnee().getCode()
+            + " : " + comptes.get(presidentId).nomComplet() + " (président), "
+            + (deliberation.getJury().size() - 1) + " membre(s)",
+        null, avant.isEmpty() ? null : Map.of("jury", avant), Map.of("jury", apres));
+    aPrevenir.forEach(m -> d.designations().prevenir(deliberation, m,
+        comptes.get(m.getUtilisateurId())));
+    return vue(deliberation, true);
+  }
+
+  @Override
+  @Transactional
+  public DeliberationVue ouvrirSeance(Long deliberationId) {
+    Deliberation deliberation = charger(deliberationId);
+    Cible cible = cible(deliberation.getNiveau(), deliberationId);
+    if (!d.acces().estAutorise(DELIB_VALIDER, cible)) {
+      d.acces().verifier(PREDELIB_LANCER, cible);
+    }
+    StatutDeliberation avant = deliberation.getStatut();
+    deliberation.ouvrirSeance(LocalDateTime.now(horloge));
+    d.audit().journaliser("SEANCE_OUVERTE", "Deliberation", deliberationId, deliberationId,
+        "Séance de " + deliberation.getNiveau().getCode() + " "
+            + deliberation.getAnnee().getCode() + " ouverte",
+        null, Map.of("statut", avant), Map.of("statut", deliberation.getStatut()));
+    return vue(deliberation, true);
   }
 
   @Override
@@ -179,17 +242,23 @@ class DeliberationServiceImpl implements DeliberationService {
   @Override
   public List<DeliberationVue> lister(Long anneeId, Long niveauId,
       StatutDeliberation statut) {
-    return d.deliberations().filtrer(anneeId, niveauId, statut).stream()
+    if (ContexteEcole.ecoleCourante().filter(e -> e != ContexteEcole.AUCUNE_ECOLE).isEmpty()) {
+      throw new AccesRefuseException("Les délibérations appartiennent aux écoles : un compte de "
+          + "la plateforme ne les voit pas.");
+    }
+    List<Deliberation> visibles = d.deliberations().filtrer(anneeId, niveauId, statut).stream()
         .filter(x -> d.acces().estAutorise(DOSSIER_CONSULTER, cible(x.getNiveau(), x.getId())))
-        .map(x -> DeliberationVue.de(x, false))
         .toList();
+    Map<Long, String> noms = noms(visibles.stream()
+        .flatMap(x -> x.getJury().stream()).map(MembreJury::getUtilisateurId).toList());
+    return visibles.stream().map(x -> DeliberationVue.de(x, false, noms)).toList();
   }
 
   @Override
   public DeliberationVue lire(Long deliberationId) {
     Deliberation deliberation = charger(deliberationId);
     d.acces().verifier(DOSSIER_CONSULTER, cible(deliberation.getNiveau(), deliberationId));
-    return DeliberationVue.de(deliberation, true);
+    return vue(deliberation, true);
   }
 
   @Override
@@ -211,6 +280,31 @@ class DeliberationServiceImpl implements DeliberationService {
         d.casCritiques().optionsRelevement(s, c, dossier, reglages),
         d.casCritiques().uesPrioritaires(s, c, dossier, reglages)));
     return new SituationCalculee(s, p);
+  }
+
+  private DeliberationVue vue(Deliberation deliberation, boolean avecRegles) {
+    return DeliberationVue.de(deliberation, avecRegles, noms(deliberation.getJury().stream()
+        .map(MembreJury::getUtilisateurId).toList()));
+  }
+
+  private Map<Long, String> noms(List<Long> utilisateurIds) {
+    if (utilisateurIds.isEmpty()) {
+      return Map.of();
+    }
+    Map<Long, String> noms = new HashMap<>();
+    d.comptes().comptes(utilisateurIds).forEach((id, c) -> noms.put(id, c.nomComplet()));
+    return noms;
+  }
+
+  /** Composition lisible du jury, pour le journal. */
+  private static List<Map<String, Object>> composition(Deliberation deliberation,
+      Map<Long, CompteJury> comptes) {
+    return deliberation.getJury().stream()
+        .map(m -> Map.<String, Object>of("utilisateurId", m.getUtilisateurId(),
+            "nom", comptes.containsKey(m.getUtilisateurId())
+                ? comptes.get(m.getUtilisateurId()).nomComplet() : "",
+            "qualite", m.getQualite()))
+        .toList();
   }
 
   private Deliberation charger(Long deliberationId) {

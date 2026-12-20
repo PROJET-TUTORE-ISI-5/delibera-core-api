@@ -7,6 +7,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -16,6 +17,7 @@ import com.delibera.audit.repository.JournalAuditRepository;
 import com.delibera.calcul.domaine.SituationAcademique;
 import com.delibera.calcul.service.SituationService;
 import com.delibera.commun.isolation.ContexteEcole;
+import com.delibera.deliberation.domaine.Deliberation;
 import com.delibera.ecole.domaine.Ecole;
 import com.delibera.ecole.repository.EcoleRepository;
 import com.delibera.importation.domaine.Etudiant;
@@ -27,6 +29,9 @@ import com.delibera.importation.domaine.Note;
 import com.delibera.importation.domaine.OrigineNote;
 import com.delibera.importation.domaine.StatutInscription;
 import com.delibera.importation.domaine.StatutNote;
+import com.delibera.notification.domaine.Courriel;
+import com.delibera.notification.domaine.TypeCourriel;
+import com.delibera.notification.repository.CourrielRepository;
 import com.delibera.referentiel.domaine.AnneeAcademique;
 import com.delibera.referentiel.domaine.Cycle;
 import com.delibera.referentiel.domaine.EC;
@@ -118,6 +123,8 @@ class DeliberationIntegrationTest {
   private SituationService situations;
   @Autowired
   private JournalAuditRepository journal;
+  @Autowired
+  private CourrielRepository courriels;
 
   private Long ecole;
   private AnneeAcademique annee;
@@ -246,6 +253,79 @@ class DeliberationIntegrationTest {
     });
   }
 
+  @Test
+  void leJuryNAQueSesDroitsSurSaDeliberationEtLePresidentOuvreLaSeance() throws Exception {
+    // Étant donné une délibération pré-délibérée d'ING1 et celle d'ING2
+    Long id = lireId(creer(gestionnaire).andReturn().getResponse().getContentAsString());
+    lancer(id, gestionnaire).andExpect(status().isOk());
+    ContexteEcole.definir(ecole); // effacé par le filtre après chaque requête
+    Niveau ing2 = persister(new Niveau("ING2", 2, "Ingénieur 2", false, ing1.getCycle()));
+    Long autre = persister(new Deliberation(annee, ing2)).getId();
+    // et trois comptes sans rôle, dont un désactivé
+    SessionUtilisateur president = session(sansRole("president@dlb.test", "Paule"));
+    SessionUtilisateur membre = session(sansRole("membre@dlb.test", "Marc"));
+    Utilisateur inactif = sansRole("inactif@dlb.test", "Ines");
+    inactif.desactiver();
+    utilisateurs.save(inactif);
+    SessionUtilisateur administrateur = session(avecRole("admin@dlb.test", "JURY_CONSTITUER"));
+    em.flush();
+
+    // Quand l'administrateur constitue le jury, d'abord avec le compte désactivé
+    constituer(id, administrateur, idDe(president), idDe(membre), inactif.getId())
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("JURY_INVALIDE"));
+    constituer(id, gestionnaire, idDe(president), idDe(membre))
+        .andExpect(status().isForbidden());
+    constituer(id, administrateur, idDe(president), idDe(membre))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.jury[*].nomComplet", contains("Paule Exemple", "Marc Exemple")))
+        .andExpect(jsonPath("$.jury[*].qualite", contains("PRESIDENT", "MEMBRE")));
+    em.flush();
+
+    // Alors chacun est prévenu par courriel
+    ContexteEcole.executerPour(ecole, () -> {
+      assertThat(courriels.findAll())
+          .filteredOn(c -> c.getType() == TypeCourriel.DESIGNATION_JURY)
+          .extracting(Courriel::getDestinataire)
+          .containsExactlyInAnyOrder("president@dlb.test", "membre@dlb.test");
+      return null;
+    });
+    // Le membre voit sa délibération, et seulement elle
+    mockMvc.perform(get("/api/v1/deliberations").with(jeton(membre)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[*].id", contains(id.intValue())));
+    mockMvc.perform(get("/api/v1/deliberations/" + id + "/situations").with(jeton(membre)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$", hasSize(2)));
+    mockMvc.perform(get("/api/v1/deliberations/" + autre).with(jeton(membre)))
+        .andExpect(status().isForbidden());
+    // Le membre n'ouvre pas la séance, le président si
+    mockMvc.perform(post("/api/v1/deliberations/" + id + "/seance").with(jeton(membre)))
+        .andExpect(status().isForbidden());
+    mockMvc.perform(post("/api/v1/deliberations/" + id + "/seance").with(jeton(president)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.statut").value("EN_SEANCE"))
+        .andExpect(jsonPath("$.dateSeance").isNotEmpty());
+    // Ensuite, la pré-délibération ne se relance plus
+    lancer(id, gestionnaire)
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("TRANSITION_INTERDITE"));
+  }
+
+  @Test
+  void leGestionnaireOuvreLaSeanceSeulementAvecUnJuryConstitue() throws Exception {
+    Long id = lireId(creer(gestionnaire).andReturn().getResponse().getContentAsString());
+    mockMvc.perform(post("/api/v1/deliberations/" + id + "/seance").with(jeton(gestionnaire)))
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("TRANSITION_INTERDITE"));
+    lancer(id, gestionnaire).andExpect(status().isOk());
+    mockMvc.perform(post("/api/v1/deliberations/" + id + "/seance").with(jeton(gestionnaire)))
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("JURY_INVALIDE"));
+    mockMvc.perform(post("/api/v1/deliberations/" + id + "/seance").with(jeton(consultant)))
+        .andExpect(status().isForbidden());
+  }
+
   // --- Requêtes ---
 
   private ResultActions creer(SessionUtilisateur session) throws Exception {
@@ -257,6 +337,21 @@ class DeliberationIntegrationTest {
   private ResultActions lancer(Long id, SessionUtilisateur session) throws Exception {
     return mockMvc.perform(post("/api/v1/deliberations/" + id + "/pre-deliberation")
         .with(jeton(session)));
+  }
+
+  private ResultActions constituer(Long id, SessionUtilisateur session, Long presidentId,
+      Long... membreIds) throws Exception {
+    StringBuilder membres = new StringBuilder();
+    for (Long m : membreIds) {
+      membres.append(membres.isEmpty() ? "" : ",").append(m);
+    }
+    return mockMvc.perform(put("/api/v1/deliberations/" + id + "/jury").with(jeton(session))
+        .contentType(MediaType.APPLICATION_JSON)
+        .content("{\"presidentId\":" + presidentId + ",\"membreIds\":[" + membres + "]}"));
+  }
+
+  private static Long idDe(SessionUtilisateur session) {
+    return session.getUtilisateur().getId();
   }
 
   private static Long lireId(String json) {
@@ -296,6 +391,10 @@ class DeliberationIntegrationTest {
     Utilisateur utilisateur = new Utilisateur(courriel, "Pré", "Nom", ecole);
     utilisateur.affecter(role, TypePerimetre.ECOLE, null, LocalDate.of(2020, 1, 1), null);
     return utilisateur;
+  }
+
+  private Utilisateur sansRole(String courriel, String prenom) {
+    return new Utilisateur(courriel, prenom, "Exemple", ecole);
   }
 
   private SessionUtilisateur session(Utilisateur utilisateur) {

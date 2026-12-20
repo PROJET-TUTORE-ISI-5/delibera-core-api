@@ -17,6 +17,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import java.net.URI;
 import java.util.List;
@@ -25,6 +26,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -45,13 +47,13 @@ class DeliberationController {
   @Operation(
       summary = "Lister les délibérations",
       description = "Délibérations de l'école que l'utilisateur peut consulter "
-          + "(DOSSIER_CONSULTER sur leur niveau), l'année la plus récente d'abord, puis par "
-          + "niveau. Filtres facultatifs.")
+          + "(DOSSIER_CONSULTER sur leur niveau, par un rôle ou comme membre de leur jury), "
+          + "l'année la plus récente d'abord, puis par niveau. Filtres facultatifs.")
   @ApiResponse(responseCode = "200", description = "Délibérations")
   @ApiResponse(responseCode = "401", description = "Jeton absent, invalide ou expiré",
       content = @Content(mediaType = PROBLEME,
           schema = @Schema(implementation = ProblemDetail.class)))
-  @ApiResponse(responseCode = "403", description = "Permission DOSSIER_CONSULTER absente",
+  @ApiResponse(responseCode = "403", description = "Compte de la plateforme (BNF13)",
       content = @Content(mediaType = PROBLEME,
           schema = @Schema(implementation = ProblemDetail.class)))
   @GetMapping
@@ -122,6 +124,70 @@ class DeliberationController {
   }
 
   @Operation(
+      summary = "Constituer le jury",
+      description = "Exactement un président et au moins un membre, comptes actifs de l'école, "
+          + "chacun une seule fois (CU17). Remplace la composition : une personne déjà "
+          + "désignée garde sa date de désignation, sauf si sa qualité change. Les personnes "
+          + "nouvellement désignées, ou dont la qualité change, reçoivent un courriel. Possible "
+          + "tant que la délibération n'est pas clôturée. Permission : JURY_CONSTITUER sur le "
+          + "niveau (A8). Journal : JURY_CONSTITUE.")
+  @ApiResponse(responseCode = "200", description = "Délibération avec son jury",
+      content = @Content(schema = @Schema(implementation = DeliberationVue.class)))
+  @ApiResponse(responseCode = "400", description = "Président ou membres absents",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "401", description = "Jeton absent, invalide ou expiré",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "403", description = "Permission absente, ou niveau hors du "
+          + "périmètre",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "404", description = "RESSOURCE_INTROUVABLE",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "422", description = "JURY_INVALIDE (pas de membre, personne "
+          + "désignée deux fois, compte inactif ou d'une autre école) ou "
+          + "DELIBERATION_NON_MODIFIABLE",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @PutMapping("/{deliberationId}/jury")
+  DeliberationVue constituerJury(
+      @Parameter(description = "Identifiant de la délibération", example = "7")
+          @PathVariable Long deliberationId,
+      @Valid @RequestBody JuryRequete requete) {
+    return service.constituerJury(deliberationId, requete.presidentId(), requete.membreIds());
+  }
+
+  @Operation(
+      summary = "Ouvrir la séance",
+      description = "PRE_DELIBEREE → EN_SEANCE, jury constitué. Ensuite, la pré-délibération ne "
+          + "se relance plus. Permission : président du jury (DELIB_VALIDER) ou gestionnaire "
+          + "(PREDELIB_LANCER sur le niveau), décision 0019. Journal : SEANCE_OUVERTE.")
+  @ApiResponse(responseCode = "200", description = "Délibération en séance",
+      content = @Content(schema = @Schema(implementation = DeliberationVue.class)))
+  @ApiResponse(responseCode = "401", description = "Jeton absent, invalide ou expiré",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "403", description = "Ni président du jury, ni PREDELIB_LANCER "
+          + "sur le niveau",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "404", description = "RESSOURCE_INTROUVABLE",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "422", description = "TRANSITION_INTERDITE (pas pré-délibérée), "
+          + "JURY_INVALIDE (jury non constitué) ou DELIBERATION_NON_MODIFIABLE",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @PostMapping("/{deliberationId}/seance")
+  DeliberationVue ouvrirSeance(
+      @Parameter(description = "Identifiant de la délibération", example = "7")
+          @PathVariable Long deliberationId) {
+    return service.ouvrirSeance(deliberationId);
+  }
+
+  @Operation(
       summary = "Lancer la pré-délibération",
       description = "Fige au premier lancement le jeu de paramètres et les règles actives du "
           + "niveau (T09), calcule la situation de chaque inscrit (M6) et l'enregistre comme "
@@ -176,6 +242,14 @@ class DeliberationController {
           EtatDecision etat) {
     return service.situations(deliberationId, etat);
   }
+
+  @Schema(description = "Composition du jury")
+  record JuryRequete(
+      @Schema(description = "Compte du président", example = "12")
+          @NotNull(message = "Le président est obligatoire.") Long presidentId,
+      @Schema(description = "Comptes des membres, au moins un", example = "[13, 14]")
+          @NotEmpty(message = "Le jury doit avoir au moins un membre.")
+          List<@NotNull(message = "Un membre est vide.") Long> membreIds) {}
 
   @Schema(description = "Délibération à créer")
   record CreationRequete(

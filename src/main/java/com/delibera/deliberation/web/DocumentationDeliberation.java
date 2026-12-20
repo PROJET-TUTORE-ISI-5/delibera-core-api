@@ -10,7 +10,8 @@ final class DocumentationDeliberation {
       + "pré-délibération (calcul de chaque situation par M6, versions figées des paramètres et "
       + "des règles), consultation des situations et des propositions (CU04). La plateforme "
       + "propose, le jury décide. Création et lancement : PREDELIB_LANCER sur le niveau ; "
-      + "consultation : DOSSIER_CONSULTER sur le niveau (A8).";
+      + "jury : JURY_CONSTITUER ; consultation : DOSSIER_CONSULTER sur le niveau, ou membre du "
+      + "jury de la délibération (A8) ; séance : président du jury ou PREDELIB_LANCER.";
 
   static final String PROBLEME = "application/problem+json";
 

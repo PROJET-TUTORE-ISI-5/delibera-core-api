@@ -62,7 +62,7 @@ Cookie : `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api/v1/auth`, `Max-Age`
 ## Contrôle d'accès (A8)
 - **Permissions relues à chaque requête** : `VerificationSession.verifier` renvoie les codes des permissions des affectations valables aujourd'hui (fuseau de l'école), et `VerificationSessionFilter` les pose comme autorités de la requête. `@PreAuthorize("hasAuthority('…')")` s'appuie dessus. Les autorités d'un jeton ne sont jamais lues : un rôle retiré ou modifié s'applique dès la requête suivante (CU16).
 - **Périmètre** : `ControleAccesService.verifier(permission, cible)`, appelé par les services quand l'objet visé appartient à un cycle, un niveau ou une délibération. Refus (403 `ACCES_REFUSE`) : compte sans école et permission autre que `ECOLE_GERER` (BNF13), cible d'une autre école (BNF12), aucune affectation valable qui accorde la permission et couvre la cible (`AffectationRole.couvre`). Une affectation sur un cycle couvre ses niveaux (la cible d'un niveau porte son cycle).
-- **Jury** : `permissionsJury` n'est pas encore appliquée ; elle arrivera avec M7 (jurys).
+- **Jury** : `permissionsJury` est appliquée par `ControleAccesService` quand la cible a une délibération : `QualiteJury` (M1) donne les permissions, le port `AppartenanceJury` (implémenté par M7) la qualité de l'utilisateur (décision 0020). `ComptesJury` donne à M7 les comptes de l'école pour composer un jury.
 - **Refus journalisés** (`REFUS_ACCES`, transaction séparée) : refus de `@PreAuthorize` (`JournalRefusAcces`, événements d'autorisation de Spring Security) et refus de périmètre. Une requête sans jeton reçoit 401 et n'est pas journalisée. Si le journal ne peut pas être écrit, l'erreur est consignée dans les journaux du serveur et la réponse reste 403.
 
 ## Modèle

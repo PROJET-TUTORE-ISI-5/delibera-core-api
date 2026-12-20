@@ -52,7 +52,7 @@ Hérite de `EntiteBase` (et non de `EntiteEcole`) : l'amorçage de l'administrat
 
 | Attribut | Type | Règle |
 | --- | --- | --- |
-| `type` | `TypeCourriel` | `ACTIVATION`, `REINITIALISATION`, `COMPTE_VERROUILLE` ; `DESIGNATION_JURY` avec CU17 |
+| `type` | `TypeCourriel` | `ACTIVATION`, `REINITIALISATION`, `COMPTE_VERROUILLE`, `DESIGNATION_JURY` (CU17) |
 | `destinataire` | `String` | Adresse e-mail |
 | `variablesChiffrees` | `String` | Variables du modèle (prénom, nom de l'école, lien…), en JSON chiffré en AES-256-GCM. **Effacées** dès l'envoi réussi ou l'abandon |
 | `statut` | `StatutCourriel` | `EN_ATTENTE`, `ENVOYE`, `ABANDONNE` |

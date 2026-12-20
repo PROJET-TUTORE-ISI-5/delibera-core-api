@@ -45,7 +45,7 @@ Paquetage : `com.delibera.securite`.
 
 ### Les qualités de jury (ce ne sont pas des rôles)
 
-*(Décidé le 04/12/2026, `docs/decisions/0006-qualites-jury-et-email-unique.md`.)* Le cahier d'analyse (§3.5) range « Membre du jury » et « Président du jury » parmi six rôles prédéfinis. **Ce ne sont pas des rôles** : ni prédéfinis, ni affectables, ni duplicables. Ce sont les deux qualités d'un `MembreJury` (`QualiteJury`, M7), données par la composition du jury d'une délibération (CU17), comme le disent les maquettes Figma (« Membre et président du jury ne sont pas des rôles »).
+*(Décidé le 04/12/2026, `docs/decisions/0006-qualites-jury-et-email-unique.md`.)* Le cahier d'analyse (§3.5) range « Membre du jury » et « Président du jury » parmi six rôles prédéfinis. **Ce ne sont pas des rôles** : ni prédéfinis, ni affectables, ni duplicables. Ce sont les deux qualités d'un `MembreJury` (M7). L'énumération `QualiteJury` et ses permissions sont dans M1 (`securite.domaine`, décision 0020), données par la composition du jury d'une délibération (CU17), comme le disent les maquettes Figma (« Membre et président du jury ne sont pas des rôles »).
 
 | Qualité | Permissions, sur la seule délibération du jury |
 | --- | --- |
@@ -380,6 +380,7 @@ FIN
 - `permissionsJury(MEMBRE)` = `DOSSIER_CONSULTER`, `DOSSIER_STATUER`.
 - `permissionsJury(PRESIDENT)` = celles du membre, plus `DELIB_VALIDER`, `PV_GENERER`, `REOUVERTURE_AUTORISER` et `STATS_CONSULTER` (matrice du cahier d'analyse, §3.5 ; *décidé le 04/12/2026*, voir section 3).
 - Ces droits ne valent que pour la délibération du jury.
+- Implémentation (décision 0020) : `QualiteJury.accorde(permission)` ; M7 implémente le port `AppartenanceJury` (qualité d'un utilisateur dans le jury d'une délibération), M1 ne dépend pas de M7. Si `REFUS_ACCES` ne peut pas être écrit, le refus reste 403.
 - Le refus est journalisé **même si la transaction est annulée** : journal dans une transaction séparée (`REQUIRES_NEW`) **[Proposition]**.
 
 ## 9. API REST [Proposition]

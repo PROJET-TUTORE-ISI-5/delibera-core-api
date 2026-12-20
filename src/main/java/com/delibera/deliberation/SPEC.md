@@ -95,6 +95,7 @@ stateDiagram-v2
 - **Préconditions** : la délibération existe et n'est pas clôturée.
 - **Scénario** : l'administrateur choisit **exactement un président** et **au moins un membre** parmi les comptes actifs de l'école. Le système enregistre la composition, la journalise et avertit les personnes désignées par courriel (M10).
 - **Refus** : aucun président, ou plusieurs ; délibération clôturée (la composition ne change plus, sauf réouverture).
+- **Implémentation** (lot 2, décision 0020) : la composition est remplacée en entier (`PUT .../jury`) ; une personne déjà désignée garde sa date. Seules les personnes nouvellement désignées, ou dont la qualité change, reçoivent le courriel `DESIGNATION_JURY`. Refus : `JURY_INVALIDE` (422).
 - La composition figure sur le PV.
 
 ### CU05 – Examiner les cas critiques
@@ -405,3 +406,7 @@ Les questions 1 à 5 sont tranchées par la décision 0019 :
 3. ~~Décision en lot (BF12) ?~~ Le jury confirme d'un coup les propositions sélectionnées, avec un motif commun, jamais un dossier `A_DELIBERER`. Les propositions hors `A_DELIBERER` valent décision à la clôture.
 4. ~~Dépendances M7 ↔ M8 ?~~ M7 clôture sans PV et prépare un `record` des données du PV, que M8 utilisera. Le jury est contrôlé par M1 (A8, `permissionsJury`) à partir des membres de M7.
 5. ~~Plusieurs délibérations par niveau ?~~ Non : une par année et par niveau ; filtre par filière.
+
+Nouvelle question (lot 2) :
+
+6. Retirer du jury une personne qui a déjà statué sur un dossier (lot 3) : refuser, ou la retirer en gardant ses décisions ? Proposition : refuser (`JURY_INVALIDE`) pour garder le lien entre la décision et son auteur.
