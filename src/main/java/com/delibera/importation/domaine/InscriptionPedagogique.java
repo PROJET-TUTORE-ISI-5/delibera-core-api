@@ -37,7 +37,11 @@ public class InscriptionPedagogique extends EntiteEcole {
   @Column(nullable = false, length = 10)
   private MotifInscriptionEC motif;
 
-  /** Dette rattrapée (M6) ; sans clé étrangère tant que M6 n'existe pas (décision 0010). */
+  /**
+   * Dette reprise (M6), pour le motif {@code DETTE} : rattachée à l'import, ou à la
+   * pré-délibération si la dette est connue plus tard ; nulle pour une dette d'avant Delibera
+   * (décisions 0017, 0024).
+   */
   @Column(name = "dette_id")
   private Long detteId;
 
@@ -109,6 +113,19 @@ public class InscriptionPedagogique extends EntiteEcole {
 
   public MotifInscriptionEC getMotif() {
     return motif;
+  }
+
+  /**
+   * Rattache cette reprise à sa dette (décision 0024).
+   *
+   * @throws IllegalStateException motif {@code NORMAL}, ou déjà rattachée à une autre dette
+   */
+  public void rattacherDette(Long dette) {
+    if (motif != MotifInscriptionEC.DETTE
+        || (detteId != null && !detteId.equals(dette))) {
+      throw new IllegalStateException("Rattachement de dette incohérent.");
+    }
+    this.detteId = Objects.requireNonNull(dette, "dette");
   }
 
   public Long getDetteId() {

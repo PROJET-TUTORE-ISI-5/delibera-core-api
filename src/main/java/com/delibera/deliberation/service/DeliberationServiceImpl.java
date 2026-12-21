@@ -20,9 +20,11 @@ import com.delibera.deliberation.repository.DecisionJuryRepository;
 import com.delibera.deliberation.repository.DeliberationRepository;
 import com.delibera.deliberation.repository.RelevementNoteRepository;
 import com.delibera.deliberation.service.RapportPreDeliberation.EtudiantSansRegle;
+import com.delibera.deliberation.service.RapportPreDeliberation.RepriseSansDette;
 import com.delibera.importation.domaine.AcquisEC;
 import com.delibera.importation.domaine.InscriptionAnnuelle;
 import com.delibera.importation.domaine.InscriptionPedagogique;
+import com.delibera.importation.domaine.MotifInscriptionEC;
 import com.delibera.importation.domaine.Note;
 import com.delibera.importation.service.InscriptionService;
 import com.delibera.referentiel.domaine.AnneeAcademique;
@@ -197,6 +199,26 @@ class DeliberationServiceImpl implements DeliberationService {
             n -> n.getInscriptionPedagogique().getInscriptionAnnuelle().getId()));
     Map<Long, List<Dette>> dettesPar = d.calcul().dettesAnterieures(deliberation,
         inscrites.stream().map(ia -> ia.getEtudiant().getId()).toList());
+    // Reprises encore sans lien : rattachées à la dette ouverte du même EC (décision 0024)
+    int rattachees = 0;
+    List<RepriseSansDette> sansDette = new ArrayList<>();
+    for (InscriptionPedagogique ip : pedagogiques) {
+      if (ip.getMotif() != MotifInscriptionEC.DETTE || ip.getDetteId() != null) {
+        continue;
+      }
+      InscriptionAnnuelle ia = ip.getInscriptionAnnuelle();
+      Long ec = ip.getEnseignement().getEc().getId();
+      Optional<Dette> dette = dettesPar.getOrDefault(ia.getEtudiant().getId(), List.of())
+          .stream().filter(x -> x.getEc().getId().equals(ec)).findFirst();
+      if (dette.isPresent()) {
+        ip.rattacherDette(dette.get().getId());
+        rattachees++;
+      } else {
+        sansDette.add(new RepriseSansDette(ia.getId(), ia.getEtudiant().getMatricule(),
+            ia.getEtudiant().getNom(), ia.getEtudiant().getPrenom(),
+            ip.getEnseignement().getEc().getCodeEC()));
+      }
+    }
     Map<Long, List<AcquisEC>> acquisPar = CalculSituations.anterieurs(deliberation,
             d.inscriptions().acquis(inscrites.stream().map(ia -> ia.getEtudiant().getId())
                 .toList()))
@@ -241,6 +263,8 @@ class DeliberationServiceImpl implements DeliberationService {
     apres.put("parEtat", parEtat);
     apres.put("incompletes", incompletes);
     apres.put("sansRegle", sansRegle.size());
+    apres.put("reprisesRattachees", rattachees);
+    apres.put("reprisesSansDette", sansDette.size());
     apres.put("parametresVersion", deliberation.getParametres().getVersion());
     apres.put("regles", deliberation.getRegles().stream()
         .map(r -> r.getCode() + " v" + r.getVersion()).toList());
@@ -248,7 +272,8 @@ class DeliberationServiceImpl implements DeliberationService {
         niveau.getCode() + " " + deliberation.getAnnee().getCode() + " : " + calculees
             + " situations, " + sansRegle.size() + " sans règle",
         null, null, apres);
-    return new RapportPreDeliberation(calculees, parEtat, incompletes, sansRegle, figee);
+    return new RapportPreDeliberation(calculees, parEtat, incompletes, sansRegle, figee,
+        rattachees, sansDette);
   }
 
   @Override

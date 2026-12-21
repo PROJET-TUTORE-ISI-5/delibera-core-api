@@ -550,28 +550,19 @@ class DeliberationIntegrationTest {
 
   @Test
   void lesDettesDeLaDerniereDeliberationClotureeSontReportees() throws Exception {
-    // Année précédente, clôturée : Bruno doit encore EC-MATH0 (3 crédits)
-    AnneeAcademique precedente = persister(new AnneeAcademique("2025-2026",
-        LocalDate.of(2025, 10, 1), LocalDate.of(2026, 7, 31)));
-    Etudiant bruno = em.createQuery("select e from Etudiant e where e.matricule = 'ETU-0002'",
-        Etudiant.class).getSingleResult();
-    InscriptionAnnuelle avant = persister(new InscriptionAnnuelle(bruno, precedente,
-        new Placement(ing1, regle.getFiliere(), null, null), StatutInscription.NOUVEAU, null,
-        null));
     EC maths = persister(new EC("EC-MATH0", "Mathématiques"));
-    Deliberation close = new Deliberation(precedente, ing1);
-    close.figer(em.createQuery("select p from ParametreDeliberation p",
-        ParametreDeliberation.class).getSingleResult(), List.of(regle));
-    close.marquerPreDeliberee(LocalDateTime.of(2026, 7, 1, 9, 0));
-    Utilisateur ancien = utilisateurs.save(sansRole("ancien@dlb.test", "Ancien"));
-    Utilisateur assesseur = utilisateurs.save(sansRole("assesseur@dlb.test", "Assesseur"));
-    close.constituerJury(ancien.getId(), List.of(assesseur.getId()), LocalDate.of(2026, 7, 1));
-    close.ouvrirSeance(LocalDateTime.of(2026, 7, 2, 9, 0));
-    close.cloturer(LocalDateTime.of(2026, 7, 2, 12, 0));
-    persister(close);
-    situations.enregistrer(close.getId(), new SituationAcademique(avant, List.of(),
-            List.of(new Dette(maths, 3, ing1, precedente)), 0, 0, null),
-        new PropositionDecision(EtatDecision.ADMIS, "Admis avec dette", regle, List.of()));
+    AnneeAcademique a2024 = persister(new AnneeAcademique("2024-2025",
+        LocalDate.of(2024, 10, 1), LocalDate.of(2025, 7, 31)));
+    AnneeAcademique a2025 = persister(new AnneeAcademique("2025-2026",
+        LocalDate.of(2025, 10, 1), LocalDate.of(2026, 7, 31)));
+    // 2024-2025 : Alice doit EC-MATH0 ; 2025-2026 : Alice n'a plus de dette, Bruno doit EC-MATH0
+    Deliberation d2024 = clotureeAnterieure(a2024, ing1);
+    situationAnterieure(d2024, inscriptionAnterieure("ETU-0001", a2024, ing1),
+        new Dette(maths, 3, ing1, a2024));
+    Deliberation d2025 = clotureeAnterieure(a2025, ing1);
+    situationAnterieure(d2025, inscriptionAnterieure("ETU-0001", a2025, ing1));
+    situationAnterieure(d2025, inscriptionAnterieure("ETU-0002", a2025, ing1),
+        new Dette(maths, 3, ing1, a2025));
     em.flush();
 
     Long id = lireId(creer(gestionnaire).andReturn().getResponse().getContentAsString());
@@ -585,9 +576,116 @@ class DeliberationIntegrationTest {
             x -> x.get("anneeOrigine").asText())
         .containsExactlyInAnyOrder(tuple("EC-PROG1", "2026-2027"),
             tuple("EC-MATH0", "2025-2026"));
+    // La dette de 2024-2025 est remboursée : la délibération de 2025-2026 n'en a plus
     JsonNode alice = lireJson(mockMvc.perform(get("/api/v1/situations/"
         + situation(id, "ETU-0001").get("id").asLong()).with(jeton(gestionnaire))));
     assertThat(alice.get("dettes")).isEmpty();
+  }
+
+  @Test
+  void laPreDeliberationRattacheLesReprisesASaDette() throws Exception {
+    // ING2 : David reprend EC-PROG1, dû depuis 2025-2026 ; Emma le reprend sans historique
+    ContexteEcole.definir(ecole);
+    Niveau ing2 = persister(new Niveau("ING2", 2, "Ingénieur 2", false, ing1.getCycle()));
+    Filiere t2 = persister(new Filiere("T2", "Tronc commun 2", ing1.getCycle(),
+        List.of(ing2)));
+    EC prog = em.createQuery("select e from EC e where e.codeEC = 'EC-PROG1'", EC.class)
+        .getSingleResult();
+    AnneeAcademique a2025 = persister(new AnneeAcademique("2025-2026",
+        LocalDate.of(2025, 10, 1), LocalDate.of(2026, 7, 31)));
+    Etudiant david = persister(new Etudiant("ETU-0004", "Exemple", "David", null));
+    Etudiant emma = persister(new Etudiant("ETU-0005", "Exemple", "Emma", null));
+    InscriptionAnnuelle davidAvant = persister(new InscriptionAnnuelle(david, a2025,
+        new Placement(ing1, regle.getFiliere(), null, null), StatutInscription.NOUVEAU, null,
+        null));
+    Deliberation d2025 = clotureeAnterieure(a2025, ing1);
+    situationAnterieure(d2025, davidAvant, new Dette(prog, 3, ing1, a2025));
+    InscriptionPedagogique repriseDavid = reprise(david, ing2, t2, "EC-PROG1", "14");
+    InscriptionPedagogique repriseEmma = reprise(emma, ing2, t2, "EC-PROG1", "9");
+    ReglePassage r2 = new ReglePassage("ING2-T2", "Passage ING2", ing2, t2, null,
+        LocalDate.of(2026, 10, 1), OperateurLogique.ET, List.of(new ConditionRegle(1,
+            VariableRegle.CREDITS_ANNUELS, OperateurComparaison.SUP_EGAL, BigDecimal.ONE,
+            false, null, null, null)));
+    r2.activer(LocalDateTime.of(2026, 10, 1, 8, 0));
+    persister(r2);
+    em.flush();
+    assertThat(repriseDavid.getDetteId()).isNull();
+
+    Long id = lireId(mockMvc.perform(post("/api/v1/deliberations").with(jeton(gestionnaire))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"anneeId\":" + annee.getId() + ",\"niveauId\":" + ing2.getId() + "}"))
+        .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+    lancer(id, gestionnaire)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.reprisesRattachees").value(1))
+        .andExpect(jsonPath("$.reprisesSansDette[0].matricule").value("ETU-0005"))
+        .andExpect(jsonPath("$.reprisesSansDette[0].ec").value("EC-PROG1"));
+
+    ContexteEcole.definir(ecole);
+    em.flush();
+    em.clear();
+    Long dette = em.createQuery("select d.id from Dette d where d.situation.deliberationId = "
+        + d2025.getId(), Long.class).getSingleResult();
+    assertThat(em.find(InscriptionPedagogique.class, repriseDavid.getId()).getDetteId())
+        .isEqualTo(dette);
+    assertThat(em.find(InscriptionPedagogique.class, repriseEmma.getId()).getDetteId())
+        .isNull();
+    // La reprise validée rembourse la dette : elle n'est pas reportée
+    JsonNode dossier = lireJson(mockMvc.perform(get("/api/v1/situations/"
+        + situation(id, "ETU-0004").get("id").asLong()).with(jeton(gestionnaire))));
+    assertThat(dossier.get("dettes")).isEmpty();
+  }
+
+  /** Délibération clôturée d'une année antérieure, construite sans passer par l'API. */
+  private Deliberation clotureeAnterieure(AnneeAcademique anneeAnterieure, Niveau niveau) {
+    ContexteEcole.definir(ecole);
+    LocalDateTime fin = anneeAnterieure.getDateFin().atTime(9, 0);
+    Deliberation close = new Deliberation(anneeAnterieure, niveau);
+    close.figer(em.createQuery("select p from ParametreDeliberation p",
+        ParametreDeliberation.class).getSingleResult(), List.of(regle));
+    close.marquerPreDeliberee(fin.minusDays(2));
+    String suffixe = anneeAnterieure.getCode() + "." + niveau.getCode();
+    Utilisateur president = utilisateurs.save(sansRole("p" + suffixe + "@dlb.test", "Paul"));
+    Utilisateur membre = utilisateurs.save(sansRole("m" + suffixe + "@dlb.test", "Mia"));
+    close.constituerJury(president.getId(), List.of(membre.getId()),
+        fin.toLocalDate().minusDays(2));
+    close.ouvrirSeance(fin.minusDays(1));
+    close.cloturer(fin);
+    return persister(close);
+  }
+
+  private InscriptionAnnuelle inscriptionAnterieure(String matricule,
+      AnneeAcademique anneeAnterieure, Niveau niveau) {
+    Etudiant etudiant = em.createQuery("select e from Etudiant e where e.matricule = :m",
+        Etudiant.class).setParameter("m", matricule).getSingleResult();
+    return persister(new InscriptionAnnuelle(etudiant, anneeAnterieure,
+        new Placement(niveau, regle.getFiliere(), null, null), StatutInscription.NOUVEAU, null,
+        null));
+  }
+
+  private void situationAnterieure(Deliberation close, InscriptionAnnuelle ia,
+      Dette... dettes) {
+    situations.enregistrer(close.getId(), new SituationAcademique(ia, List.of(),
+            List.of(dettes), 0, 0, null),
+        new PropositionDecision(EtatDecision.ADMIS, "Admis", regle, List.of()));
+  }
+
+  /** Inscription de l'année en ING2, avec la reprise d'un EC d'ING1 et sa note. */
+  private InscriptionPedagogique reprise(Etudiant etudiant, Niveau niveau, Filiere filiere,
+      String codeEC, String note) {
+    InscriptionAnnuelle ia = persister(new InscriptionAnnuelle(etudiant, annee,
+        new Placement(niveau, filiere, null, null), StatutInscription.NOUVEAU, null, null));
+    Enseignement e = em.createQuery("select e from Enseignement e where e.ec.codeEC = :c",
+        Enseignement.class).setParameter("c", codeEC).getSingleResult();
+    InscriptionPedagogique ip = persister(new InscriptionPedagogique(ia, e,
+        MotifInscriptionEC.DETTE, null));
+    SessionEvaluation normale = em.createQuery("select s from SessionEvaluation s",
+        SessionEvaluation.class).getSingleResult();
+    Evaluation ev = persister(new Evaluation(e.getTypesEvaluation().getFirst(), normale,
+        "SN " + codeEC + " " + etudiant.getMatricule(), null));
+    persister(new Note(ip, ev, new BigDecimal(note), StatutNote.PRESENT, OrigineNote.IMPORT,
+        LocalDateTime.of(2027, 1, 25, 10, 0), null));
+    return ip;
   }
 
   // --- Réclamations et réouverture (lot 5) ---
