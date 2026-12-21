@@ -17,7 +17,8 @@ import java.util.Objects;
 
 /**
  * EC acquis par un étudiant, au titre d'une année (SPEC M5, section 6). Un EC n'est crédité
- * qu'une fois par étudiant (T10, contrainte en base). Un acquis n'est jamais modifié.
+ * qu'une fois par étudiant (T10, contrainte en base). Un acquis n'est jamais modifié ; seul un
+ * acquis accordé par une délibération peut être retiré par une nouvelle clôture (décision 0023).
  */
 @Entity
 @Table(name = "acquis_ec")
@@ -51,7 +52,23 @@ public class AcquisEC extends EntiteEcole {
   @Column(name = "import_fichier_id", updatable = false)
   private Long importId;
 
+  /**
+   * Délibération (M7) qui a accordé l'acquis ; nul pour une autre origine. Une nouvelle clôture,
+   * après réouverture, aligne ces acquis sur les situations en vigueur (décision 0023).
+   */
+  @Column(name = "deliberation_id", updatable = false)
+  private Long deliberationId;
+
   protected AcquisEC() {}
+
+  /** Acquis accordé par la clôture d'une délibération (M7). */
+  public static AcquisEC deLaDeliberation(Etudiant etudiant, EC ec, AnneeAcademique annee,
+      int credits, LocalDate date, Long deliberationId) {
+    AcquisEC acquis = new AcquisEC(etudiant, ec, annee, credits, OrigineAcquis.DELIBERATION,
+        date, null);
+    acquis.deliberationId = Objects.requireNonNull(deliberationId, "deliberationId");
+    return acquis;
+  }
 
   /**
    * @throws RegleMetierException {@code CREDITS_INVALIDES} si les crédits ne sont pas positifs
@@ -69,6 +86,10 @@ public class AcquisEC extends EntiteEcole {
     this.origine = Objects.requireNonNull(origine, "origine");
     this.dateAcquisition = Objects.requireNonNull(dateAcquisition, "dateAcquisition");
     this.importId = importId;
+  }
+
+  public Long getDeliberationId() {
+    return deliberationId;
   }
 
   public Etudiant getEtudiant() {

@@ -83,6 +83,7 @@ final class CatalogueActions {
     deliberation("RESULTATS_PUBLIES", "Résultats publiés");
     deliberation("REOUVERTURE_DEMANDEE", "Réouverture demandée");
     deliberation("REOUVERTURE", "Réouverture autorisée");
+    deliberation("RECALCUL_SITUATION", "Dossier recalculé");
     autre("RECLAMATION_ENREGISTREE", "Réclamation enregistrée");
     autre("RECLAMATION_CLOTUREE", "Réclamation close");
     // M8 – Documents ; M9 – Audit ; M10 – Notifications

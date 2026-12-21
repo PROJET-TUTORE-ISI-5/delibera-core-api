@@ -11,14 +11,15 @@ import com.delibera.commun.erreur.RessourceIntrouvableException;
 import com.delibera.deliberation.domaine.DecisionJury;
 import com.delibera.deliberation.domaine.Deliberation;
 import com.delibera.deliberation.domaine.MembreJury;
+import com.delibera.deliberation.domaine.Reclamation;
 import com.delibera.deliberation.domaine.RelevementNote;
 import com.delibera.deliberation.repository.DecisionJuryRepository;
 import com.delibera.deliberation.repository.DeliberationRepository;
+import com.delibera.deliberation.repository.ReclamationRepository;
 import com.delibera.deliberation.repository.RelevementNoteRepository;
 import com.delibera.importation.domaine.AcquisEC;
 import com.delibera.importation.domaine.Etudiant;
 import com.delibera.importation.domaine.InscriptionAnnuelle;
-import com.delibera.importation.domaine.OrigineAcquis;
 import com.delibera.importation.service.InscriptionService;
 import com.delibera.regles.domaine.ConditionRegle;
 import com.delibera.regles.domaine.ReglePassage;
@@ -60,7 +61,7 @@ class ClotureServiceImpl implements ClotureService {
   record Dependances(DeliberationRepository deliberations, SituationService situations,
       InscriptionService inscriptions, DecisionJuryRepository decisions,
       RelevementNoteRepository relevements, ControleAccesService acces, ComptesJury comptes,
-      DesignationsJury designations, AuditService audit) {}
+      DesignationsJury designations, AuditService audit, ReclamationRepository reclamations) {}
 
   /** État de la délibération lu en une fois : inscrits, situations en vigueur, décisions. */
   private record Etat(List<InscriptionAnnuelle> inscrites, List<SituationAcademique> situations,
@@ -79,9 +80,9 @@ class ClotureServiceImpl implements ClotureService {
   ClotureServiceImpl(DeliberationRepository deliberations, SituationService situations,
       InscriptionService inscriptions, DecisionJuryRepository decisions,
       RelevementNoteRepository relevements, ControleAccesService acces, ComptesJury comptes,
-      DesignationsJury designations, AuditService audit) {
+      DesignationsJury designations, AuditService audit, ReclamationRepository reclamations) {
     this(new Dependances(deliberations, situations, inscriptions, decisions, relevements, acces,
-        comptes, designations, audit), Clock.systemUTC());
+        comptes, designations, audit, reclamations), Clock.systemUTC());
   }
 
   ClotureServiceImpl(Dependances dependances, Clock horloge) {
@@ -117,10 +118,13 @@ class ClotureServiceImpl implements ClotureService {
     apres.put("statut", deliberation.getStatut());
     apres.put("resultats", synthese.parResultat());
     apres.put("acquis", acquis[0]);
+    apres.put("acquisRetires", acquis[2]);
     d.audit().journaliser("DELIBERATION_CLOTUREE", "Deliberation", deliberation.getId(),
         deliberation.getId(), "Clôture : " + synthese.situations() + " situation(s), "
-            + acquis[0] + " acquis enregistré(s)", null, null, apres);
-    return new RapportCloture(deliberation.getId(), maintenant, synthese, acquis[0], acquis[1]);
+            + acquis[0] + " acquis enregistré(s), " + acquis[2] + " retiré(s)", null, null,
+        apres);
+    return new RapportCloture(deliberation.getId(), maintenant, synthese, acquis[0], acquis[1],
+        acquis[2]);
   }
 
   @Override
@@ -186,37 +190,58 @@ class ClotureServiceImpl implements ClotureService {
   }
 
   /**
-   * Acquis des EC validés dans les situations en vigueur (origine DELIBERATION) ; un EC déjà
-   * acquis par l'étudiant n'est pas enregistré une seconde fois (un acquis par étudiant et par
-   * EC).
+   * Aligne les acquis accordés par cette délibération sur les EC validés des situations en
+   * vigueur (décision 0023) : ajoute les nouveaux, retire ceux qu'une nouvelle clôture après
+   * réouverture ne confirme plus. Un EC déjà acquis autrement (année antérieure, équivalence)
+   * n'est pas enregistré une seconde fois (un acquis par étudiant et par EC).
    *
-   * @return nombre d'acquis enregistrés, nombre d'EC déjà acquis
+   * @return acquis enregistrés, EC déjà acquis autrement, acquis retirés
    */
   private int[] enregistrerAcquis(Deliberation deliberation, Etat etat) {
-    List<Long> etudiants = etat.situations().stream()
-        .map(s -> s.getInscriptionAnnuelle().getEtudiant().getId()).toList();
-    Set<String> existants = new HashSet<>();
-    d.inscriptions().acquis(etudiants).forEach(a -> existants.add(
-        a.getEtudiant().getId() + ":" + a.getEc().getId()));
-    LocalDate date = d.designations().aujourdhui();
-    List<AcquisEC> nouveaux = new ArrayList<>();
-    int deja = 0;
+    Map<String, AcquisEC> accordes = new HashMap<>();
+    d.inscriptions().acquisDeLaDeliberation(deliberation.getId()).forEach(a -> accordes.put(
+        cle(a.getEtudiant().getId(), a.getEc().getId()), a));
+    Map<String, ResultatEC> valides = new LinkedHashMap<>();
+    Map<String, Etudiant> etudiants = new HashMap<>();
     for (SituationAcademique s : etat.situations()) {
       Etudiant etudiant = s.getInscriptionAnnuelle().getEtudiant();
       for (ResultatEC r : s.getResultatsEC()) {
-        if (!r.isValide() || r.getCreditsAcquis() <= 0) {
-          continue;
+        if (r.isValide() && r.getCreditsAcquis() > 0) {
+          String cle = cle(etudiant.getId(), r.getEc().getId());
+          valides.put(cle, r);
+          etudiants.put(cle, etudiant);
         }
-        if (!existants.add(etudiant.getId() + ":" + r.getEc().getId())) {
-          deja++;
-          continue;
-        }
-        nouveaux.add(new AcquisEC(etudiant, r.getEc(), deliberation.getAnnee(),
-            r.getCreditsAcquis(), OrigineAcquis.DELIBERATION, date, null));
       }
     }
+    List<AcquisEC> retires = accordes.entrySet().stream()
+        .filter(x -> !valides.containsKey(x.getKey())).map(Map.Entry::getValue).toList();
+    d.inscriptions().retirerAcquis(retires);
+
+    Set<String> existants = new HashSet<>();
+    d.inscriptions().acquis(etat.situations().stream()
+            .map(s -> s.getInscriptionAnnuelle().getEtudiant().getId()).toList())
+        .forEach(a -> existants.add(cle(a.getEtudiant().getId(), a.getEc().getId())));
+    LocalDate date = d.designations().aujourdhui();
+    List<AcquisEC> nouveaux = new ArrayList<>();
+    int autrement = 0;
+    for (Map.Entry<String, ResultatEC> v : valides.entrySet()) {
+      if (accordes.containsKey(v.getKey())) {
+        continue;
+      }
+      if (existants.contains(v.getKey())) {
+        autrement++;
+        continue;
+      }
+      ResultatEC r = v.getValue();
+      nouveaux.add(AcquisEC.deLaDeliberation(etudiants.get(v.getKey()), r.getEc(),
+          deliberation.getAnnee(), r.getCreditsAcquis(), date, deliberation.getId()));
+    }
     d.inscriptions().enregistrerAcquis(nouveaux);
-    return new int[] {nouveaux.size(), deja};
+    return new int[] {nouveaux.size(), autrement, retires.size()};
+  }
+
+  private static String cle(Long etudiantId, Long ecId) {
+    return etudiantId + ":" + ecId;
   }
 
   // --- Données du PV ---
@@ -269,7 +294,22 @@ class ClotureServiceImpl implements ClotureService {
         deliberation.getParametres() == null ? 0 : deliberation.getParametres().getVersion(),
         deliberation.getRegles().stream().map(ClotureServiceImpl::regle).toList(), jury,
         synthese, resultats, decisions,
-        relevements.stream().map(r -> relevement(r, noms)).toList());
+        relevements.stream().map(r -> relevement(r, noms)).toList(), reouvertures(deliberation));
+  }
+
+  private List<DonneesPV.Reouverture> reouvertures(Deliberation deliberation) {
+    List<Reclamation> rouvertes = d.reclamations().deLaDeliberation(deliberation.getId())
+        .stream().filter(r -> r.getDateReouverture() != null)
+        .sorted(Comparator.comparing(Reclamation::getDateReouverture)).toList();
+    Map<Long, String> noms = new HashMap<>();
+    if (!rouvertes.isEmpty()) {
+      d.comptes().comptes(rouvertes.stream().map(Reclamation::getAutoriseePar).distinct()
+          .toList()).forEach((id, c) -> noms.put(id, c.nomComplet()));
+    }
+    return rouvertes.stream().map(r -> new DonneesPV.Reouverture(r.getDateReouverture(),
+        noms.get(r.getAutoriseePar()), r.getNumero(),
+        r.getInscriptionAnnuelle().getEtudiant().getMatricule(), r.getMotifReouverture()))
+        .toList();
   }
 
   private static DonneesPV.Regle regle(ReglePassage r) {

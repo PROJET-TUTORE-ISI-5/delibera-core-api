@@ -30,7 +30,8 @@ public record DonneesPV(
     @Schema(description = "Résultats retenus, par ordre alphabétique") List<Resultat>
         resultats,
     @Schema(description = "Annexe : décisions du jury") List<Decision> decisions,
-    @Schema(description = "Annexe : relèvements de notes") List<Relevement> relevements) {
+    @Schema(description = "Annexe : relèvements de notes") List<Relevement> relevements,
+    @Schema(description = "Annexe : réouvertures (CU14)") List<Reouverture> reouvertures) {
 
   /** Règle figée appliquée, avec ses conditions lisibles (seuil et seuil limite). */
   public record Regle(String code, int version, String libelle, String filiere,
@@ -51,6 +52,10 @@ public record DonneesPV(
   public record Decision(String matricule, String nom, String prenom, EtatDecision proposition,
       EtatDecision decision, String motif, List<String> uesExigees, String auteur,
       LocalDateTime date) {}
+
+  /** Réouverture autorisée par le président, sur une réclamation. */
+  public record Reouverture(LocalDateTime date, String autoriseePar, String reclamation,
+      String matricule, String motif) {}
 
   /** Relèvement d'une note. */
   public record Relevement(String matricule, String nom, String prenom, String ec,

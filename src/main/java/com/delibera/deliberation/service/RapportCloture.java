@@ -10,5 +10,7 @@ public record RapportCloture(
     LocalDateTime dateCloture,
     @Schema(description = "Synthèse au moment de la clôture") SyntheseDeliberation synthese,
     @Schema(description = "Acquis enregistrés (origine DELIBERATION)") int acquisEnregistres,
-    @Schema(description = "EC déjà acquis par l'étudiant, non enregistrés à nouveau")
-        int acquisExistants) {}
+    @Schema(description = "EC déjà acquis autrement (année antérieure, équivalence), non "
+        + "enregistrés à nouveau") int acquisExistants,
+    @Schema(description = "Acquis d'une clôture précédente que cette clôture ne confirme plus, "
+        + "retirés (après réouverture, décision 0023)") int acquisRetires) {}

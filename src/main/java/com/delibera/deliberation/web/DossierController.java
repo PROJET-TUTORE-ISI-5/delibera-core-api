@@ -195,6 +195,50 @@ class DossierController {
       @Schema(description = "Motif commun", example = "Propositions conformes au règlement")
           String motif) {}
 
+  @Operation(
+      summary = "Recalculer un dossier",
+      description = "Pendant une réouverture, après l'import d'une note corrigée (M5) : "
+          + "nouvelle version de la situation avec les notes actuelles, les "
+          + "relèvements et la règle figée ; le jury statue ensuite sur sa "
+          + "proposition. Membre du jury (DOSSIER_STATUER) ou PREDELIB_LANCER ; motif"
+          + " obligatoire (décision 0023). Journal : RECALCUL_SITUATION.")
+  @ApiResponse(responseCode = "200", description = "Dossier de la nouvelle version",
+      content = @Content(schema = @Schema(implementation = DossierVue.class)))
+  @ApiResponse(responseCode = "400", description = "Champs obligatoires absents",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "401", description = "Jeton absent, invalide ou expiré",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "403", description = "Ni membre du jury ni PREDELIB_LANCER",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "404", description = "RESSOURCE_INTROUVABLE",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "409", description = "MODIFICATION_CONCURRENTE : la situation a "
+          + "changé ; recharger le dossier",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "422", description = "TRANSITION_INTERDITE (hors réouverture) ou "
+          + "MOTIF_OBLIGATOIRE",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @PostMapping("/situations/{situationId}/recalcul")
+  DossierVue recalculer(
+      @Parameter(description = "Identifiant de la situation en vigueur", example = "301")
+          @PathVariable Long situationId,
+      @Valid @RequestBody RecalculRequete requete) {
+    return service.recalculer(situationId, requete.motif(), requete.verrou());
+  }
+
+  @Schema(description = "Recalcul d'un dossier")
+  record RecalculRequete(
+      @Schema(description = "Motif", example = "Note d'examen corrigée et réimportée")
+          String motif,
+      @Schema(description = "Verrou de la situation lue", example = "0")
+          @NotNull(message = "Le verrou est obligatoire.") Integer verrou) {}
+
   @Schema(description = "Relèvement d'une note")
   record RelevementRequete(
       @Schema(description = "Nouvelle note sur 20", example = "10.00")

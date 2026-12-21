@@ -3,7 +3,7 @@
 ## Rôle
 Délibération d'une année et d'un niveau : création, pré-délibération (calcul de chaque situation par M6, versions figées des paramètres et des règles), jury, décisions et relèvements, validation, publication, réclamations et réouverture. La plateforme propose, le jury décide.
 
-Spécification : [`SPEC.md`](SPEC.md). Décisions : [`0017`](../../../../../../docs/decisions/0017-calcul-persistance-deliberation-et-dettes.md) (clé étrangère des situations, dettes), [`0018`](../../../../../../docs/decisions/0018-calcul-performance-pre-deliberation.md) (enregistrement par lots), [`0019`](../../../../../../docs/decisions/0019-deliberation-cycle-de-vie-et-acces.md) (séance, publication, décision en lot, clôture sans PV, une délibération par niveau, accès du jury), [`0020`](../../../../../../docs/decisions/0020-deliberation-jury-et-droits-de-jury.md) (jury, droits de jury dans A8, courriel de désignation), [`0021`](../../../../../../docs/decisions/0021-deliberation-decisions-et-relevements.md) (décisions, relèvements, concurrence), [`0022`](../../../../../../docs/decisions/0022-deliberation-cloture-et-publication.md) (validation, acquis, publication, données du PV, dettes antérieures).
+Spécification : [`SPEC.md`](SPEC.md). Décisions : [`0017`](../../../../../../docs/decisions/0017-calcul-persistance-deliberation-et-dettes.md) (clé étrangère des situations, dettes), [`0018`](../../../../../../docs/decisions/0018-calcul-performance-pre-deliberation.md) (enregistrement par lots), [`0019`](../../../../../../docs/decisions/0019-deliberation-cycle-de-vie-et-acces.md) (séance, publication, décision en lot, clôture sans PV, une délibération par niveau, accès du jury), [`0020`](../../../../../../docs/decisions/0020-deliberation-jury-et-droits-de-jury.md) (jury, droits de jury dans A8, courriel de désignation), [`0021`](../../../../../../docs/decisions/0021-deliberation-decisions-et-relevements.md) (décisions, relèvements, concurrence), [`0022`](../../../../../../docs/decisions/0022-deliberation-cloture-et-publication.md) (validation, acquis, publication, données du PV, dettes antérieures), [`0023`](../../../../../../docs/decisions/0023-deliberation-reclamations-et-reouverture.md) (réclamations, réouverture, recalcul, acquis réalignés).
 
 ## Fonctionnalités
 | Fonctionnalité | Cas d'utilisation | État | Branche |
@@ -12,7 +12,7 @@ Spécification : [`SPEC.md`](SPEC.md). Décisions : [`0017`](../../../../../../d
 | Lot 2 : jury (`MembreJury`), droits de jury (A8, `permissionsJury`), ouverture de la séance, courriel de désignation | CU17 | Terminée | feature/deliberation-jury |
 | Lot 3 : dossier d'un étudiant, décisions du jury, confirmation en lot, relèvements et recalcul | CU05, CU06 | Terminée | feature/deliberation-decisions |
 | Lot 4 : synthèse, validation, clôture, acquis, données du PV, publication, dettes antérieures | CU08 | Terminée | feature/deliberation-cloture |
-| Lot 5 : réclamations et réouverture | CU14 | À faire | |
+| Lot 5 : réclamations, réouverture, recalcul, nouvelle clôture | CU14 | Terminée | feature/deliberation-reclamations |
 
 ## Routes de l'API
 | Verbe | Route | Permission |
@@ -31,13 +31,21 @@ Spécification : [`SPEC.md`](SPEC.md). Décisions : [`0017`](../../../../../../d
 | GET | `/api/v1/deliberations/{id}/synthese` | `DOSSIER_CONSULTER` sur le niveau, ou membre du jury |
 | POST | `/api/v1/deliberations/{id}/validation` | `DELIB_VALIDER` (président du jury) |
 | POST | `/api/v1/deliberations/{id}/publication` | `PV_GENERER` |
-| GET | `/api/v1/deliberations/{id}/pv/donnees` | `PV_GENERER` |
+| GET | `/api/v1/deliberations/{id}/pv/donnees` (avec les réouvertures) | `PV_GENERER` |
+| GET | `/api/v1/deliberations/{id}/reclamations` | `RECLAMATION_TRAITER` ou `REOUVERTURE_AUTORISER` (président) |
+| POST | `/api/v1/deliberations/{id}/reclamations` (inscription, EC facultatif, objet, motif) | `RECLAMATION_TRAITER` |
+| POST | `/api/v1/reclamations/{id}/demande-reouverture` (motif) | `RECLAMATION_TRAITER` |
+| POST | `/api/v1/deliberations/{id}/reouverture` (réclamation, motif) | `REOUVERTURE_AUTORISER` (président du jury) |
+| POST | `/api/v1/reclamations/{id}/cloture` (ACCEPTEE ou REJETEE, issue) | `RECLAMATION_TRAITER` |
+| POST | `/api/v1/situations/{id}/recalcul` (motif, `verrou`) | Membre du jury (`DOSSIER_STATUER`) ou `PREDELIB_LANCER` |
 
 ## Modèle
-Migrations `V21__creer_table_deliberation.sql`, `V22__creer_table_membre_jury.sql` et `V23__creer_tables_decisions.sql`.
+Migrations `V21__creer_table_deliberation.sql`, `V22__creer_table_membre_jury.sql`, `V23__creer_tables_decisions.sql` et `V24__creer_table_reclamation.sql`.
 - **`Deliberation`** (`deliberation`, `EntiteEcole`) : année, niveau, `statut` (`StatutDeliberation`), jeu de paramètres figé, règles figées (`deliberation_regle`), dates de pré-délibération, de séance, de clôture et de publication, `verrou`. Une par année et par niveau (`uk_deliberation_annee_niveau`). Méthodes : `figer(parametres, regles)` (premier lancement seulement), `exigerLancable()`, `marquerPreDeliberee(date)`, `regleApplicable(filiere, specialite)` (A2 sur les règles figées), `estModifiable()`.
 - **`MembreJury`** (`membre_jury`) : délibération, compte désigné (`utilisateurId`, M1), `qualite` (`QualiteJury` de M1 : `PRESIDENT` ou `MEMBRE`), `dateDesignation`. `Deliberation.constituerJury(president, membres, date)` remplace la composition et rend les personnes à prévenir ; `estJuryConstitue()`, `membre(utilisateurId)`, `ouvrirSeance(date)`.
 - **`DecisionJury`** (`decision_jury`, une par proposition) : proposition, membre du jury, `etat`, `motif`, `dateDecision`, UE exigées (`decision_jury_ue`) ; `modifier(...)`, `estDifferenteDe(proposition)`.
+- **`Reclamation`** (`reclamation`) : numéro (`REC-<année>-<nnnn>`), délibération, inscription de l'étudiant, résultat d'EC contesté (facultatif), objet, motif, date de dépôt, `statut` (`StatutReclamation` : `RECUE`, `EN_INSTRUCTION`, `ACCEPTEE`, `REJETEE`, `HORS_DELAI`), issue, date de clôture, auteur ; demande de réouverture et autorisation (motif, date, auteur). Méthodes : `estDansLeDelai`, `demanderReouverture`, `autoriserReouverture` (rouvre la délibération), `cloturer`.
+- `Deliberation.rouvrir(date)` : `CLOTUREE` et publiée → `ROUVERTE`, `dateReouverture`.
 - **`RelevementNote`** (`relevement_note`) : délibération, résultat d'EC relevé (de sa version), inscription pédagogique, membre, ancienne et nouvelle valeur, motif, date.
 - V21 ajoute la clé étrangère `situation_academique.deliberation_id` → `deliberation` (décision 0017).
 
@@ -61,6 +69,8 @@ Migrations `V21__creer_table_deliberation.sql`, `V22__creer_table_membre_jury.sq
 - Publication : délibération clôturée, une fois (`TRANSITION_INTERDITE`) ; ouvre le délai de réclamation ; journal `RESULTATS_PUBLIES`. Une nouvelle clôture demande une nouvelle publication.
 - Données du PV (`DonneesPV`) : règles figées, jury, synthèse, résultats retenus par ordre alphabétique avec astérisque (décision différente ou relèvement), annexes des décisions et relèvements. M8 les mettra en page.
 - Dettes antérieures : celles de la situation en vigueur dans la plus récente délibération clôturée d'une année antérieure (A1, A4) ; M6 retire celles reprises ou acquises.
+- Réclamations (CU14, décision 0023) : saisies par le gestionnaire après la publication ; hors délai (publication + `delaiReclamationJours`), closes aussitôt `HORS_DELAI`. Réouverture demandée par le gestionnaire sur une réclamation reçue, autorisée par le président : `ROUVERTE`. Acceptée seulement après la réouverture et une nouvelle clôture ; rejetée à tout moment ; issue obligatoire.
+- Réouverture : le jury statue, relève ou recalcule (`POST /situations/{id}/recalcul`, après l'import d'une note corrigée) ; un recalcul ignore les acquis accordés par la délibération elle-même. La nouvelle clôture réaligne les acquis (ajout, retrait) et demande une nouvelle publication.
 - Séance : `PRE_DELIBEREE` → `EN_SEANCE` (`TRANSITION_INTERDITE` sinon), jury constitué (`JURY_INVALIDE`). Journal `SEANCE_OUVERTE`. La pré-délibération ne se relance plus ensuite.
 
 ## Tests
@@ -68,10 +78,11 @@ Migrations `V21__creer_table_deliberation.sql`, `V22__creer_table_membre_jury.sq
 - `DeliberationTest` : cycle de vie, versions figées, règles du jury, ouverture de la séance.
 - `DeliberationIntegrationTest` (lot 3) : dossier avec options et UE prioritaires ; relèvement refusé (hors jury, note plus basse, sans motif, EC validé) puis accepté (version 2 `ADMIS`, note d'origine intacte, version 1 consultable) ; décision refusée sur la version 1 (409), sans motif, en `SOUS_CONDITION` sans UE, puis acceptée ; verrou périmé (409) ; confirmation en lot ; membre qui a statué non retirable ; décision refusée avant la séance.
 - `DeliberationIntegrationTest` (lot 4) : synthèse et validation refusée (dossier à délibérer, inscrit sans situation, membre sans `DELIB_VALIDER`) ; clôture par le président (3 acquis, journal), décision et seconde validation refusées ensuite ; données du PV (403 sans `PV_GENERER`, ordre alphabétique, astérisque, annexe) ; publication unique ; dette d'une délibération clôturée de l'année précédente reportée.
+- `DeliberationIntegrationTest` (lot 5) : réclamation sur un EC, réouverture refusée sans demande et au membre, autorisée par le président ; acceptation refusée avant la nouvelle clôture ; notes corrigées puis recalcul (Bruno `ADMIS`, Alice à délibérer puis ajournée) ; nouvelle clôture (1 acquis ajouté, 1 retiré) ; réclamation acceptée, PV avec la réouverture ; réclamation refusée avant publication, close `HORS_DELAI` après le délai, 403 sans `RECLAMATION_TRAITER`.
 - `ControleAccesServiceImplTest` (M1) : droits de jury limités à la délibération, panne du journal.
 
 ## Reste à faire
 - `GET /api/v1/moi` : liste des jurys de l'utilisateur (toujours vide).
 - Rattachement des inscriptions `DETTE` importées (M5) à leur dette : lot séparé après M7 (décision 0022).
-- Génération du PV et des listes (M8) à partir de `DonneesPV`.
+- Génération du PV et des listes (M8) à partir de `DonneesPV`, et nouveau PV après réouverture.
 - Test de performance de la pré-délibération complète (500 étudiants) et diagnostic du regroupement JDBC (décision 0018).

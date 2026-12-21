@@ -11,6 +11,7 @@ import com.delibera.calcul.service.SituationCalculee;
 import com.delibera.calcul.service.SituationService;
 import com.delibera.deliberation.domaine.Deliberation;
 import com.delibera.deliberation.repository.DeliberationRepository;
+import com.delibera.importation.domaine.AcquisEC;
 import com.delibera.importation.domaine.InscriptionAnnuelle;
 import com.delibera.importation.domaine.InscriptionPedagogique;
 import com.delibera.importation.service.InscriptionService;
@@ -21,6 +22,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.Objects;
 import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Component;
@@ -71,9 +73,19 @@ class CalculSituations {
     return new DossierEtudiant(ia, pedagogiques,
         inscriptions.notesActives(pedagogiques.stream().map(InscriptionPedagogique::getId)
             .toList()),
-        inscriptions.acquis(List.of(etudiant)),
+        anterieurs(deliberation, inscriptions.acquis(List.of(etudiant))),
         dettesAnterieures(deliberation, List.of(etudiant)).getOrDefault(etudiant, List.of()),
         relevees);
+  }
+
+  /**
+   * Acquis à prendre en compte : tous, sauf ceux accordés par cette délibération à une clôture
+   * précédente. Recalculée après réouverture, la délibération les accorde de nouveau (ou non) :
+   * ils ne sont pas des acquis antérieurs (décision 0023).
+   */
+  static List<AcquisEC> anterieurs(Deliberation deliberation, List<AcquisEC> acquis) {
+    return acquis.stream()
+        .filter(a -> !Objects.equals(a.getDeliberationId(), deliberation.getId())).toList();
   }
 
   /**
