@@ -11,7 +11,10 @@ import com.delibera.deliberation.domaine.StatutDeliberation;
 import com.delibera.deliberation.service.ClotureService;
 import com.delibera.deliberation.service.DeliberationService;
 import com.delibera.deliberation.service.DonneesPV;
+import com.delibera.deliberation.service.DonneesReleve;
+import com.delibera.deliberation.service.DossierService;
 import com.delibera.deliberation.service.PorteeDeliberation;
+import com.delibera.deliberation.service.ResultatsDeliberation;
 import com.delibera.documents.domaine.ProcesVerbal;
 import com.delibera.documents.repository.ProcesVerbalRepository;
 import com.delibera.ecole.service.EcoleService;
@@ -50,6 +53,7 @@ class DocumentServiceImpl implements DocumentService {
 
   static final String PV_GENERER = "PV_GENERER";
   static final String DOSSIER_CONSULTER = "DOSSIER_CONSULTER";
+  static final String STATS_CONSULTER = "STATS_CONSULTER";
   static final String PV_DEJA_SIGNE = "PV_DEJA_SIGNE";
   static final String PV_ALTERE = "PV_ALTERE";
   static final String LISTE_INCONNUE = "LISTE_INCONNUE";
@@ -66,18 +70,20 @@ class DocumentServiceImpl implements DocumentService {
 
   /** Services appelés. */
   record Dependances(ProcesVerbalRepository pvs, DeliberationService deliberations,
-      ClotureService cloture, ControleAccesService acces, EcoleService ecoles,
-      ComptesJury comptes, AuditService audit, StockageDocuments stockage, RenduPdf rendu) {}
+      ClotureService cloture, DossierService dossiers, ControleAccesService acces,
+      EcoleService ecoles, ComptesJury comptes, AuditService audit, StockageDocuments stockage,
+      RenduPdf rendu) {}
 
   private final Dependances d;
   private final Clock horloge;
 
   @Autowired
   DocumentServiceImpl(ProcesVerbalRepository pvs, DeliberationService deliberations,
-      ClotureService cloture, ControleAccesService acces, EcoleService ecoles,
-      ComptesJury comptes, AuditService audit, StockageDocuments stockage, RenduPdf rendu) {
-    this(new Dependances(pvs, deliberations, cloture, acces, ecoles, comptes, audit, stockage,
-        rendu), Clock.systemUTC());
+      ClotureService cloture, DossierService dossiers, ControleAccesService acces,
+      EcoleService ecoles, ComptesJury comptes, AuditService audit, StockageDocuments stockage,
+      RenduPdf rendu) {
+    this(new Dependances(pvs, deliberations, cloture, dossiers, acces, ecoles, comptes, audit,
+        stockage, rendu), Clock.systemUTC());
   }
 
   DocumentServiceImpl(Dependances dependances, Clock horloge) {
@@ -250,7 +256,93 @@ class DocumentServiceImpl implements DocumentService {
     return new FichierDocument(nom, xlsx ? XLSX : PDF, octets);
   }
 
+  @Override
+  public FichierDocument releve(Long situationId, Integer version) {
+    DonneesReleve donnees = d.dossiers().donneesReleve(situationId, version);
+    Optional<ProcesVerbal> pv = d.pvs()
+        .findByDeliberationIdOrderByVersionDesc(donnees.deliberationId()).stream()
+        .filter(ProcesVerbal::estSigne).findFirst();
+    Optional<InfosEcole> ecole = ecole();
+    FormatsDocument formats = new FormatsDocument(zone(ecole));
+    Map<String, Object> variables = new HashMap<>();
+    variables.put("r", donnees);
+    variables.put("ecole", ecole.orElse(null));
+    variables.put("pv", pv.map(p -> "PV n° " + p.getNumero() + ", version " + p.getVersion()
+        + ", signé le " + formats.jour(p.getDateSignature())).orElse("PV non signé"));
+    variables.put("provisoire", donnees.statut() != StatutDeliberation.CLOTUREE);
+    variables.put("totaux", donnees.semestres().stream()
+        .map(s -> TotauxReleve.de(s.ues())).toList());
+    variables.put("annee", TotauxReleve.annee(donnees.semestres()));
+    variables.put("dateGeneration", LocalDateTime.now(horloge));
+    variables.put("f", formats);
+    variables.put("libelles", LIBELLES);
+    variables.put("resultatsUE", RESULTATS_UE);
+    byte[] pdf = d.rendu().pdf(RenduPdf.modele("releve",
+        ecole.map(InfosEcole::sigle).orElse(null)), variables);
+    return new FichierDocument("releve-" + donnees.matricule() + "-" + donnees.annee() + "-v"
+        + donnees.version() + ".pdf", PDF, pdf);
+  }
+
+  @Override
+  public Statistiques statistiques(Long anneeId, Long niveauId, Long filiereId) {
+    return CalculStatistiques.calculer(accessibles(anneeId, niveauId), filiereId);
+  }
+
+  @Override
+  @Transactional
+  public FichierDocument exporterStatistiques(Long anneeId, Long niveauId, Long filiereId) {
+    List<ResultatsDeliberation> deliberations = accessibles(anneeId, niveauId);
+    Statistiques stats = CalculStatistiques.calculer(deliberations, filiereId);
+    List<ResultatsDeliberation> nominatives = deliberations.stream()
+        .filter(r -> d.acces().estAutorise(DOSSIER_CONSULTER, cible(r))).toList();
+    List<ClasseurStatistiques.DecisionJury> decisions = nominatives.isEmpty() ? null
+        : nominatives.stream().flatMap(r -> r.resultats().stream()
+            .filter(x -> x.decisionJury()
+                && (filiereId == null || filiereId.equals(x.filiereId())))
+            .map(x -> new ClasseurStatistiques.DecisionJury(r.annee(), r.niveau(), x)))
+            .toList();
+    FormatsDocument formats = new FormatsDocument(zone(ecole()));
+    String source = "Délibérations : " + (deliberations.isEmpty() ? "aucune"
+        : String.join(", ", deliberations.stream().map(r -> r.niveau() + " " + r.annee())
+            .toList()))
+        + " · généré par Délibéra le " + formats.heure(LocalDateTime.now(horloge))
+        + (stats.provisoire() ? " · chiffres provisoires" : "");
+    byte[] xlsx = ClasseurStatistiques.ecrire(stats, source, decisions);
+    Map<String, Object> apres = new LinkedHashMap<>();
+    apres.put("anneeId", anneeId);
+    apres.put("niveauId", niveauId);
+    apres.put("filiereId", filiereId);
+    apres.put("deliberations", deliberations.stream().map(ResultatsDeliberation::id).toList());
+    apres.put("decisionsDuJury", decisions != null);
+    d.audit().journaliser("STATISTIQUES_EXPORTEES", "Statistiques", null, null,
+        "Statistiques exportées (" + deliberations.size() + " délibération(s))", null, null,
+        apres);
+    return new FichierDocument("statistiques.xlsx", XLSX, xlsx);
+  }
+
+  /** Délibérations du filtre où l'utilisateur a STATS_CONSULTER (A8, par délibération). */
+  private List<ResultatsDeliberation> accessibles(Long anneeId, Long niveauId) {
+    List<ResultatsDeliberation> toutes = d.cloture().resultats(anneeId, niveauId);
+    List<ResultatsDeliberation> accessibles = toutes.stream()
+        .filter(r -> d.acces().estAutorise(STATS_CONSULTER, cible(r))).toList();
+    if (accessibles.isEmpty() && !toutes.isEmpty()) {
+      d.acces().verifier(STATS_CONSULTER, cible(toutes.getFirst()));
+    }
+    return accessibles;
+  }
+
+  private static Cible cible(ResultatsDeliberation r) {
+    return Cible.deliberation(null, r.cycleId(), r.niveauId(), r.id());
+  }
+
   // --- Outils ---
+
+  /** Libellés des résultats d'UE du relevé. */
+  static final Map<DonneesReleve.ResultatUE, String> RESULTATS_UE = Map.of(
+      DonneesReleve.ResultatUE.VALIDEE, "Validée",
+      DonneesReleve.ResultatUE.PARTIELLE, "Partielle (EC capitalisés)",
+      DonneesReleve.ResultatUE.NON_VALIDEE, "Non validée",
+      DonneesReleve.ResultatUE.INCOMPLETE, "Incomplète");
 
   /** Vrai pour XLSX, faux pour PDF (par défaut). */
   private static boolean format(String format) {

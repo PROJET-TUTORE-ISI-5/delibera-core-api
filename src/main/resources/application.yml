@@ -11,6 +11,10 @@ spring:
     url: ${DELIBERA_DB_URL:jdbc:postgresql://localhost:5432/delibera}
     username: ${DELIBERA_DB_USER:delibera}
     password: ${DELIBERA_DB_PASSWORD:}
+    hikari:
+      data-source-properties:
+        # Le pilote réécrit un lot d'INSERT en une seule requête multi-lignes (décision 0029).
+        reWriteBatchedInserts: true
   jpa:
     open-in-view: false
     hibernate:
@@ -20,8 +24,9 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
-          # Enregistrement par lots lors de la pré-délibération (algorithme A1).
-          batch_size: 50
+          # Lots JDBC de 500 lignes : le coût de la pré-délibération (A1) tient surtout aux
+          # allers-retours avec la base, pas aux lignes (décision 0029).
+          batch_size: 500
         order_inserts: true
         order_updates: true
   flyway:

@@ -2,7 +2,7 @@
 
 - **Date** : 21/12/2026
 - **Modules** : M8 Documents (lot 1), M7 Délibération
-- **Statut** : acceptée (points 1 à 8, validés le 21/12/2026) ; proposée (point 9)
+- **Statut** : acceptée (points 1 à 9, validés le 21/12/2026)
 - **Remplace** : SPEC M8, section 6 (JasperReports et Apache POI)
 
 ## Contexte
@@ -24,7 +24,7 @@ Validé par l'équipe le 21/12/2026, après la première implémentation :
 6. **Signable en séance** : le PV se signe pendant la séance (BF13 : « prêt à signer ») ou après la clôture. Un PV généré hors séance et avant la clôture (délibération pré-délibérée, ou rouverte) est un **projet**, marqué comme tel, qui ne se signe pas.
 7. **Signature** : seul le président du jury signe, seulement la dernière version, et seulement si l'empreinte du contenu correspond encore aux données. Un PV signé ne change plus. Une nouvelle version est refusée (`PV_DEJA_SIGNE`) tant que les résultats n'ont pas changé ; une décision du jury, la clôture (sa date figure au PV) ou une réouverture les changent, et la version signée est alors dépassée.
 8. **Empreintes** : `empreinteContenu` est le SHA-256 des données du PV en JSON (champs dans l'ordre des `record`), sans la date de publication (publier ne change pas le PV). Elle est imprimée, abrégée, en pied de page. `empreinteSha256` est celle du fichier : elle est vérifiée à chaque téléchargement (`PV_ALTERE` en cas d'écart).
-Choix d'implémentation **[Proposition]** :
+Validé par l'équipe le 21/12/2026 :
 
 9. **Dates** : elles sont enregistrées en UTC et imprimées dans le fuseau de l'école.
 

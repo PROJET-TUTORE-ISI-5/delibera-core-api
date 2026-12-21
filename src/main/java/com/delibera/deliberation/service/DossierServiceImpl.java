@@ -15,6 +15,7 @@ import com.delibera.commun.erreur.RessourceIntrouvableException;
 import com.delibera.deliberation.domaine.DecisionJury;
 import com.delibera.deliberation.domaine.Deliberation;
 import com.delibera.deliberation.domaine.MembreJury;
+import com.delibera.deliberation.domaine.Reclamation;
 import com.delibera.deliberation.domaine.RelevementNote;
 import com.delibera.deliberation.domaine.StatutDeliberation;
 import com.delibera.deliberation.repository.DecisionJuryRepository;
@@ -30,6 +31,7 @@ import com.delibera.deliberation.service.DossierVue.UEVue;
 import com.delibera.deliberation.service.DossierVue.VersionVue;
 import com.delibera.importation.domaine.InscriptionAnnuelle;
 import com.delibera.referentiel.domaine.MaquetteUE;
+import com.delibera.referentiel.domaine.Semestre;
 import com.delibera.securite.domaine.Cible;
 import com.delibera.securite.service.ComptesJury;
 import com.delibera.securite.service.ControleAccesService;
@@ -39,11 +41,13 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;
@@ -90,6 +94,70 @@ class DossierServiceImpl implements DossierService {
     Deliberation deliberation = charger(s.getDeliberationId());
     d.acces().verifier(DOSSIER_CONSULTER, cible(deliberation));
     return vue(deliberation, s);
+  }
+
+  @Override
+  public DonneesReleve donneesReleve(Long situationId, Integer version) {
+    SituationAcademique lue = d.situations().parId(situationId)
+        .orElseThrow(() -> new RessourceIntrouvableException("Situation", situationId));
+    Deliberation deliberation = charger(lue.getDeliberationId());
+    d.acces().verifier(DOSSIER_CONSULTER, cible(deliberation));
+    InscriptionAnnuelle ia = lue.getInscriptionAnnuelle();
+    SituationAcademique s = d.situations().versions(deliberation.getId(), ia.getId()).stream()
+        .filter(v -> version == null ? v.isEnVigueur() : v.getNumeroVersion() == version)
+        .findFirst().orElseThrow(() -> new RessourceIntrouvableException("Version "
+            + (version == null ? "en vigueur" : version) + " de la situation", situationId));
+    PropositionDecision p = s.getProposition();
+    Optional<DecisionJury> decision = d.decisions().findByPropositionId(p.getId());
+
+    Map<Semestre, List<DonneesReleve.UE>> parSemestre = new TreeMap<>(
+        Comparator.comparingInt(Semestre::getRang).thenComparing(Semestre::getId));
+    for (ResultatUE r : s.getResultatsUE()) {
+      parSemestre.computeIfAbsent(r.getMaquetteUE().getSemestre(), x -> new ArrayList<>())
+          .add(new DonneesReleve.UE(r.getMaquetteUE().getUe().getCodeUE(),
+              r.getMaquetteUE().getUe().getLibelle(), r.getCredits(), r.getCreditsAcquis(),
+              r.getMoyenne(), resultat(r)));
+    }
+    List<Reclamation> reclamations = d.em().createQuery("""
+        select r from Reclamation r
+        where r.deliberation.id = :deliberation and r.inscriptionAnnuelle.id = :inscription
+          and r.dateReouverture is not null and r.dateReouverture <= :calcul
+        order by r.dateReouverture desc, r.id desc""", Reclamation.class)
+        .setParameter("deliberation", deliberation.getId())
+        .setParameter("inscription", ia.getId())
+        .setParameter("calcul", s.getDateCalcul())
+        .setMaxResults(1).getResultList();
+
+    return new DonneesReleve(deliberation.getId(), deliberation.getStatut(),
+        deliberation.getAnnee().getCode(), deliberation.getNiveau().getCode(),
+        deliberation.getNiveau().getLibelle(), deliberation.getNiveau().getCycle().getLibelle(),
+        ia.getEtudiant().getMatricule(), ia.getEtudiant().getNom(), ia.getEtudiant().getPrenom(),
+        ia.getFiliere() == null ? null : ia.getFiliere().getLibelle(),
+        ia.getSpecialite() == null ? null : ia.getSpecialite().getLibelle(),
+        s.getNumeroVersion(), s.isEnVigueur(), s.getDateCalcul(), s.getCreditsAnnuels(),
+        s.getCreditsCumules(), s.getDetteTotale(), s.getMoyenne(), p.getEtatPropose(),
+        decision.map(DecisionJury::getEtat).orElse(p.getEtatPropose()),
+        decision.map(x -> new DonneesReleve.Decision(x.getEtat(), x.getDateDecision(),
+            x.getUesExigees().stream().map(m -> m.getUe().getCodeUE()).toList()))
+            .orElse(null),
+        parSemestre.entrySet().stream().map(e -> new DonneesReleve.Semestre(
+            e.getKey().getLibelle(), e.getKey().getRang(), e.getValue())).toList(),
+        s.getDettes().stream().map(x -> new DonneesReleve.Dette(x.getEc().getCodeEC(),
+            x.getEc().getLibelle(), x.getCredits(), x.getNiveauOrigine().getCode(),
+            x.getAnneeOrigine().getCode())).toList(),
+        reclamations.stream().findFirst().map(r -> new DonneesReleve.Reclamation(
+            r.getNumero(), r.getObjet(), r.getIssue())).orElse(null));
+  }
+
+  private static DonneesReleve.ResultatUE resultat(ResultatUE r) {
+    if (r.isValide()) {
+      return DonneesReleve.ResultatUE.VALIDEE;
+    }
+    if (!r.isComplete()) {
+      return DonneesReleve.ResultatUE.INCOMPLETE;
+    }
+    return r.getCreditsAcquis() > 0 ? DonneesReleve.ResultatUE.PARTIELLE
+        : DonneesReleve.ResultatUE.NON_VALIDEE;
   }
 
   @Override

@@ -150,17 +150,48 @@ class ClotureServiceImpl implements ClotureService {
     return donnees(deliberation);
   }
 
+  @Override
+  public List<ResultatsDeliberation> resultats(Long anneeId, Long niveauId) {
+    List<ResultatsDeliberation> resultats = new ArrayList<>();
+    for (Deliberation deliberation : d.deliberations().filtrer(anneeId, niveauId, null)) {
+      if (!deliberation.estFigee()) {
+        continue;
+      }
+      List<SituationAcademique> situations = d.situations().enVigueur(deliberation.getId());
+      Map<Long, DecisionJury> decisions = decisions(situations);
+      resultats.add(new ResultatsDeliberation(deliberation.getId(),
+          deliberation.getNiveau().getCycle().getId(), deliberation.getNiveau().getId(),
+          deliberation.getAnnee().getCode(), deliberation.getNiveau().getCode(),
+          deliberation.getNiveau().getLibelle(), deliberation.getStatut(),
+          situations.stream().map(s -> {
+            InscriptionAnnuelle ia = s.getInscriptionAnnuelle();
+            PropositionDecision p = s.getProposition();
+            DecisionJury decision = decisions.get(p.getId());
+            return new ResultatsDeliberation.Resultat(ia.getEtudiant().getMatricule(),
+                ia.getEtudiant().getNom(), ia.getEtudiant().getPrenom(),
+                ia.getFiliere() == null ? null : ia.getFiliere().getId(),
+                ia.getFiliere() == null ? null : ia.getFiliere().getCode(),
+                p.getEtatPropose(), decision == null ? p.getEtatPropose() : decision.getEtat(),
+                decision != null, decision == null ? null : decision.getMotif());
+          }).toList()));
+    }
+    return resultats;
+  }
+
   // --- Lecture ---
 
   private Etat lire(Deliberation deliberation) {
     List<InscriptionAnnuelle> inscrites = d.inscriptions().inscriptions(
         deliberation.getAnnee().getId(), deliberation.getNiveau().getId());
     List<SituationAcademique> situations = d.situations().enVigueur(deliberation.getId());
-    Map<Long, DecisionJury> decisions = situations.isEmpty() ? Map.of()
+    return new Etat(inscrites, situations, decisions(situations));
+  }
+
+  private Map<Long, DecisionJury> decisions(List<SituationAcademique> situations) {
+    return situations.isEmpty() ? Map.of()
         : d.decisions().findByPropositionIdIn(situations.stream()
             .map(s -> s.getProposition().getId()).toList()).stream()
             .collect(Collectors.toMap(x -> x.getProposition().getId(), Function.identity()));
-    return new Etat(inscrites, situations, decisions);
   }
 
   private SyntheseDeliberation synthese(Deliberation deliberation, Etat etat) {

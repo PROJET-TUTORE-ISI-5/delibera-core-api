@@ -28,7 +28,7 @@ Avec un enregistrement par étudiant, chaque recherche de la version en vigueur 
 ## Conséquences
 
 - `PerformanceCalculIntegrationTest` tourne avec `./mvnw verify`.
-- Piste à vérifier avec M7, qui mesurera la pré-délibération complète : le débit d'environ 1 ms par ligne suggère que les insertions ne sont pas regroupées en lots JDBC malgré `hibernate.jdbc.batch_size: 50` (statistiques Hibernate, option `reWriteBatchedInserts` du pilote PostgreSQL).
+- Piste à vérifier avec M7, qui mesurera la pré-délibération complète : le débit d'environ 1 ms par ligne suggère que les insertions ne sont pas regroupées en lots JDBC malgré `hibernate.jdbc.batch_size: 50` (statistiques Hibernate, option `reWriteBatchedInserts` du pilote PostgreSQL). *Diagnostiqué le 21/12/2026 (décision 0029)* : le regroupement fonctionnait ; le coût venait des allers-retours. Lots de 500 et INSERT réécrits : 14,5 s.
 
 ## Alternatives écartées
 

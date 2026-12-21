@@ -91,7 +91,7 @@ Détail des valeurs calculées :
 | `CasCritiquesServiceImplTest` | A6 : exemple de Paul (Algorithmique 2, 8,5 → 10, +1,5, 45 crédits, rang 1), EC éliminatoire à deux cibles, aucune option. A7 : une UE, moins d'UE malgré un écart plus grand, deux UE rangées par écart, aucune composition, rien ne manque, condition hors crédits |
 
 | `SituationServiceIntegrationTest` | PostgreSQL (V20) : dossier à délibérer enregistré avec résultats, dette, proposition, option et UE prioritaire ; relèvement puis version 2 seule en vigueur, version 1 consultable, note calculée intacte ; clé étrangère `dette_id` ; lot refusé s'il contient deux fois le même étudiant |
-| `PerformanceCalculIntegrationTest` | BNF06 sur PostgreSQL : 500 étudiants (10 UE de 3 EC), calcul, proposition, cas critiques et enregistrement par lots de 50 en moins de 40 s (32 s mesurées, objectif 30 s, décision 0018) ; recalcul après relèvement en moins de 5 s (0,5 s) |
+| `PerformanceCalculIntegrationTest` | BNF06 sur PostgreSQL : 500 étudiants (10 UE de 3 EC), calcul, proposition, cas critiques et enregistrement par lots de 50 étudiants en moins de 40 s (objectif 30 s ; 14,5 s mesurées avec des lots JDBC de 500 et des INSERT réécrits, décisions 0018 et 0029) ; recalcul après relèvement en moins de 5 s (0,5 s) |
 
 `DossierFictif` (tests) construit les dossiers fictifs UE par UE pour les scénarios et les cas critiques.
 
