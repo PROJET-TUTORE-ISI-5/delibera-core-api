@@ -7,8 +7,9 @@ import org.springframework.security.access.prepost.PreAuthorize;
 public interface DocumentService {
 
   /**
-   * Génère une nouvelle version du PV (PV_GENERER), après la pré-délibération. Avant la clôture,
-   * c'est un projet. Le numéro est attribué à la première version, puis repris.
+   * Génère une nouvelle version du PV (PV_GENERER), après la pré-délibération. Hors séance et
+   * avant la clôture (délibération pré-délibérée ou rouverte), c'est un projet. Le numéro est
+   * attribué à la première version, puis repris.
    *
    * @throws com.delibera.commun.erreur.RegleMetierException {@code TRANSITION_INTERDITE} avant
    *     la pré-délibération ; {@code PV_DEJA_SIGNE} si la dernière version est signée et que les
@@ -31,8 +32,8 @@ public interface DocumentService {
   FichierDocument fichierPV(Long pvId);
 
   /**
-   * Enregistre la signature du président du jury sur la dernière version du PV, quand la
-   * délibération est clôturée et que ses données n'ont pas changé depuis la génération.
+   * Enregistre la signature du président du jury sur la dernière version du PV, pendant la séance
+   * ou après la clôture, si les données n'ont pas changé depuis la génération.
    *
    * @throws com.delibera.commun.erreur.AccesRefuseException si l'utilisateur n'est pas le
    *     président du jury

@@ -14,7 +14,8 @@ import java.util.Objects;
  * est stocké hors de la base ; {@code empreinteSha256} prouve qu'il n'a pas changé,
  * {@code empreinteContenu} (imprimée sur le PV) porte sur ses données.
  *
- * <p>Un PV généré avant la clôture est un projet : il ne se signe pas. Un PV signé ne change plus.
+ * <p>Un PV généré hors séance et avant la clôture (délibération pré-délibérée ou rouverte) est un
+ * projet : il ne se signe pas. Un PV signé ne change plus.
  */
 @Entity
 @Table(name = "proces_verbal")
@@ -87,8 +88,8 @@ public class ProcesVerbal extends EntiteEcole {
    */
   public void signer(Long utilisateurId, LocalDateTime date) {
     if (projet) {
-      throw new RegleMetierException(PV_NON_SIGNABLE, "Un PV généré avant la clôture est un "
-          + "projet : générez le PV de la délibération clôturée.");
+      throw new RegleMetierException(PV_NON_SIGNABLE, "Un PV généré hors séance est un projet : "
+          + "générez le PV pendant la séance ou après la clôture.");
     }
     if (estSigne()) {
       throw new RegleMetierException(PV_NON_SIGNABLE, "Le PV " + numero + " version " + version

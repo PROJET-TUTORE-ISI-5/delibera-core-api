@@ -36,7 +36,7 @@ Le cahier d'analyse ne détaille ni CU09 ni CU10. Déroulés déduits de BF13, B
 
 ### CU09 – Générer le PV et les listes
 
-1. ~~À la validation (CU08), M7 demande le PV.~~ Le gestionnaire ou le président demande le PV ; M8 le génère en PDF avec le modèle de l'école *(décidé le 21/12/2026 : à la demande, décision 0025)*. Avant la clôture, c'est un projet, qui ne se signe pas **[Proposition]**.
+1. ~~À la validation (CU08), M7 demande le PV.~~ Le gestionnaire ou le président demande le PV ; M8 le génère en PDF avec le modèle de l'école *(décidé le 21/12/2026 : à la demande, décision 0025)*. Il se signe pendant la séance ou après la clôture ; hors séance et avant la clôture (délibération pré-délibérée ou rouverte), c'est un projet, qui ne se signe pas *(décidé le 21/12/2026)*.
 2. Le PV contient :
    - école, année, niveau ;
    - composition du jury (président et membres) ;
@@ -159,8 +159,8 @@ Appelé par : M7 (à la validation et après une réouverture).
 ## 12. Questions ouvertes
 
 1. **Modèles officiels de PV de SJI et SJM** (référence R7) : à obtenir auprès des scolarités. Ils sont indispensables pour les modèles JasperReports. En attendant, les maquettes Figma servent de modèle par défaut.
-2. Format du numéro de PV : la maquette propose `SJI-PV-2026-0042` (sigle, année de clôture, compteur de l'école), avec une version par régénération. À valider avec les scolarités.
+2. ~~Format du numéro de PV~~ : `SJI-PV-2026-0042` (sigle, année de la première génération, compteur de l'école), avec une version par régénération (validé le 21/12/2026).
 3. ~~Pour éviter la dépendance circulaire avec M7 : M7 transmet-il un `record` avec toutes les données du PV, au lieu de l'identifiant de la délibération ?~~ M7 prépare `DonneesPV` (décision 0022) ; M8 les lit et M7 n'appelle pas M8 (décision 0025).
 4. Liste exacte des indicateurs statistiques attendus par les écoles, au-delà du taux d'admission et de la répartition des décisions.
 5. ~~La liste des admis doit-elle signaler une admission par décision du jury (observation « Décision du jury », comme dans la maquette) ?~~ Non : seulement « Après rattrapage » (décidé le 21/12/2026, décision 0025).
-6. Signature **[Proposition]** : seul le président signe, la dernière version seulement, délibération clôturée et données inchangées ; une nouvelle version est refusée tant que la version signée correspond aux données (décision 0025). À valider.
+6. ~~Signature~~ *Décidé le 21/12/2026 (décision 0025)* : seul le président signe, la dernière version seulement, en séance ou après la clôture, données inchangées ; une nouvelle version est refusée tant que la version signée correspond aux données. Numéro `<sigle>-PV-<année>-<compteur>` validé (question 2) ; l'empreinte du contenu exclut la date de publication.

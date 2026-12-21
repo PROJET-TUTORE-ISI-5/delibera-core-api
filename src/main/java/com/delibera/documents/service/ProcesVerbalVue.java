@@ -12,7 +12,7 @@ public record ProcesVerbalVue(
     Long deliberationId,
     @Schema(example = "SJI-PV-2026-0042") String numero,
     @Schema(description = "1 au premier PV, puis + 1 à chaque génération") int version,
-    @Schema(description = "Généré avant la clôture : ne se signe pas") boolean projet,
+    @Schema(description = "Généré hors séance et avant la clôture : ne se signe pas") boolean projet,
     LocalDateTime dateGeneration,
     String generePar,
     long taille,

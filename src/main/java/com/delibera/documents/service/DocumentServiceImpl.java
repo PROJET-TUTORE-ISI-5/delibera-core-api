@@ -23,12 +23,14 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -51,6 +53,10 @@ class DocumentServiceImpl implements DocumentService {
   static final String PV_ALTERE = "PV_ALTERE";
   private static final String PDF = "application/pdf";
   private static final String FUSEAU_PAR_DEFAUT = "Africa/Douala";
+
+  /** Statuts où le PV se signe (décision 0025) : en séance et après la clôture. */
+  private static final Set<StatutDeliberation> SIGNABLE =
+      EnumSet.of(StatutDeliberation.EN_SEANCE, StatutDeliberation.CLOTUREE);
 
   /** Services appelés. */
   record Dependances(ProcesVerbalRepository pvs, DeliberationService deliberations,
@@ -94,7 +100,7 @@ class DocumentServiceImpl implements DocumentService {
     String numero = derniere.map(ProcesVerbal::getNumero)
         .orElseGet(() -> nouveauNumero(ecole, maintenant, zone));
     int version = derniere.map(pv -> pv.getVersion() + 1).orElse(1);
-    boolean projet = portee.statut() != StatutDeliberation.CLOTUREE;
+    boolean projet = !SIGNABLE.contains(portee.statut());
 
     Map<String, Object> variables = new HashMap<>();
     variables.put("d", donnees);
@@ -161,9 +167,9 @@ class DocumentServiceImpl implements DocumentService {
     if (!utilisateur.equals(portee.presidentId())) {
       throw new AccesRefuseException("Seul le président du jury signe le PV.");
     }
-    if (portee.statut() != StatutDeliberation.CLOTUREE) {
-      throw new RegleMetierException(ProcesVerbal.PV_NON_SIGNABLE, "Le PV se signe quand la "
-          + "délibération est clôturée.");
+    if (!SIGNABLE.contains(portee.statut())) {
+      throw new RegleMetierException(ProcesVerbal.PV_NON_SIGNABLE, "Le PV se signe pendant la "
+          + "séance ou après la clôture.");
     }
     int derniere = d.pvs().findFirstByDeliberationIdOrderByVersionDesc(pv.getDeliberationId())
         .map(ProcesVerbal::getVersion).orElseThrow();

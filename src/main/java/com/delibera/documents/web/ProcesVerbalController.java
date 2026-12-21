@@ -48,8 +48,8 @@ class ProcesVerbalController {
   @Operation(
       summary = "Générer le PV",
       description = "CU09. Nouvelle version du PV, au modèle de l'école, à partir des données "
-          + "de la délibération (sans recalcul). Avant la clôture, c'est un projet, qui ne se "
-          + "signe pas. La première version reçoit un numéro (sigle-PV-année-compteur), repris "
+          + "de la délibération (sans recalcul). Hors séance et avant la clôture (délibération "
+          + "pré-délibérée ou rouverte), c'est un projet, qui ne se signe pas. La première version reçoit un numéro (sigle-PV-année-compteur), repris "
           + "par les suivantes ; aucune version n'est supprimée. Permission : PV_GENERER. "
           + "Journal : PV_GENERE.")
   @ApiResponse(responseCode = "201", description = "Version générée",
@@ -135,7 +135,7 @@ class ProcesVerbalController {
   @Operation(
       summary = "Signer le PV",
       description = "CU09. Enregistre la signature du président du jury sur la dernière "
-          + "version du PV, quand la délibération est clôturée et que ses résultats n'ont pas "
+          + "version du PV, pendant la séance ou après la clôture, si ses résultats n'ont pas "
           + "changé depuis la génération. Un PV signé ne change plus. Permission : PV_GENERER, "
           + "président du jury de la délibération. Journal : PV_SIGNE.")
   @ApiResponse(responseCode = "200", description = "PV signé",
@@ -153,7 +153,7 @@ class ProcesVerbalController {
       content = @Content(mediaType = PROBLEME,
           schema = @Schema(implementation = ProblemDetail.class)))
   @ApiResponse(responseCode = "422", description = "PV_NON_SIGNABLE : projet, déjà signé, "
-          + "version dépassée, délibération non clôturée ou résultats changés",
+          + "version dépassée, délibération hors séance et non clôturée, ou résultats changés",
       content = @Content(mediaType = PROBLEME,
           schema = @Schema(implementation = ProblemDetail.class)))
   @PostMapping("/api/v1/proces-verbaux/{pvId}/signature")
