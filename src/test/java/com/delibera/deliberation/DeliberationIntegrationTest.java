@@ -951,6 +951,73 @@ class DeliberationIntegrationTest {
     signer(v3, seance.president()).andExpect(status().isOk());
   }
 
+  @Test
+  void lesListesParDecisionSeGenerentApresLaClotureEnPdfEtEnXlsx() throws Exception {
+    reglePour("GI");
+    Seance seance = seanceOuverte();
+    String listes = "/api/v1/deliberations/" + seance.id() + "/listes";
+    mockMvc.perform(get(listes).with(jeton(seance.president())))
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("LISTES_INDISPONIBLES"));
+    JsonNode bruno = situation(seance.id(), "ETU-0002");
+    statuer(bruno.get("propositionId").asLong(), seance.membre(), "AJOURNE", "Insuffisant",
+            bruno.get("verrou").asInt())
+        .andExpect(status().isOk());
+    valider(seance.id(), seance.president()).andExpect(status().isOk());
+
+    mockMvc.perform(get(listes).with(jeton(consultant))).andExpect(status().isForbidden());
+    mockMvc.perform(get(listes).param("etat", "ADMIS_APRES_RATTRAPAGE")
+            .with(jeton(seance.president())))
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("LISTE_INCONNUE"));
+    mockMvc.perform(get(listes).param("format", "csv").with(jeton(seance.president())))
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("FORMAT_INCONNU"));
+
+    // PDF de la liste des ajournés : Bruno, sans mention de la décision du jury
+    byte[] pdf = mockMvc.perform(get(listes).param("etat", "AJOURNE")
+            .with(jeton(seance.president())))
+        .andExpect(status().isOk())
+        .andExpect(header().string("Content-Type", "application/pdf"))
+        .andExpect(header().string("Content-Disposition",
+            org.hamcrest.Matchers.containsString("listes-2026-2027-ING1-ajourne.pdf")))
+        .andReturn().getResponse().getContentAsByteArray();
+    try (org.apache.pdfbox.pdmodel.PDDocument document =
+        org.apache.pdfbox.Loader.loadPDF(pdf)) {
+      String texte = new org.apache.pdfbox.text.PDFTextStripper().getText(document)
+          .replaceAll("\\s+", " ");
+      assertThat(texte).contains("Liste des ajournés", "ETU-0002", "(PV non signé)")
+          .doesNotContain("Insuffisant", "ETU-0001");
+    }
+
+    // Après la signature du PV, les listes y renvoient ; toutes les listes en XLSX
+    JsonNode pv = lireJson(mockMvc.perform(post("/api/v1/deliberations/" + seance.id()
+        + "/proces-verbaux").with(jeton(seance.president()))).andExpect(status().isCreated()));
+    signer(pv, seance.president()).andExpect(status().isOk());
+    byte[] xlsx = mockMvc.perform(get(listes).param("format", "xlsx")
+            .with(jeton(seance.president())))
+        .andExpect(status().isOk())
+        .andReturn().getResponse().getContentAsByteArray();
+    try (org.dhatim.fastexcel.reader.ReadableWorkbook classeur =
+        new org.dhatim.fastexcel.reader.ReadableWorkbook(new java.io.ByteArrayInputStream(xlsx))) {
+      List<org.dhatim.fastexcel.reader.Sheet> feuilles = classeur.getSheets().toList();
+      assertThat(feuilles).extracting(org.dhatim.fastexcel.reader.Sheet::getName)
+          .containsExactly("Admis", "Admis sous condition", "Ajournés", "Bloqués pour dette");
+      List<org.dhatim.fastexcel.reader.Row> ajournes = feuilles.get(2).read();
+      assertThat(ajournes.get(1).getCellText(0))
+          .endsWith("(PV n° " + pv.get("numero").asText() + ", version 1)");
+      assertThat(ajournes).extracting(r -> r.getCellText(1)).contains("ETU-0002");
+      assertThat(feuilles.get(0).read()).extracting(r -> r.getCellText(1))
+          .doesNotContain("ETU-0002");
+    }
+
+    ContexteEcole.definir(ecole);
+    assertThat(journal.findByEntiteAndEntiteIdAndActionStartingWithOrderByDateActionDescIdDesc(
+            "Deliberation", seance.id(), "LISTES_"))
+        .extracting(JournalAudit::getResume)
+        .containsExactly("Listes par décision (XLSX)", "Liste AJOURNE (PDF)");
+  }
+
   private ResultActions signer(JsonNode pv, SessionUtilisateur session) throws Exception {
     return mockMvc.perform(post("/api/v1/proces-verbaux/" + pv.get("id").asLong()
         + "/signature").with(jeton(session)));
