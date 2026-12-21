@@ -27,7 +27,7 @@ Paquetage : `com.delibera.documents`.
 | Cas | Acteur | Permission |
 | --- | --- | --- |
 | CU09 Générer le PV et les listes | Gestionnaire académique, président du jury | `PV_GENERER` (le président seulement pour sa délibération) |
-| Enregistrer la signature du PV | Président du jury | `PV_GENERER` **[Proposition]** |
+| Enregistrer la signature du PV | Président du jury | `PV_GENERER` *(validé le 21/12/2026, décision 0025)* |
 | CU10 Consulter les statistiques | Administrateur d'école, gestionnaire, président, auditeur | `STATS_CONSULTER` |
 
 ## 4. Cas d'utilisation
@@ -43,10 +43,10 @@ Le cahier d'analyse ne détaille ni CU09 ni CU10. Déroulés déduits de BF13, B
    - pour chaque étudiant, le résultat retenu et, pour chaque décision du jury, son motif ;
    - les relèvements de note ;
    - la version des règles appliquées.
-3. Le PV reçoit un numéro unique dans l'école et son empreinte SHA-256. **[Proposition]** Le numéro est partagé par les versions successives du PV d'une délibération ; une seconde empreinte, celle du contenu, est imprimée en pied de page (section 6).
+3. Le PV reçoit un numéro unique dans l'école et son empreinte SHA-256. Le numéro est partagé par les versions successives du PV d'une délibération ; une seconde empreinte, celle du contenu, est imprimée en pied de page (section 6) *(validé le 21/12/2026, décision 0025)*.
 4. Le président signe sur place. Le système enregistre le signataire et la date de signature. Un PV signé ne se modifie plus : son empreinte le prouve.
 5. Listes par décision (`ADMIS`, `ADMIS_APRES_RATTRAPAGE`, `SOUS_CONDITION`, `AJOURNE`, `BLOQUE_POUR_DETTE`) en PDF et XLSX, dès la clôture. La liste des admis réunit `ADMIS` et `ADMIS_APRES_RATTRAPAGE` *(décidé le 21/12/2026, décision 0025)*. Quatre listes, générées à la demande sans être stockées, pour une délibération clôturée **[Proposition]** (décision 0026).
-6. Après une réouverture (CU14), un nouveau PV est généré ; **l'ancien reste conservé**. Le nouveau PV garde le numéro et prend la version suivante (« PV n° SJI-PV-2026-0042, version 2 ») **[Proposition]**.
+6. Après une réouverture (CU14), un nouveau PV est généré ; **l'ancien reste conservé**. Le nouveau PV garde le numéro et prend la version suivante (« PV n° SJI-PV-2026-0042, version 2 ») *(validé le 21/12/2026, décision 0025)*.
 
 ### CU10 – Consulter les statistiques
 
@@ -77,13 +77,13 @@ Règles communes aux PDF :
 
 | Attribut | Type | Règle |
 | --- | --- | --- |
-| `numero` | `String` | Unique dans l'école, partagé par les versions du PV d'une même délibération. Format : `<sigle>-PV-<année de clôture>-<compteur sur 4 chiffres>`, par exemple `SJI-PV-2026-0042` **[Proposition]** |
-| `version` | `int` | 1 au premier PV, puis + 1 à chaque régénération ; (`numero`, `version`) unique dans l'école **[Proposition]** |
+| `numero` | `String` | Unique dans l'école, partagé par les versions du PV d'une même délibération. Format : `<sigle>-PV-<année de la première génération>-<compteur de l'école sur 4 chiffres>`, par exemple `SJI-PV-2026-0042` (décision 0025) |
+| `version` | `int` | 1 au premier PV, puis + 1 à chaque régénération ; (`numero`, `version`) unique dans l'école (décision 0025) |
 | `dateGeneration` | `LocalDateTime` | |
 | `dateSignature` | `LocalDateTime` | Nulle tant que non signé |
 | `cheminFichier` | `String` | Emplacement du PDF dans le stockage des documents |
 | `empreinteSha256` | `String` | Empreinte du PDF : preuve qu'un PV signé n'a pas été modifié |
-| `empreinteContenu` | `String` | Empreinte des données du PV, imprimée en pied de page (section 6) **[Proposition]** |
+| `empreinteContenu` | `String` | Empreinte des données du PV, imprimée en pied de page (section 6), sans la date de publication (décision 0025) |
 
 Méthodes : `signer(MembreJury signataire, LocalDateTime date)`, `estSigne() : boolean`.
 
@@ -98,9 +98,9 @@ Associations : consigne une `Deliberation` (M7, 0..* PV par délibération) ; si
 - ~~JasperReports, avec un modèle `.jrxml` par école ; exports XLSX avec Apache POI.~~ *Décidé le 21/12/2026 (décision 0025)* : un **modèle Thymeleaf par école** (`modeles-documents/<SIGLE>/<document>.html`, à défaut le modèle par défaut tiré des maquettes), versionné dans Git, rendu en PDF par **OpenHTMLtoPDF** ; exports XLSX avec **fastexcel**. Les modèles reproduisent la mise en page officielle de chaque école (référence R7).
 - **Stockage des PDF** hors de la base, dans un volume sauvegardé chaque nuit avec la base, chemin `<école>/<délibération>/<numéro>-v<version>.pdf` *(décidé le 21/12/2026, décision 0025)*.
 - **Génération à la demande** *(décidé le 21/12/2026)* : le PV se génère par `POST /deliberations/{id}/proces-verbaux`, pendant la séance (projet, non signable) ou après la clôture ; la clôture n'en génère pas.
-- **Un PV signé est immuable.** Une correction produit un nouveau PV (même numéro, version suivante **[Proposition]**).
-- **Empreintes [Proposition]** : un PDF ne peut pas contenir sa propre empreinte. `empreinteContenu` se calcule avant la mise en page, sur les données du PV sous une forme canonique (jury, résultats, décisions, motifs, relèvements, version des règles) ; imprimée, abrégée, en pied de page, elle relie le papier signé aux données. `empreinteSha256` est celle du fichier PDF : enregistrée en base, elle s'affiche dans l'application.
-- **Relevé de situation** : il se génère pour une version donnée de la situation (par défaut, celle en vigueur). Les sous-totaux par semestre sont agrégés à la mise en page à partir des résultats d'UE (sommes des crédits, moyenne pondérée par les crédits), sans recalcul des notes **[Proposition]**.
+- **Un PV signé est immuable.** Une correction produit un nouveau PV (même numéro, version suivante ; décision 0025).
+- **Empreintes** (décision 0025) : un PDF ne peut pas contenir sa propre empreinte. `empreinteContenu` se calcule avant la mise en page, sur les données du PV sous une forme canonique (jury, résultats, décisions, motifs, relèvements, version des règles) ; imprimée, abrégée, en pied de page, elle relie le papier signé aux données. `empreinteSha256` est celle du fichier PDF : enregistrée en base, elle s'affiche dans l'application.
+- **Relevé de situation** : il se génère pour une version donnée de la situation (par défaut, celle en vigueur). Les sous-totaux par semestre sont agrégés à la mise en page à partir des résultats d'UE (sommes des crédits, moyenne pondérée par les crédits), sans recalcul des notes (décision 0027).
 - **Contenu** : aucune donnée inutile. Pas de mot de passe ni de jeton ; les documents ne contiennent que les identités et résultats nécessaires.
 - **Performance** : le PV se génère en moins de 5 s, à partir des données déjà calculées. Aucun recalcul dans M8.
 
@@ -114,9 +114,11 @@ public interface DocumentService {
 }
 ```
 
-**[Proposition]** À ajouter : `signerPV(Long pvId, LocalDateTime date)`, `telechargerPV(Long pvId)`, `releveSituation(Long situationId, Integer version)`, `exporterStatistiques(FiltreStatistiques filtre)`.
+Implémenté (`DocumentService`) : `genererPV`, `procesVerbaux`, `fichierPV`, `signerPV`, `listes(deliberationId, etat, format)`, `releve(situationId, version)`, `statistiques(anneeId, niveauId, filiereId)`, `exporterStatistiques(anneeId, niveauId, filiereId)`. Les PV et les listes sont des fichiers (`FichierDocument`), non des entités `Document`.
 
-## 8. API REST [Proposition]
+## 8. API REST
+
+Routes validées avec les décisions 0025 (PV), 0027 (relevé) et 0028 (statistiques) ; celle des listes reste **[Proposition]** (décision 0026).
 
 | Verbe | Route | Permission |
 | --- | --- | --- |
@@ -124,8 +126,8 @@ public interface DocumentService {
 | GET | `/api/v1/deliberations/{id}/proces-verbaux` | `PV_GENERER` ou `DOSSIER_CONSULTER` |
 | GET | `/api/v1/proces-verbaux/{id}/fichier` (PDF) | Idem |
 | POST | `/api/v1/proces-verbaux/{id}/signature` | `PV_GENERER` (président de la délibération) |
-| GET | `/api/v1/deliberations/{id}/listes?etat=&format=pdf\|xlsx` | `PV_GENERER` |
-| GET | `/api/v1/situations/{id}/releve?version=` (PDF ; sans `version`, celle en vigueur) | `DOSSIER_CONSULTER` |
+| GET | `/api/v1/deliberations/{id}/listes?etat=&format=pdf\|xlsx` | `PV_GENERER` **[Proposition]** |
+| GET | `/api/v1/situations/{id}/releve?version=` (PDF ; sans `version`, celle en vigueur) | `DOSSIER_CONSULTER` (ou membre du jury) |
 | GET | `/api/v1/statistiques?anneeId=&niveauId=&filiereId=` | `STATS_CONSULTER` |
 | GET | `/api/v1/statistiques/export?anneeId=&niveauId=&filiereId=` (XLSX) | `STATS_CONSULTER` ; feuille « Décisions du jury » seulement avec `DOSSIER_CONSULTER` |
 
@@ -133,22 +135,22 @@ public interface DocumentService {
 
 | Vers | Pour |
 | --- | --- |
-| M7 Délibération | Données à mettre en forme : délibération, jury, situations, décisions, relèvements. **Dépendance circulaire avec M7** (question 3). |
+| M7 Délibération | Données préparées par M7 : `DonneesPV`, `DonneesReleve`, `ResultatsDeliberation`, `PorteeDeliberation` (décisions 0022, 0025, 0027, 0028). Pas de dépendance circulaire : M7 n'appelle pas M8. |
 | M3 Référentiel | Libellés des niveaux, filières, UE et EC |
 | M9 Audit | Génération et signature des PV |
 
-Appelé par : M7 (à la validation et après une réouverture).
+Appelé par : les contrôleurs de M8 seulement. Le PV se génère à la demande, pas à la clôture (décision 0025).
 
 ## 10. Journal d'audit
 
-`PV_GENERE` (numéro, empreinte), `PV_SIGNE` (signataire, date), `LISTES_GENEREES`, `STATISTIQUES_EXPORTEES` **[Proposition]**.
+`PV_GENERE` (numéro, empreinte), `PV_SIGNE` (signataire, date) (décision 0025), `STATISTIQUES_EXPORTEES` (décision 0028), `LISTES_GENEREES` **[Proposition]** (décision 0026).
 
 ## 11. Tests d'acceptation
 
 - Le PV contient la composition du jury et le motif de chaque décision du jury.
-- Régénération : un nouveau PV, avec le même numéro et la version suivante **[Proposition]**, et l'ancien PV reste disponible.
+- Régénération : un nouveau PV, avec le même numéro et la version suivante (décision 0025), et l'ancien PV reste disponible.
 - Signature : signataire et date enregistrés. Un PV signé ne peut plus être modifié, et son empreinte correspond au fichier.
-- L'empreinte du contenu imprimée sur le PV se recalcule à l'identique à partir des données de la délibération **[Proposition]**.
+- L'empreinte du contenu imprimée sur le PV se recalcule à l'identique à partir des données de la délibération (décision 0025).
 - Génération en moins de 5 s pour une délibération de 500 étudiants.
 - Les listes par décision correspondent aux résultats retenus de la version en vigueur. La liste des admis contient les `ADMIS` et les `ADMIS_APRES_RATTRAPAGE`, par ordre alphabétique.
 - Le relevé d'une version antérieure de la situation affiche les données de cette version.
