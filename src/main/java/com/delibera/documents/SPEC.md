@@ -32,7 +32,7 @@ Paquetage : `com.delibera.documents`.
 
 ## 4. Cas d'utilisation
 
-Le cahier d'analyse ne détaille ni CU09 ni CU10. Déroulés déduits de BF13, BF14 et de la séquence de CU08 **[Proposition]**.
+Le cahier d'analyse ne détaille ni CU09 ni CU10. Déroulés déduits de BF13, BF14 et de la séquence de CU08, validés avec les décisions 0025 à 0028 (21/12/2026).
 
 ### CU09 – Générer le PV et les listes
 
@@ -45,7 +45,7 @@ Le cahier d'analyse ne détaille ni CU09 ni CU10. Déroulés déduits de BF13, B
    - la version des règles appliquées.
 3. Le PV reçoit un numéro unique dans l'école et son empreinte SHA-256. Le numéro est partagé par les versions successives du PV d'une délibération ; une seconde empreinte, celle du contenu, est imprimée en pied de page (section 6) *(validé le 21/12/2026, décision 0025)*.
 4. Le président signe sur place. Le système enregistre le signataire et la date de signature. Un PV signé ne se modifie plus : son empreinte le prouve.
-5. Listes par décision (`ADMIS`, `ADMIS_APRES_RATTRAPAGE`, `SOUS_CONDITION`, `AJOURNE`, `BLOQUE_POUR_DETTE`) en PDF et XLSX, dès la clôture. La liste des admis réunit `ADMIS` et `ADMIS_APRES_RATTRAPAGE` *(décidé le 21/12/2026, décision 0025)*. Quatre listes, générées à la demande sans être stockées, pour une délibération clôturée **[Proposition]** (décision 0026).
+5. Listes par décision (`ADMIS`, `ADMIS_APRES_RATTRAPAGE`, `SOUS_CONDITION`, `AJOURNE`, `BLOQUE_POUR_DETTE`) en PDF et XLSX, dès la clôture. La liste des admis réunit `ADMIS` et `ADMIS_APRES_RATTRAPAGE` *(décidé le 21/12/2026, décision 0025)*. Quatre listes, générées à la demande sans être stockées, pour une délibération clôturée (décision 0026, validée le 21/12/2026).
 6. Après une réouverture (CU14), un nouveau PV est généré ; **l'ancien reste conservé**. Le nouveau PV garde le numéro et prend la version suivante (« PV n° SJI-PV-2026-0042, version 2 ») *(validé le 21/12/2026, décision 0025)*.
 
 ### CU10 – Consulter les statistiques
@@ -55,7 +55,7 @@ Le cahier d'analyse ne détaille ni CU09 ni CU10. Déroulés déduits de BF13, B
 - Export XLSX (structure : section « Modèles des documents » ci-dessous).
 - Sur une délibération en cours, les statistiques sont **provisoires** et signalées comme telles (séquence de CU04).
 
-### Modèles des documents [Proposition]
+### Modèles des documents
 
 Maquettes : Figma, section « Modèles des documents générés (PDF A4 et XLSX) ». Elles servent de modèle par défaut tant que le modèle officiel de l'école (R7) n'est pas fourni ; le modèle `.jrxml` de chaque école reprend ensuite sa propre mise en page.
 
@@ -118,7 +118,7 @@ Implémenté (`DocumentService`) : `genererPV`, `procesVerbaux`, `fichierPV`, `s
 
 ## 8. API REST
 
-Routes validées avec les décisions 0025 (PV), 0027 (relevé) et 0028 (statistiques) ; celle des listes reste **[Proposition]** (décision 0026).
+Routes validées avec les décisions 0025 (PV), 0026 (listes), 0027 (relevé) et 0028 (statistiques).
 
 | Verbe | Route | Permission |
 | --- | --- | --- |
@@ -126,7 +126,7 @@ Routes validées avec les décisions 0025 (PV), 0027 (relevé) et 0028 (statisti
 | GET | `/api/v1/deliberations/{id}/proces-verbaux` | `PV_GENERER` ou `DOSSIER_CONSULTER` |
 | GET | `/api/v1/proces-verbaux/{id}/fichier` (PDF) | Idem |
 | POST | `/api/v1/proces-verbaux/{id}/signature` | `PV_GENERER` (président de la délibération) |
-| GET | `/api/v1/deliberations/{id}/listes?etat=&format=pdf\|xlsx` | `PV_GENERER` **[Proposition]** |
+| GET | `/api/v1/deliberations/{id}/listes?etat=&format=pdf\|xlsx` | `PV_GENERER` |
 | GET | `/api/v1/situations/{id}/releve?version=` (PDF ; sans `version`, celle en vigueur) | `DOSSIER_CONSULTER` (ou membre du jury) |
 | GET | `/api/v1/statistiques?anneeId=&niveauId=&filiereId=` | `STATS_CONSULTER` |
 | GET | `/api/v1/statistiques/export?anneeId=&niveauId=&filiereId=` (XLSX) | `STATS_CONSULTER` ; feuille « Décisions du jury » seulement avec `DOSSIER_CONSULTER` |
@@ -143,7 +143,7 @@ Appelé par : les contrôleurs de M8 seulement. Le PV se génère à la demande,
 
 ## 10. Journal d'audit
 
-`PV_GENERE` (numéro, empreinte), `PV_SIGNE` (signataire, date) (décision 0025), `STATISTIQUES_EXPORTEES` (décision 0028), `LISTES_GENEREES` **[Proposition]** (décision 0026).
+`PV_GENERE` (numéro, empreinte), `PV_SIGNE` (signataire, date) (décision 0025), `STATISTIQUES_EXPORTEES` (décision 0028), `LISTES_GENEREES` (décision 0026).
 
 ## 11. Tests d'acceptation
 

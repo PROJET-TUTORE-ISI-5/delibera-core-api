@@ -2,7 +2,7 @@
 
 - **Date** : 21/12/2026
 - **Modules** : M8 Documents (lot 2)
-- **Statut** : acceptée (point 1, décision 0025) ; proposée (points 2 à 6, choix d'implémentation à valider)
+- **Statut** : acceptée (point 1, décision 0025 ; points 2 à 6, validés le 21/12/2026)
 - **Complète** : décision 0025 (rendu, liste des admis)
 
 ## Contexte
@@ -13,7 +13,7 @@ BF13 demande les listes par décision « dès la clôture ». Le SPEC de M8 en d
 
 1. **Liste des admis** : `ADMIS` et `ADMIS_APRES_RATTRAPAGE`, avec l'observation « Après rattrapage » pour les seconds ; jamais « Décision du jury » (décision 0025).
 
-Choix d'implémentation **[Proposition]** :
+Choix d'implémentation, validés le 21/12/2026 :
 
 2. **Quatre listes** : admis, admis sous condition, ajournés, bloqués pour dette. Un dossier encore `A_DELIBERER` ne figure sur aucune ; il ne peut d'ailleurs pas exister après la clôture.
 3. **Après la clôture seulement** (`LISTES_INDISPONIBLES` avant, et pendant une réouverture) ; permission `PV_GENERER`. Les listes ne sont pas stockées : elles se génèrent à chaque demande à partir des données du PV, et chaque génération est journalisée (`LISTES_GENEREES`).
