@@ -71,6 +71,7 @@ import com.delibera.securite.repository.UtilisateurRepository;
 import com.delibera.securite.service.EmetteurJetonAcces;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -88,6 +89,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Lot 1 de M7 de bout en bout sur PostgreSQL (V21) : création d'une délibération, pré-délibération
@@ -125,6 +128,8 @@ class DeliberationIntegrationTest {
   private JournalAuditRepository journal;
   @Autowired
   private CourrielRepository courriels;
+
+  private final JsonMapper json = JsonMapper.builder().build();
 
   private Long ecole;
   private AnneeAcademique annee;
@@ -324,6 +329,214 @@ class DeliberationIntegrationTest {
         .andExpect(jsonPath("$.code").value("JURY_INVALIDE"));
     mockMvc.perform(post("/api/v1/deliberations/" + id + "/seance").with(jeton(consultant)))
         .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void unRelevementCreeUneVersion2PuisLeJuryStatueAvecMotif() throws Exception {
+    Seance seance = seanceOuverte();
+    JsonNode bruno = situation(seance.id(), "ETU-0002");
+    Long situationV1 = bruno.get("id").asLong();
+    JsonNode dossier = lireJson(mockMvc.perform(get("/api/v1/situations/" + situationV1)
+            .with(jeton(seance.membre())))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.options[0].ec").value("EC-PROG1"))
+        .andExpect(jsonPath("$.options[0].noteCible").value(10.0))
+        .andExpect(jsonPath("$.uesPrioritaires[0].ue").value("UE-INF1")));
+    Long prog = dossier.get("options").get(0).get("resultatEcId").asLong();
+    Long algo = ecDe(dossier, "EC-ALGO1");
+    int verrou = bruno.get("verrou").asInt();
+
+    // Refus : sans qualité de jury, note plus basse, sans motif, EC déjà validé
+    relever(prog, seance.consultantJury(), "10", "Erreur de report", verrou)
+        .andExpect(status().isForbidden());
+    relever(prog, seance.membre(), "4.50", "Erreur de report", verrou)
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("RELEVEMENT_INVALIDE"));
+    relever(prog, seance.membre(), "10", " ", verrou)
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("MOTIF_OBLIGATOIRE"));
+    relever(algo, seance.membre(), "15", "Erreur de report", verrou)
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("RELEVEMENT_INVALIDE"));
+
+    // Quand le membre relève EC-PROG1 de 5 à 10
+    JsonNode v2 = lireJson(relever(prog, seance.membre(), "10", "Erreur de report", verrou)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.enVigueur").value(true))
+        .andExpect(jsonPath("$.situation.version").value(2))
+        .andExpect(jsonPath("$.situation.creditsAnnuels").value(7))
+        .andExpect(jsonPath("$.situation.etatPropose").value("ADMIS"))
+        .andExpect(jsonPath("$.relevements[0].ancienneValeur").value(5.0))
+        .andExpect(jsonPath("$.relevements[0].nouvelleValeur").value(10.0))
+        .andExpect(jsonPath("$.versions[*].numero", contains(1, 2))));
+    // Alors la note calculée reste 5, la note relevée 10 ; la version 1 reste consultable
+    assertThat(ecVue(v2, "EC-PROG1").get("noteEC").decimalValue())
+        .isEqualByComparingTo("5.00");
+    assertThat(ecVue(v2, "EC-PROG1").get("noteRelevee").decimalValue())
+        .isEqualByComparingTo("10.00");
+    mockMvc.perform(get("/api/v1/situations/" + situationV1).with(jeton(seance.membre())))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.enVigueur").value(false))
+        .andExpect(jsonPath("$.situation.etatPropose").value("A_DELIBERER"));
+    // La version 1 ne se décide plus
+    statuer(bruno.get("propositionId").asLong(), seance.membre(), "ADMIS", "Vu", verrou)
+        .andExpect(status().isConflict());
+
+    // Quand le jury statue sur la version 2 (chaque requête a son contexte de persistance)
+    em.flush();
+    em.clear();
+    Long proposition2 = v2.get("situation").get("propositionId").asLong();
+    int verrou2 = v2.get("situation").get("verrou").asInt();
+    statuer(proposition2, seance.membre(), "AJOURNE", "", verrou2)
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("MOTIF_OBLIGATOIRE"));
+    statuer(proposition2, seance.membre(), "SOUS_CONDITION", "Reprise exigée", verrou2)
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("UE_EXIGEES_INCOHERENTES"));
+    statuer(proposition2, seance.membre(), "AJOURNE", "Absences répétées", verrou2)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.decision.etat").value("AJOURNE"))
+        .andExpect(jsonPath("$.decision.change").value(true))
+        .andExpect(jsonPath("$.decision.auteur").value("Marc Exemple"))
+        .andExpect(jsonPath("$.situation.etatRetenu").value("AJOURNE"));
+    // Le même verrou ne sert plus : la décision l'a fait avancer
+    em.flush();
+    em.clear();
+    statuer(proposition2, seance.membre(), "ADMIS", "Revu", verrou2)
+        .andExpect(status().isConflict());
+    em.flush();
+
+    ContexteEcole.executerPour(ecole, () -> {
+      assertThat(journal.findByEntiteAndEntiteIdAndActionStartingWithOrderByDateActionDescIdDesc(
+              "ResultatEC", prog, "RELEVEMENT"))
+          .singleElement().satisfies(e -> assertThat(e.getMotif()).isEqualTo("Erreur de report"));
+      assertThat(em.createQuery("select count(j) from JournalAudit j where j.action = "
+          + "'DECISION_JURY' and j.deliberationId = :d", Long.class)
+          .setParameter("d", seance.id()).getSingleResult()).isEqualTo(1L);
+      return null;
+    });
+  }
+
+  @Test
+  void leJuryConfirmeEnLotSansDossierADelibererEtGardeSesMembresQuiOntStatue()
+      throws Exception {
+    Seance seance = seanceOuverte();
+    Long alice = situation(seance.id(), "ETU-0001").get("propositionId").asLong();
+    Long bruno = situation(seance.id(), "ETU-0002").get("propositionId").asLong();
+
+    confirmer(seance.id(), seance.membre(), "Conforme", alice, bruno)
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("DECISION_INVALIDE"));
+    confirmer(seance.id(), seance.membre(), "Conforme", alice)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.decisions").value(1));
+    confirmer(seance.id(), seance.membre(), "Conforme", alice)
+        .andExpect(status().isUnprocessableEntity());
+    mockMvc.perform(get("/api/v1/deliberations/" + seance.id() + "/situations")
+            .with(jeton(seance.president())).param("etat", "ADMIS"))
+        .andExpect(jsonPath("$[0].etatDecide").value("ADMIS"))
+        .andExpect(jsonPath("$[0].etatRetenu").value("ADMIS"));
+
+    // Le membre qui a statué ne peut pas être retiré du jury
+    SessionUtilisateur autre = session(sansRole("autre@dlb.test", "Anne"));
+    constituer(seance.id(), seance.administrateur(), idDe(seance.president()), idDe(autre))
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("JURY_INVALIDE"));
+    constituer(seance.id(), seance.administrateur(), idDe(seance.president()),
+            idDe(seance.membre()), idDe(autre))
+        .andExpect(status().isOk());
+  }
+
+  @Test
+  void leJuryNeStatuePasAvantLOuvertureDeLaSeance() throws Exception {
+    Long id = lireId(creer(gestionnaire).andReturn().getResponse().getContentAsString());
+    lancer(id, gestionnaire).andExpect(status().isOk());
+    SessionUtilisateur president = session(sansRole("p@dlb.test", "Paule"));
+    SessionUtilisateur membre = session(sansRole("m@dlb.test", "Marc"));
+    SessionUtilisateur administrateur = session(avecRole("a@dlb.test", "JURY_CONSTITUER"));
+    constituer(id, administrateur, idDe(president), idDe(membre)).andExpect(status().isOk());
+    JsonNode alice = situation(id, "ETU-0001");
+
+    statuer(alice.get("propositionId").asLong(), membre, "ADMIS", "Conforme",
+            alice.get("verrou").asInt())
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("TRANSITION_INTERDITE"));
+  }
+
+  // --- Séance ---
+
+  /** Délibération pré-délibérée, jury constitué, séance ouverte. */
+  private record Seance(Long id, SessionUtilisateur president, SessionUtilisateur membre,
+      SessionUtilisateur administrateur, SessionUtilisateur consultantJury) {}
+
+  private Seance seanceOuverte() throws Exception {
+    Long id = lireId(creer(gestionnaire).andReturn().getResponse().getContentAsString());
+    lancer(id, gestionnaire).andExpect(status().isOk());
+    SessionUtilisateur president = session(sansRole("president@dlb.test", "Paule"));
+    SessionUtilisateur membre = session(sansRole("membre@dlb.test", "Marc"));
+    SessionUtilisateur administrateur = session(avecRole("admin@dlb.test", "JURY_CONSTITUER"));
+    constituer(id, administrateur, idDe(president), idDe(membre)).andExpect(status().isOk());
+    mockMvc.perform(post("/api/v1/deliberations/" + id + "/seance").with(jeton(president)))
+        .andExpect(status().isOk());
+    return new Seance(id, president, membre, administrateur, consultant);
+  }
+
+  private JsonNode situation(Long deliberationId, String matricule) throws Exception {
+    JsonNode liste = lireJson(mockMvc.perform(get("/api/v1/deliberations/" + deliberationId
+        + "/situations").with(jeton(gestionnaire))).andExpect(status().isOk()));
+    for (JsonNode s : liste) {
+      if (s.get("matricule").asText().equals(matricule)) {
+        return s;
+      }
+    }
+    throw new AssertionError("Pas de situation pour " + matricule);
+  }
+
+  private static JsonNode ecVue(JsonNode dossier, String code) {
+    for (JsonNode ue : dossier.get("ues")) {
+      for (JsonNode ec : ue.get("ecs")) {
+        if (ec.get("code").asText().equals(code)) {
+          return ec;
+        }
+      }
+    }
+    throw new AssertionError("Pas d'EC " + code);
+  }
+
+  private static Long ecDe(JsonNode dossier, String code) {
+    return ecVue(dossier, code).get("resultatEcId").asLong();
+  }
+
+  private ResultActions relever(Long resultatEcId, SessionUtilisateur session, String note,
+      String motif, int verrou) throws Exception {
+    return mockMvc.perform(post("/api/v1/resultats-ec/" + resultatEcId + "/relevement")
+        .with(jeton(session)).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"nouvelleNote\":" + note + ",\"motif\":\"" + motif
+            + "\",\"verrou\":" + verrou + "}"));
+  }
+
+  private ResultActions statuer(Long propositionId, SessionUtilisateur session, String etat,
+      String motif, int verrou) throws Exception {
+    return mockMvc.perform(post("/api/v1/propositions/" + propositionId + "/decision")
+        .with(jeton(session)).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"etat\":\"" + etat + "\",\"motif\":\"" + motif
+            + "\",\"verrou\":" + verrou + "}"));
+  }
+
+  private ResultActions confirmer(Long deliberationId, SessionUtilisateur session, String motif,
+      Long... propositionIds) throws Exception {
+    StringBuilder ids = new StringBuilder();
+    for (Long p : propositionIds) {
+      ids.append(ids.isEmpty() ? "" : ",").append(p);
+    }
+    return mockMvc.perform(post("/api/v1/deliberations/" + deliberationId + "/decisions")
+        .with(jeton(session)).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"propositionIds\":[" + ids + "],\"motif\":\"" + motif + "\"}"));
+  }
+
+  private JsonNode lireJson(ResultActions resultat) throws Exception {
+    return json.readTree(resultat.andReturn().getResponse().getContentAsString(
+        StandardCharsets.UTF_8));
   }
 
   // --- Requêtes ---

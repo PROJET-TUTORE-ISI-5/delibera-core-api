@@ -89,4 +89,19 @@ class SituationServiceImpl implements SituationService {
     return situations.findByDeliberationIdAndInscriptionAnnuelleIdOrderByNumeroVersionAsc(
         deliberationId, inscriptionAnnuelleId);
   }
+
+  @Override
+  public Optional<SituationAcademique> parId(Long situationId) {
+    return situations.findById(situationId);
+  }
+
+  @Override
+  public Optional<SituationAcademique> deLaProposition(Long propositionId) {
+    return situations.deLaProposition(propositionId);
+  }
+
+  @Override
+  public Optional<SituationAcademique> duResultatEC(Long resultatEcId) {
+    return situations.duResultatEC(resultatEcId);
+  }
 }

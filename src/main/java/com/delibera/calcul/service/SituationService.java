@@ -38,4 +38,13 @@ public interface SituationService {
 
   /** Toutes les versions d'une inscription annuelle pour une délibération, de la première. */
   List<SituationAcademique> versions(Long deliberationId, Long inscriptionAnnuelleId);
+
+  /** Une situation, en vigueur ou non (M7, dossier d'un étudiant). */
+  Optional<SituationAcademique> parId(Long situationId);
+
+  /** Situation d'une proposition (M7, décision du jury). */
+  Optional<SituationAcademique> deLaProposition(Long propositionId);
+
+  /** Situation d'un résultat d'EC (M7, relèvement). */
+  Optional<SituationAcademique> duResultatEC(Long resultatEcId);
 }

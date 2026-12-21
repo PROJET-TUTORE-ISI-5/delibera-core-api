@@ -2,12 +2,8 @@ package com.delibera.deliberation.service;
 
 import com.delibera.audit.service.AuditService;
 import com.delibera.calcul.domaine.EtatDecision;
-import com.delibera.calcul.domaine.PropositionDecision;
 import com.delibera.calcul.domaine.SituationAcademique;
-import com.delibera.calcul.service.CalculService;
-import com.delibera.calcul.service.CasCritiquesService;
 import com.delibera.calcul.service.DossierEtudiant;
-import com.delibera.calcul.service.MoteurReglesService;
 import com.delibera.calcul.service.SituationCalculee;
 import com.delibera.calcul.service.SituationService;
 import com.delibera.commun.erreur.AccesRefuseException;
@@ -15,10 +11,13 @@ import com.delibera.commun.erreur.ConflitException;
 import com.delibera.commun.erreur.RegleMetierException;
 import com.delibera.commun.erreur.RessourceIntrouvableException;
 import com.delibera.commun.isolation.ContexteEcole;
+import com.delibera.deliberation.domaine.DecisionJury;
 import com.delibera.deliberation.domaine.Deliberation;
 import com.delibera.deliberation.domaine.MembreJury;
 import com.delibera.deliberation.domaine.StatutDeliberation;
+import com.delibera.deliberation.repository.DecisionJuryRepository;
 import com.delibera.deliberation.repository.DeliberationRepository;
+import com.delibera.deliberation.repository.RelevementNoteRepository;
 import com.delibera.deliberation.service.RapportPreDeliberation.EtudiantSansRegle;
 import com.delibera.importation.domaine.AcquisEC;
 import com.delibera.importation.domaine.InscriptionAnnuelle;
@@ -67,22 +66,23 @@ class DeliberationServiceImpl implements DeliberationService {
 
   /** Services appelés. */
   record Dependances(DeliberationRepository deliberations, ReferentielService referentiel,
-      ResolutionService resolution, InscriptionService inscriptions, CalculService calcul,
-      MoteurReglesService moteur, CasCritiquesService casCritiques,
+      ResolutionService resolution, InscriptionService inscriptions, CalculSituations calcul,
       SituationService situations, ControleAccesService acces, AuditService audit,
-      ComptesJury comptes, DesignationsJury designations) {}
+      ComptesJury comptes, DesignationsJury designations, DecisionJuryRepository decisions,
+      RelevementNoteRepository relevements) {}
 
   private final Dependances d;
   private final Clock horloge;
 
   @Autowired
   DeliberationServiceImpl(DeliberationRepository deliberations, ReferentielService referentiel,
-      ResolutionService resolution, InscriptionService inscriptions, CalculService calcul,
-      MoteurReglesService moteur, CasCritiquesService casCritiques, SituationService situations,
-      ControleAccesService acces, AuditService audit, ComptesJury comptes,
-      DesignationsJury designations) {
-    this(new Dependances(deliberations, referentiel, resolution, inscriptions, calcul, moteur,
-        casCritiques, situations, acces, audit, comptes, designations), Clock.systemUTC());
+      ResolutionService resolution, InscriptionService inscriptions, CalculSituations calcul,
+      SituationService situations, ControleAccesService acces, AuditService audit,
+      ComptesJury comptes, DesignationsJury designations, DecisionJuryRepository decisions,
+      RelevementNoteRepository relevements) {
+    this(new Dependances(deliberations, referentiel, resolution, inscriptions, calcul,
+        situations, acces, audit, comptes, designations, decisions, relevements),
+        Clock.systemUTC());
   }
 
   DeliberationServiceImpl(Dependances dependances, Clock horloge) {
@@ -131,6 +131,14 @@ class DeliberationServiceImpl implements DeliberationService {
       throw new RegleMetierException(Deliberation.JURY_INVALIDE, "Seuls les comptes actifs de "
           + "l'école peuvent être désignés (comptes refusés : " + String.join(", ", refuses)
           + ").");
+    }
+    List<Long> retires = deliberation.getJury().stream()
+        .filter(m -> !designes.contains(m.getUtilisateurId()))
+        .map(MembreJury::getId).toList();
+    if (!retires.isEmpty() && (d.decisions().existePourMembres(retires)
+        || d.relevements().existePourMembres(retires))) {
+      throw new RegleMetierException(Deliberation.JURY_INVALIDE, "Une personne qui a déjà "
+          + "statué ou relevé une note reste dans le jury (décision 0021).");
     }
     List<Map<String, Object>> avant = composition(deliberation, comptes);
     List<MembreJury> aPrevenir = deliberation.constituerJury(presidentId, membreIds,
@@ -208,7 +216,7 @@ class DeliberationServiceImpl implements DeliberationService {
           pedagogiquesPar.getOrDefault(ia.getId(), List.of()),
           notesPar.getOrDefault(ia.getId(), List.of()),
           acquisPar.getOrDefault(ia.getEtudiant().getId(), List.of()), List.of(), Map.of());
-      SituationCalculee calculee = calculer(dossier, regle.get(), reglages);
+      SituationCalculee calculee = d.calcul().calculer(dossier, regle.get(), reglages);
       parEtat.merge(calculee.proposition().getEtatPropose(), 1, Integer::sum);
       if (calculee.situation().estIncomplete()) {
         incompletes++;
@@ -265,21 +273,15 @@ class DeliberationServiceImpl implements DeliberationService {
   public List<SituationVue> situations(Long deliberationId, EtatDecision etat) {
     Deliberation deliberation = charger(deliberationId);
     d.acces().verifier(DOSSIER_CONSULTER, cible(deliberation.getNiveau(), deliberationId));
-    return d.situations().enVigueur(deliberationId).stream()
+    List<SituationAcademique> situations = d.situations().enVigueur(deliberationId).stream()
         .filter(s -> etat == null || s.getProposition().getEtatPropose() == etat)
-        .map(SituationVue::de)
         .toList();
-  }
-
-  /** Situation (A3, A4), proposition (A5) et, pour un dossier à délibérer, A6 et A7. */
-  private SituationCalculee calculer(DossierEtudiant dossier, ReglePassage regle,
-      Reglages reglages) {
-    SituationAcademique s = d.calcul().calculerSituation(dossier, reglages, true);
-    PropositionDecision p = d.moteur().proposer(s, regle, dossier, reglages);
-    p.conditionDerogee().ifPresent(c -> p.completer(
-        d.casCritiques().optionsRelevement(s, c, dossier, reglages),
-        d.casCritiques().uesPrioritaires(s, c, dossier, reglages)));
-    return new SituationCalculee(s, p);
+    Map<Long, DecisionJury> decisions = d.decisions().findByPropositionIdIn(situations.stream()
+            .map(s -> s.getProposition().getId()).toList()).stream()
+        .collect(Collectors.toMap(x -> x.getProposition().getId(), x -> x));
+    return situations.stream()
+        .map(s -> SituationVue.de(s, decisions.get(s.getProposition().getId())))
+        .toList();
   }
 
   private DeliberationVue vue(Deliberation deliberation, boolean avecRegles) {

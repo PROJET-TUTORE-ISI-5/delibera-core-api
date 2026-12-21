@@ -219,6 +219,20 @@ public class Deliberation extends EntiteEcole {
     this.dateSeance = Objects.requireNonNull(date, "date");
   }
 
+  /**
+   * Le jury statue et relève des notes en séance, ou après une réouverture.
+   *
+   * @throws RegleMetierException {@code DELIBERATION_NON_MODIFIABLE} si elle est clôturée,
+   *     {@code TRANSITION_INTERDITE} si la séance n'est pas ouverte
+   */
+  public void exigerEnSeance() {
+    exigerModifiable();
+    if (statut != StatutDeliberation.EN_SEANCE && statut != StatutDeliberation.ROUVERTE) {
+      throw new RegleMetierException(TRANSITION_INTERDITE,
+          "Le jury statue une fois la séance ouverte.");
+    }
+  }
+
   private void exigerModifiable() {
     if (!estModifiable()) {
       throw new RegleMetierException(DELIBERATION_NON_MODIFIABLE,

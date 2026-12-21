@@ -122,7 +122,8 @@ stateDiagram-v2
   - UE exigées sans `SOUS_CONDITION`, ou l'inverse ;
   - délibération clôturée.
 - Deux décisions simultanées sur le même dossier : erreur **409** (verrou), et le client recharge le dossier.
-- La décision peut aussi porter sur un lot de propositions (BF12) **[Proposition : route de décision en lot]**.
+- La décision peut aussi porter sur un lot de propositions (BF12) : confirmation des propositions sélectionnées, jamais `A_DELIBERER` (décision 0019).
+- **Implémentation** (lot 3, décision 0021) : le jury peut changer toute proposition, motif obligatoire ; un relèvement (EC non validé, hausse, au plus 20) recalcule la situation dans une nouvelle version sans créer de décision ; le client renvoie le `verrou` de la situation (409 si elle a changé) ; seul un membre du jury statue, en séance ou après réouverture.
 
 ### CU08 – Valider la délibération
 
@@ -311,6 +312,7 @@ public interface ReclamationService {
 | GET | `/api/v1/situations/{id}` (dossier, versions, options, UE prioritaires) | `DOSSIER_CONSULTER` |
 | GET | `/api/v1/situations/{id}/versions/{numero}` | `DOSSIER_CONSULTER` |
 | POST | `/api/v1/propositions/{id}/decision` (avec le `verrou`) | `DOSSIER_STATUER` |
+| POST | `/api/v1/deliberations/{id}/decisions` (propositions, motif commun) | `DOSSIER_STATUER` (décision 0019) |
 | POST | `/api/v1/resultats-ec/{id}/relevement` (avec le `verrou` de la situation) | `DOSSIER_STATUER` |
 | POST | `/api/v1/deliberations/{id}/validation` | `DELIB_VALIDER` |
 | POST | `/api/v1/deliberations/{id}/publication` | `PV_GENERER` (décision 0019) |
@@ -409,4 +411,4 @@ Les questions 1 à 5 sont tranchées par la décision 0019 :
 
 Nouvelle question (lot 2) :
 
-6. Retirer du jury une personne qui a déjà statué sur un dossier (lot 3) : refuser, ou la retirer en gardant ses décisions ? Proposition : refuser (`JURY_INVALIDE`) pour garder le lien entre la décision et son auteur.
+6. ~~Retirer du jury une personne qui a déjà statué ?~~ Refusé (`JURY_INVALIDE`), décision 0021.
