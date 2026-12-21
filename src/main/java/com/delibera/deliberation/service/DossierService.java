@@ -12,6 +12,16 @@ import org.springframework.security.access.prepost.PreAuthorize;
  */
 public interface DossierService {
 
+  /**
+   * Données du relevé de situation (DOSSIER_CONSULTER, décision 0027) : la version demandée de la
+   * situation de l'étudiant, celle en vigueur sans {@code version}.
+   *
+   * @param situationId une version quelconque de la situation de l'étudiant
+   * @throws com.delibera.commun.erreur.RessourceIntrouvableException version inconnue
+   */
+  @PreAuthorize("isAuthenticated()")
+  DonneesReleve donneesReleve(Long situationId, Integer version);
+
   /** Une version de la situation d'un étudiant, avec tout son détail (DOSSIER_CONSULTER). */
   @PreAuthorize("isAuthenticated()")
   DossierVue dossier(Long situationId);

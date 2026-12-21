@@ -780,6 +780,13 @@ class DeliberationIntegrationTest {
             .with(jeton(seance.president())))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$[0].autoriseePar").isNotEmpty());
+
+    // Relevés de Bruno (M8, lot 3) : la version 2 mentionne la réclamation, la version 1 non
+    String releve2 = releve(bruno.get("id").asLong(), null, gestionnaire);
+    assertThat(releve2).contains("Exemple Bruno", "version 2", "(en vigueur)",
+        "REC-2026-2027-0001 : Note mal reportée · Traitée", "Admis");
+    String releve1 = releve(bruno.get("id").asLong(), 1, gestionnaire);
+    assertThat(releve1).contains("(remplacée)").doesNotContain("REC-2026-2027-0001");
   }
 
   @Test
@@ -1016,6 +1023,51 @@ class DeliberationIntegrationTest {
             "Deliberation", seance.id(), "LISTES_"))
         .extracting(JournalAudit::getResume)
         .containsExactly("Listes par décision (XLSX)", "Liste AJOURNE (PDF)");
+  }
+
+  @Test
+  void leReleveDeSituationEstProvisoireAvantLaClotureEtNeMontreNiMotifNiOption()
+      throws Exception {
+    reglePour("GI");
+    Seance seance = seanceOuverte();
+    JsonNode bruno = situation(seance.id(), "ETU-0002");
+    Long id = bruno.get("id").asLong();
+
+    assertThat(releve(id, null, consultant)).contains("Relevé de situation",
+        "SITUATION PROVISOIRE", "PV non signé", "Total de l'année",
+        "seul le PV signé fait foi");
+    statuer(bruno.get("propositionId").asLong(), seance.membre(), "AJOURNE",
+            "Motif confidentiel du jury", bruno.get("verrou").asInt())
+        .andExpect(status().isOk());
+    valider(seance.id(), seance.president()).andExpect(status().isOk());
+
+    String texte = releve(id, null, seance.membre());
+    assertThat(texte).contains("Exemple Bruno", "ETU-0002", "Ajourné le", "Partielle (EC capitalisés)")
+        .doesNotContain("SITUATION PROVISOIRE", "Motif confidentiel du jury");
+    mockMvc.perform(get("/api/v1/situations/" + id + "/releve").param("version", "9")
+            .with(jeton(consultant)))
+        .andExpect(status().isNotFound());
+    mockMvc.perform(get("/api/v1/situations/" + id + "/releve")
+            .with(jeton(session(avecRole("x@dlb.test", "AUDIT_CONSULTER")))))
+        .andExpect(status().isForbidden());
+  }
+
+  /** Texte du relevé de situation, espaces normalisés. */
+  private String releve(Long situationId, Integer version, SessionUtilisateur session)
+      throws Exception {
+    var requete = get("/api/v1/situations/" + situationId + "/releve").with(jeton(session));
+    if (version != null) {
+      requete = requete.param("version", version.toString());
+    }
+    byte[] pdf = mockMvc.perform(requete)
+        .andExpect(status().isOk())
+        .andExpect(header().string("Content-Type", "application/pdf"))
+        .andReturn().getResponse().getContentAsByteArray();
+    try (org.apache.pdfbox.pdmodel.PDDocument document =
+        org.apache.pdfbox.Loader.loadPDF(pdf)) {
+      return new org.apache.pdfbox.text.PDFTextStripper().getText(document)
+          .replaceAll("\\s+", " ");
+    }
   }
 
   private ResultActions signer(JsonNode pv, SessionUtilisateur session) throws Exception {
