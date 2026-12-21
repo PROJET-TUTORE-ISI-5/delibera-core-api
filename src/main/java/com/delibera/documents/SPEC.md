@@ -51,7 +51,7 @@ Le cahier d'analyse ne détaille ni CU09 ni CU10. Déroulés déduits de BF13, B
 ### CU10 – Consulter les statistiques
 
 - Taux d'admission et répartition des résultats retenus, par niveau, filière et année, avec des filtres.
-- Taux d'admission : (`ADMIS` + `ADMIS_APRES_RATTRAPAGE`) / délibérés. Les admis sous condition, les ajournés et les bloqués pour dette n'y entrent pas **[Proposition]**.
+- Taux d'admission : (`ADMIS` + `ADMIS_APRES_RATTRAPAGE`) / délibérés. Les admis sous condition, les ajournés et les bloqués pour dette n'y entrent pas **[Proposition]**. Délibérés : résultat retenu autre que « à délibérer » ; seules les délibérations pré-délibérées ou au-delà comptent, et l'accès se décide délibération par délibération (décision 0028).
 - Export XLSX (structure : section « Modèles des documents » ci-dessous).
 - Sur une délibération en cours, les statistiques sont **provisoires** et signalées comme telles (séquence de CU04).
 

@@ -68,6 +68,7 @@ Migrations `V21__creer_table_deliberation.sql`, `V22__creer_table_membre_jury.sq
 - Une personne qui a statué ou relevé une note ne peut pas être retirée du jury (`JURY_INVALIDE`).
 - Validation (CU08, décision 0022) : en séance ou après réouverture ; refusée (`DOSSIERS_EN_ATTENTE`) s'il reste un dossier à délibérer sans décision ou un inscrit sans situation ; sinon `CLOTUREE`. Les EC validés des situations en vigueur deviennent des acquis (`DELIBERATION`), sauf ceux déjà acquis. Journal `DELIBERATION_CLOTUREE`.
 - Publication : délibération clôturée, une fois (`TRANSITION_INTERDITE`) ; ouvre le délai de réclamation ; journal `RESULTATS_PUBLIES`. Une nouvelle clôture demande une nouvelle publication.
+- Résultats retenus pour les statistiques (`ClotureService.resultats`, décision 0028) : délibérations figées, sans contrôle d'accès (M8 vérifie STATS_CONSULTER).
 - Données du relevé (`DossierService.donneesReleve`, décision 0027) : une version de la situation, UE par semestre, dettes, décision du jury sans son motif, réclamation à l'origine de la version ; DOSSIER_CONSULTER.
 - Portée (`DeliberationService.portee`) : niveau, cycle, statut et président, sans contrôle d'accès, pour M8 qui vérifie lui-même la permission (décision 0025).
 - Données du PV (`DonneesPV`) : règles figées, jury, synthèse, résultats retenus par ordre alphabétique avec astérisque (décision différente ou relèvement), annexes des décisions et relèvements. M8 les mettra en page.

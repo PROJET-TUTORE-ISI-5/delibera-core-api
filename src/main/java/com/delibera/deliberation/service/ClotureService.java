@@ -1,5 +1,6 @@
 package com.delibera.deliberation.service;
 
+import java.util.List;
 import org.springframework.security.access.prepost.PreAuthorize;
 
 /**
@@ -32,6 +33,14 @@ public interface ClotureService {
    */
   @PreAuthorize("isAuthenticated()")
   DonneesPV publier(Long deliberationId);
+
+  /**
+   * Résultats retenus des délibérations pré-délibérées, filtrées par année et niveau, sans
+   * contrôle d'accès : réservé à M8, qui vérifie STATS_CONSULTER sur chaque délibération
+   * (décision 0028).
+   */
+  @PreAuthorize("isAuthenticated()")
+  List<ResultatsDeliberation> resultats(Long anneeId, Long niveauId);
 
   /** Données du PV (PV_GENERER) : résultats retenus de la version en vigueur, annexes. */
   @PreAuthorize("isAuthenticated()")
