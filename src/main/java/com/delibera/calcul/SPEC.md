@@ -63,7 +63,7 @@ Toutes les entités héritent de `EntiteEcole`. Elles sont calculées par M6 et 
 | `detteTotale` | `int` | En crédits |
 | `moyenne` | `BigDecimal` | Moyenne des UE pondérée par leurs crédits |
 | `dateCalcul` | `LocalDateTime` | |
-| `/resultatRetenu` | dérivé | `getResultatRetenu()` : la décision du jury si elle existe, sinon la proposition |
+| `/resultatRetenu` | dérivé | `getResultatRetenu()` : la décision du jury si elle existe, sinon la proposition. **Calculé par M7** (`etatRetenu`), M6 ne connaissant pas `DecisionJury` (décision 0021) |
 
 Méthodes : `versContexte() : ContexteEvaluation`, `nouvelleVersion() : SituationAcademique`, `getResultatRetenu() : EtatDecision`.
 
