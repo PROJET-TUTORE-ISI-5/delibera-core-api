@@ -15,7 +15,7 @@ public interface DecisionJuryRepository extends JpaRepository<DecisionJury, Long
   @EntityGraph(attributePaths = {"membre", "uesExigees", "uesExigees.ue"})
   Optional<DecisionJury> findByPropositionId(Long propositionId);
 
-  @EntityGraph(attributePaths = {"membre"})
+  @EntityGraph(attributePaths = {"membre", "uesExigees", "uesExigees.ue"})
   List<DecisionJury> findByPropositionIdIn(Collection<Long> propositionIds);
 
   @Query("select count(d) > 0 from DecisionJury d where d.membre.id in :membreIds")

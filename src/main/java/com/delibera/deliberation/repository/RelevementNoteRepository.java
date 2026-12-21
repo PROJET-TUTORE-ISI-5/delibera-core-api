@@ -22,6 +22,17 @@ public interface RelevementNoteRepository extends JpaRepository<RelevementNote, 
   List<RelevementNote> deLEtudiant(@Param("deliberationId") Long deliberationId,
       @Param("inscriptionAnnuelleId") Long inscriptionAnnuelleId);
 
+  /** Relèvements d'une délibération, avec l'étudiant (annexe du PV). */
+  @EntityGraph(attributePaths = {"membre", "inscriptionPedagogique",
+      "inscriptionPedagogique.enseignement", "inscriptionPedagogique.enseignement.ec",
+      "inscriptionPedagogique.inscriptionAnnuelle",
+      "inscriptionPedagogique.inscriptionAnnuelle.etudiant"})
+  @Query("""
+      select r from RelevementNote r
+      where r.deliberation.id = :deliberationId
+      order by r.dateRelevement, r.id""")
+  List<RelevementNote> deLaDeliberation(@Param("deliberationId") Long deliberationId);
+
   @Query("select count(r) > 0 from RelevementNote r where r.membre.id in :membreIds")
   boolean existePourMembres(@Param("membreIds") Collection<Long> membreIds);
 }

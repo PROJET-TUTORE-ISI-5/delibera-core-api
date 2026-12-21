@@ -1,0 +1,326 @@
+package com.delibera.deliberation.service;
+
+import com.delibera.audit.service.AuditService;
+import com.delibera.calcul.domaine.EtatDecision;
+import com.delibera.calcul.domaine.PropositionDecision;
+import com.delibera.calcul.domaine.ResultatEC;
+import com.delibera.calcul.domaine.SituationAcademique;
+import com.delibera.calcul.service.SituationService;
+import com.delibera.commun.erreur.RegleMetierException;
+import com.delibera.commun.erreur.RessourceIntrouvableException;
+import com.delibera.deliberation.domaine.DecisionJury;
+import com.delibera.deliberation.domaine.Deliberation;
+import com.delibera.deliberation.domaine.MembreJury;
+import com.delibera.deliberation.domaine.RelevementNote;
+import com.delibera.deliberation.repository.DecisionJuryRepository;
+import com.delibera.deliberation.repository.DeliberationRepository;
+import com.delibera.deliberation.repository.RelevementNoteRepository;
+import com.delibera.importation.domaine.AcquisEC;
+import com.delibera.importation.domaine.Etudiant;
+import com.delibera.importation.domaine.InscriptionAnnuelle;
+import com.delibera.importation.domaine.OrigineAcquis;
+import com.delibera.importation.service.InscriptionService;
+import com.delibera.regles.domaine.ConditionRegle;
+import com.delibera.regles.domaine.ReglePassage;
+import com.delibera.securite.domaine.Cible;
+import com.delibera.securite.service.ComptesJury;
+import com.delibera.securite.service.ControleAccesService;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Implémentation de {@link ClotureService}. */
+@Service
+@Transactional(readOnly = true)
+class ClotureServiceImpl implements ClotureService {
+
+  static final String DOSSIERS_EN_ATTENTE = "DOSSIERS_EN_ATTENTE";
+
+  private static final Comparator<InscriptionAnnuelle> ALPHABETIQUE = Comparator
+      .comparing((InscriptionAnnuelle ia) -> ia.getEtudiant().getNom(),
+          String.CASE_INSENSITIVE_ORDER)
+      .thenComparing(ia -> ia.getEtudiant().getPrenom(), String.CASE_INSENSITIVE_ORDER)
+      .thenComparing(ia -> ia.getEtudiant().getMatricule());
+
+  /** Services appelés. */
+  record Dependances(DeliberationRepository deliberations, SituationService situations,
+      InscriptionService inscriptions, DecisionJuryRepository decisions,
+      RelevementNoteRepository relevements, ControleAccesService acces, ComptesJury comptes,
+      DesignationsJury designations, AuditService audit) {}
+
+  /** État de la délibération lu en une fois : inscrits, situations en vigueur, décisions. */
+  private record Etat(List<InscriptionAnnuelle> inscrites, List<SituationAcademique> situations,
+      Map<Long, DecisionJury> decisions) {
+
+    EtatDecision retenu(SituationAcademique s) {
+      DecisionJury decision = decisions.get(s.getProposition().getId());
+      return decision != null ? decision.getEtat() : s.getProposition().getEtatPropose();
+    }
+  }
+
+  private final Dependances d;
+  private final Clock horloge;
+
+  @Autowired
+  ClotureServiceImpl(DeliberationRepository deliberations, SituationService situations,
+      InscriptionService inscriptions, DecisionJuryRepository decisions,
+      RelevementNoteRepository relevements, ControleAccesService acces, ComptesJury comptes,
+      DesignationsJury designations, AuditService audit) {
+    this(new Dependances(deliberations, situations, inscriptions, decisions, relevements, acces,
+        comptes, designations, audit), Clock.systemUTC());
+  }
+
+  ClotureServiceImpl(Dependances dependances, Clock horloge) {
+    this.d = dependances;
+    this.horloge = horloge;
+  }
+
+  @Override
+  public SyntheseDeliberation synthese(Long deliberationId) {
+    Deliberation deliberation = charger(deliberationId);
+    d.acces().verifier(DossierServiceImpl.DOSSIER_CONSULTER, cible(deliberation));
+    return synthese(deliberation, lire(deliberation));
+  }
+
+  @Override
+  @Transactional
+  public RapportCloture valider(Long deliberationId) {
+    Deliberation deliberation = charger(deliberationId);
+    d.acces().verifier("DELIB_VALIDER", cible(deliberation));
+    deliberation.exigerEnSeance();
+    Etat etat = lire(deliberation);
+    SyntheseDeliberation synthese = synthese(deliberation, etat);
+    if (!synthese.validable()) {
+      throw new RegleMetierException(DOSSIERS_EN_ATTENTE, "Validation impossible : "
+          + synthese.enAttente().size() + " dossier(s) à délibérer sans décision du jury, "
+          + synthese.sansSituation().size() + " inscrit(s) sans situation. "
+          + "Consultez la synthèse.");
+    }
+    LocalDateTime maintenant = LocalDateTime.now(horloge);
+    deliberation.cloturer(maintenant);
+    int[] acquis = enregistrerAcquis(deliberation, etat);
+    Map<String, Object> apres = new LinkedHashMap<>();
+    apres.put("statut", deliberation.getStatut());
+    apres.put("resultats", synthese.parResultat());
+    apres.put("acquis", acquis[0]);
+    d.audit().journaliser("DELIBERATION_CLOTUREE", "Deliberation", deliberation.getId(),
+        deliberation.getId(), "Clôture : " + synthese.situations() + " situation(s), "
+            + acquis[0] + " acquis enregistré(s)", null, null, apres);
+    return new RapportCloture(deliberation.getId(), maintenant, synthese, acquis[0], acquis[1]);
+  }
+
+  @Override
+  @Transactional
+  public DonneesPV publier(Long deliberationId) {
+    Deliberation deliberation = charger(deliberationId);
+    d.acces().verifier("PV_GENERER", cible(deliberation));
+    deliberation.publier(d.designations().aujourdhui());
+    d.audit().journaliser("RESULTATS_PUBLIES", "Deliberation", deliberation.getId(),
+        deliberation.getId(), "Résultats publiés le " + deliberation.getDatePublication(),
+        null, null, Map.of("datePublication", deliberation.getDatePublication()));
+    return donnees(deliberation);
+  }
+
+  @Override
+  public DonneesPV donneesPV(Long deliberationId) {
+    Deliberation deliberation = charger(deliberationId);
+    d.acces().verifier("PV_GENERER", cible(deliberation));
+    if (!deliberation.estFigee()) {
+      throw new RegleMetierException(Deliberation.TRANSITION_INTERDITE, "Le PV se prépare "
+          + "après la pré-délibération.");
+    }
+    return donnees(deliberation);
+  }
+
+  // --- Lecture ---
+
+  private Etat lire(Deliberation deliberation) {
+    List<InscriptionAnnuelle> inscrites = d.inscriptions().inscriptions(
+        deliberation.getAnnee().getId(), deliberation.getNiveau().getId());
+    List<SituationAcademique> situations = d.situations().enVigueur(deliberation.getId());
+    Map<Long, DecisionJury> decisions = situations.isEmpty() ? Map.of()
+        : d.decisions().findByPropositionIdIn(situations.stream()
+            .map(s -> s.getProposition().getId()).toList()).stream()
+            .collect(Collectors.toMap(x -> x.getProposition().getId(), Function.identity()));
+    return new Etat(inscrites, situations, decisions);
+  }
+
+  private SyntheseDeliberation synthese(Deliberation deliberation, Etat etat) {
+    Map<EtatDecision, Integer> parResultat = new EnumMap<>(EtatDecision.class);
+    List<SyntheseDeliberation.Etudiant> enAttente = new ArrayList<>();
+    Set<Long> avecSituation = new HashSet<>();
+    for (SituationAcademique s : etat.situations()) {
+      avecSituation.add(s.getInscriptionAnnuelle().getId());
+      EtatDecision retenu = etat.retenu(s);
+      parResultat.merge(retenu, 1, Integer::sum);
+      if (retenu == EtatDecision.A_DELIBERER) {
+        enAttente.add(etudiant(s.getInscriptionAnnuelle(), s.getId()));
+      }
+    }
+    List<SyntheseDeliberation.Etudiant> sansSituation = etat.inscrites().stream()
+        .filter(ia -> !avecSituation.contains(ia.getId())).sorted(ALPHABETIQUE)
+        .map(ia -> etudiant(ia, null)).toList();
+    enAttente.sort(Comparator.comparing(SyntheseDeliberation.Etudiant::nom,
+        String.CASE_INSENSITIVE_ORDER).thenComparing(SyntheseDeliberation.Etudiant::prenom,
+        String.CASE_INSENSITIVE_ORDER));
+    int relevements = d.relevements().deLaDeliberation(deliberation.getId()).size();
+    boolean validable = !etat.situations().isEmpty() && enAttente.isEmpty()
+        && sansSituation.isEmpty();
+    return new SyntheseDeliberation(deliberation.getId(), deliberation.getStatut(),
+        etat.inscrites().size(), etat.situations().size(), parResultat,
+        etat.decisions().size(), relevements, enAttente, sansSituation, validable);
+  }
+
+  /**
+   * Acquis des EC validés dans les situations en vigueur (origine DELIBERATION) ; un EC déjà
+   * acquis par l'étudiant n'est pas enregistré une seconde fois (un acquis par étudiant et par
+   * EC).
+   *
+   * @return nombre d'acquis enregistrés, nombre d'EC déjà acquis
+   */
+  private int[] enregistrerAcquis(Deliberation deliberation, Etat etat) {
+    List<Long> etudiants = etat.situations().stream()
+        .map(s -> s.getInscriptionAnnuelle().getEtudiant().getId()).toList();
+    Set<String> existants = new HashSet<>();
+    d.inscriptions().acquis(etudiants).forEach(a -> existants.add(
+        a.getEtudiant().getId() + ":" + a.getEc().getId()));
+    LocalDate date = d.designations().aujourdhui();
+    List<AcquisEC> nouveaux = new ArrayList<>();
+    int deja = 0;
+    for (SituationAcademique s : etat.situations()) {
+      Etudiant etudiant = s.getInscriptionAnnuelle().getEtudiant();
+      for (ResultatEC r : s.getResultatsEC()) {
+        if (!r.isValide() || r.getCreditsAcquis() <= 0) {
+          continue;
+        }
+        if (!existants.add(etudiant.getId() + ":" + r.getEc().getId())) {
+          deja++;
+          continue;
+        }
+        nouveaux.add(new AcquisEC(etudiant, r.getEc(), deliberation.getAnnee(),
+            r.getCreditsAcquis(), OrigineAcquis.DELIBERATION, date, null));
+      }
+    }
+    d.inscriptions().enregistrerAcquis(nouveaux);
+    return new int[] {nouveaux.size(), deja};
+  }
+
+  // --- Données du PV ---
+
+  private DonneesPV donnees(Deliberation deliberation) {
+    Etat etat = lire(deliberation);
+    Map<Long, String> noms = new HashMap<>();
+    d.comptes().comptes(deliberation.getJury().stream().map(MembreJury::getUtilisateurId)
+        .toList()).forEach((id, c) -> noms.put(id, c.nomComplet()));
+    List<RelevementNote> relevements = d.relevements().deLaDeliberation(deliberation.getId());
+    Set<Long> releves = new HashSet<>();
+    relevements.forEach(r -> releves.add(
+        r.getInscriptionPedagogique().getInscriptionAnnuelle().getId()));
+
+    Map<EtatDecision, Integer> synthese = new EnumMap<>(EtatDecision.class);
+    List<SituationAcademique> triees = etat.situations().stream()
+        .sorted(Comparator.comparing(SituationAcademique::getInscriptionAnnuelle, ALPHABETIQUE))
+        .toList();
+    List<DonneesPV.Resultat> resultats = new ArrayList<>();
+    List<DonneesPV.Decision> decisions = new ArrayList<>();
+    for (SituationAcademique s : triees) {
+      InscriptionAnnuelle ia = s.getInscriptionAnnuelle();
+      Etudiant e = ia.getEtudiant();
+      PropositionDecision p = s.getProposition();
+      DecisionJury decision = etat.decisions().get(p.getId());
+      EtatDecision retenu = etat.retenu(s);
+      synthese.merge(retenu, 1, Integer::sum);
+      boolean modifie = (decision != null && decision.estDifferenteDe(p))
+          || releves.contains(ia.getId());
+      resultats.add(new DonneesPV.Resultat(e.getMatricule(), e.getNom(), e.getPrenom(),
+          ia.getFiliere() == null ? null : ia.getFiliere().getCode(), s.getCreditsAnnuels(),
+          s.getCreditsCumules(), s.getDetteTotale(), s.getMoyenne(), p.getEtatPropose(),
+          retenu, modifie, s.getNumeroVersion()));
+      if (decision != null) {
+        decisions.add(new DonneesPV.Decision(e.getMatricule(), e.getNom(), e.getPrenom(),
+            p.getEtatPropose(), decision.getEtat(), decision.getMotif(),
+            decision.getUesExigees().stream().map(m -> m.getUe().getCodeUE()).toList(),
+            noms.get(decision.getMembre().getUtilisateurId()), decision.getDateDecision()));
+      }
+    }
+    List<DonneesPV.Membre> jury = deliberation.getJury().stream()
+        .sorted(Comparator.comparing((MembreJury m) -> !m.estPresident())
+            .thenComparing(MembreJury::getId))
+        .map(m -> new DonneesPV.Membre(noms.get(m.getUtilisateurId()), m.getQualite()))
+        .toList();
+    return new DonneesPV(deliberation.getId(), deliberation.getAnnee().getCode(),
+        deliberation.getNiveau().getCode(), deliberation.getNiveau().getLibelle(),
+        deliberation.getNiveau().getCycle().getLibelle(), deliberation.getDateSeance(),
+        deliberation.getDateCloture(), deliberation.getDatePublication(),
+        deliberation.getParametres() == null ? 0 : deliberation.getParametres().getVersion(),
+        deliberation.getRegles().stream().map(ClotureServiceImpl::regle).toList(), jury,
+        synthese, resultats, decisions,
+        relevements.stream().map(r -> relevement(r, noms)).toList());
+  }
+
+  private static DonneesPV.Regle regle(ReglePassage r) {
+    return new DonneesPV.Regle(r.getCode(), r.getVersion(), r.getLibelle(),
+        r.getFiliere() == null ? null : r.getFiliere().getCode(),
+        r.getSpecialite() == null ? null : r.getSpecialite().getCode(),
+        r.getConditions().stream().map(ClotureServiceImpl::condition).toList());
+  }
+
+  /** Condition lisible : « CREDITS_ANNUELS >= 60 (seuil limite 54) ». */
+  private static String condition(ConditionRegle c) {
+    StringBuilder texte = new StringBuilder(c.getVariable().name());
+    if (c.getUe() != null) {
+      texte.append(' ').append(c.getUe().getCodeUE());
+    }
+    if (c.getNiveau() != null) {
+      texte.append(' ').append(c.getNiveau().getCode());
+    }
+    texte.append(' ').append(c.getOperateur().getSymbole()).append(' ')
+        .append(c.getValeur().stripTrailingZeros().toPlainString());
+    if (c.getSeuilLimite() != null) {
+      texte.append(" (seuil limite ")
+          .append(c.getSeuilLimite().stripTrailingZeros().toPlainString()).append(')');
+    }
+    return texte.toString();
+  }
+
+  private static DonneesPV.Relevement relevement(RelevementNote r, Map<Long, String> noms) {
+    Etudiant e = r.getInscriptionPedagogique().getInscriptionAnnuelle().getEtudiant();
+    return new DonneesPV.Relevement(e.getMatricule(), e.getNom(), e.getPrenom(),
+        r.getInscriptionPedagogique().getEnseignement().getEc().getCodeEC(),
+        r.getAncienneValeur(), r.getNouvelleValeur(), r.getMotif(),
+        noms.get(r.getMembre().getUtilisateurId()), r.getDateRelevement());
+  }
+
+  // --- Outils ---
+
+  private static SyntheseDeliberation.Etudiant etudiant(InscriptionAnnuelle ia,
+      Long situationId) {
+    Etudiant e = ia.getEtudiant();
+    return new SyntheseDeliberation.Etudiant(ia.getId(), situationId, e.getMatricule(),
+        e.getNom(), e.getPrenom());
+  }
+
+  private Deliberation charger(Long deliberationId) {
+    return d.deliberations().trouver(deliberationId)
+        .orElseThrow(() -> new RessourceIntrouvableException("Délibération", deliberationId));
+  }
+
+  private static Cible cible(Deliberation deliberation) {
+    return Cible.deliberation(null, deliberation.getNiveau().getCycle().getId(),
+        deliberation.getNiveau().getId(), deliberation.getId());
+  }
+}

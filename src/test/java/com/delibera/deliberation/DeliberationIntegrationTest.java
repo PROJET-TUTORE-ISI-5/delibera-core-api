@@ -12,6 +12,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.delibera.TestcontainersConfiguration;
+import com.delibera.importation.domaine.OrigineAcquis;
+import com.delibera.calcul.domaine.PropositionDecision;
+import com.delibera.calcul.domaine.EtatDecision;
+import com.delibera.calcul.domaine.Dette;
 import com.delibera.audit.domaine.JournalAudit;
 import com.delibera.audit.repository.JournalAuditRepository;
 import com.delibera.calcul.domaine.SituationAcademique;
@@ -461,6 +465,159 @@ class DeliberationIntegrationTest {
             alice.get("verrou").asInt())
         .andExpect(status().isUnprocessableEntity())
         .andExpect(jsonPath("$.code").value("TRANSITION_INTERDITE"));
+  }
+
+  // --- Clôture (lot 4) ---
+
+  @Test
+  void laValidationAttendLesDossiersADelibererEtLesInscritsSansSituation() throws Exception {
+    Seance seance = seanceOuverte();
+
+    mockMvc.perform(get("/api/v1/deliberations/" + seance.id() + "/synthese")
+            .with(jeton(seance.membre())))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.inscrits").value(3))
+        .andExpect(jsonPath("$.situations").value(2))
+        .andExpect(jsonPath("$.parResultat.ADMIS").value(1))
+        .andExpect(jsonPath("$.parResultat.A_DELIBERER").value(1))
+        .andExpect(jsonPath("$.enAttente[0].matricule").value("ETU-0002"))
+        .andExpect(jsonPath("$.sansSituation[0].matricule").value("ETU-0003"))
+        .andExpect(jsonPath("$.validable").value(false));
+    // Un membre n'a pas DELIB_VALIDER ; le président est refusé tant que des dossiers attendent
+    valider(seance.id(), seance.membre()).andExpect(status().isForbidden());
+    valider(seance.id(), seance.president())
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("DOSSIERS_EN_ATTENTE"));
+    assertThat(acquisDeLaDeliberation()).isZero();
+  }
+
+  @Test
+  void lePresidentClotureEnregistreLesAcquisPuisLeGestionnairePublie() throws Exception {
+    reglePour("GI");
+    Seance seance = seanceOuverte();
+    JsonNode bruno = situation(seance.id(), "ETU-0002");
+    statuer(bruno.get("propositionId").asLong(), seance.membre(), "AJOURNE",
+            "Résultats insuffisants", bruno.get("verrou").asInt())
+        .andExpect(status().isOk());
+
+    valider(seance.id(), seance.president())
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.synthese.parResultat.ADMIS").value(1))
+        .andExpect(jsonPath("$.synthese.parResultat.AJOURNE").value(2))
+        .andExpect(jsonPath("$.acquisEnregistres").value(3))
+        .andExpect(jsonPath("$.acquisExistants").value(0));
+    // Alice : EC-ALGO1 et EC-PROG1 ; Bruno : EC-ALGO1 ; Chloé : rien
+    assertThat(acquisDeLaDeliberation()).isEqualTo(3);
+    assertThat(journal.findByEntiteAndEntiteIdAndActionStartingWithOrderByDateActionDescIdDesc(
+            "Deliberation", seance.id(), "DELIBERATION_CLOTUREE"))
+        .hasSize(1);
+    // Clôturée : plus de décision ni de seconde validation
+    statuer(bruno.get("propositionId").asLong(), seance.membre(), "ADMIS", "Revu",
+            bruno.get("verrou").asInt())
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("DELIBERATION_NON_MODIFIABLE"));
+    valider(seance.id(), seance.president())
+        .andExpect(jsonPath("$.code").value("DELIBERATION_NON_MODIFIABLE"));
+
+    // Données du PV : ordre alphabétique, astérisque sur la décision du jury, annexe
+    mockMvc.perform(get("/api/v1/deliberations/" + seance.id() + "/pv/donnees")
+            .with(jeton(gestionnaire)))
+        .andExpect(status().isForbidden());
+    SessionUtilisateur scolarite = session(avecRole("pv@dlb.test", "PV_GENERER"));
+    mockMvc.perform(get("/api/v1/deliberations/" + seance.id() + "/pv/donnees")
+            .with(jeton(scolarite)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.regles.length()").value(2))
+        .andExpect(jsonPath("$.regles[?(@.code == 'ING1-TC')].conditions[0]")
+            .value("CREDITS_ANNUELS >= 7 (seuil limite 4)"))
+        .andExpect(jsonPath("$.jury[0].qualite").value("PRESIDENT"))
+        .andExpect(jsonPath("$.resultats[*].matricule")
+            .value(org.hamcrest.Matchers.contains("ETU-0001", "ETU-0002", "ETU-0003")))
+        .andExpect(jsonPath("$.resultats[0].modifie").value(false))
+        .andExpect(jsonPath("$.resultats[1].proposition").value("A_DELIBERER"))
+        .andExpect(jsonPath("$.resultats[1].resultat").value("AJOURNE"))
+        .andExpect(jsonPath("$.resultats[1].modifie").value(true))
+        .andExpect(jsonPath("$.decisions[0].motif").value("Résultats insuffisants"))
+        .andExpect(jsonPath("$.datePublication").doesNotExist());
+
+    publier(seance.id(), scolarite)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.datePublication").isNotEmpty());
+    publier(seance.id(), scolarite)
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("TRANSITION_INTERDITE"));
+  }
+
+  @Test
+  void lesDettesDeLaDerniereDeliberationClotureeSontReportees() throws Exception {
+    // Année précédente, clôturée : Bruno doit encore EC-MATH0 (3 crédits)
+    AnneeAcademique precedente = persister(new AnneeAcademique("2025-2026",
+        LocalDate.of(2025, 10, 1), LocalDate.of(2026, 7, 31)));
+    Etudiant bruno = em.createQuery("select e from Etudiant e where e.matricule = 'ETU-0002'",
+        Etudiant.class).getSingleResult();
+    InscriptionAnnuelle avant = persister(new InscriptionAnnuelle(bruno, precedente,
+        new Placement(ing1, regle.getFiliere(), null, null), StatutInscription.NOUVEAU, null,
+        null));
+    EC maths = persister(new EC("EC-MATH0", "Mathématiques"));
+    Deliberation close = new Deliberation(precedente, ing1);
+    close.figer(em.createQuery("select p from ParametreDeliberation p",
+        ParametreDeliberation.class).getSingleResult(), List.of(regle));
+    close.marquerPreDeliberee(LocalDateTime.of(2026, 7, 1, 9, 0));
+    Utilisateur ancien = utilisateurs.save(sansRole("ancien@dlb.test", "Ancien"));
+    Utilisateur assesseur = utilisateurs.save(sansRole("assesseur@dlb.test", "Assesseur"));
+    close.constituerJury(ancien.getId(), List.of(assesseur.getId()), LocalDate.of(2026, 7, 1));
+    close.ouvrirSeance(LocalDateTime.of(2026, 7, 2, 9, 0));
+    close.cloturer(LocalDateTime.of(2026, 7, 2, 12, 0));
+    persister(close);
+    situations.enregistrer(close.getId(), new SituationAcademique(avant, List.of(),
+            List.of(new Dette(maths, 3, ing1, precedente)), 0, 0, null),
+        new PropositionDecision(EtatDecision.ADMIS, "Admis avec dette", regle, List.of()));
+    em.flush();
+
+    Long id = lireId(creer(gestionnaire).andReturn().getResponse().getContentAsString());
+    lancer(id, gestionnaire).andExpect(status().isOk());
+
+    JsonNode dossier = lireJson(mockMvc.perform(get("/api/v1/situations/"
+        + situation(id, "ETU-0002").get("id").asLong()).with(jeton(gestionnaire)))
+        .andExpect(status().isOk()));
+    // EC-PROG1 non validé cette année, EC-MATH0 reporté de l'année précédente
+    assertThat(dossier.get("dettes")).extracting(x -> x.get("ec").asText(),
+            x -> x.get("anneeOrigine").asText())
+        .containsExactlyInAnyOrder(tuple("EC-PROG1", "2026-2027"),
+            tuple("EC-MATH0", "2025-2026"));
+    JsonNode alice = lireJson(mockMvc.perform(get("/api/v1/situations/"
+        + situation(id, "ETU-0001").get("id").asLong()).with(jeton(gestionnaire))));
+    assertThat(alice.get("dettes")).isEmpty();
+  }
+
+  private ResultActions valider(Long id, SessionUtilisateur session) throws Exception {
+    return mockMvc.perform(post("/api/v1/deliberations/" + id + "/validation")
+        .with(jeton(session)));
+  }
+
+  private ResultActions publier(Long id, SessionUtilisateur session) throws Exception {
+    return mockMvc.perform(post("/api/v1/deliberations/" + id + "/publication")
+        .with(jeton(session)));
+  }
+
+  private long acquisDeLaDeliberation() {
+    ContexteEcole.definir(ecole);
+    return em.createQuery("select count(a) from AcquisEC a where a.origine = :origine",
+        Long.class).setParameter("origine", OrigineAcquis.DELIBERATION).getSingleResult();
+  }
+
+  /** Règle de passage pour une autre filière (Chloé est en GI). */
+  private void reglePour(String filiere) {
+    ContexteEcole.definir(ecole);
+    Filiere f = em.createQuery("select f from Filiere f where f.code = :code", Filiere.class)
+        .setParameter("code", filiere).getSingleResult();
+    ReglePassage r = new ReglePassage("ING1-" + filiere, "Passage ING1 " + filiere, ing1, f,
+        null, LocalDate.of(2026, 10, 1), OperateurLogique.ET, List.of(new ConditionRegle(1,
+            VariableRegle.CREDITS_ANNUELS, OperateurComparaison.SUP_EGAL, BigDecimal.valueOf(7),
+            false, null, null, null)));
+    r.activer(LocalDateTime.of(2026, 10, 1, 8, 0));
+    persister(r);
+    em.flush();
   }
 
   // --- Séance ---

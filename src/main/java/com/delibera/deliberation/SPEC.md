@@ -133,6 +133,7 @@ stateDiagram-v2
   2. Le président confirme. Le système gèle la délibération (`CLOTUREE`), enregistre les **acquis** (`AcquisEC`, origine `DELIBERATION`, un seul par étudiant et par EC) et génère le PV et les listes (M8) pour signature sur place.
   3. La date de signature et le signataire sont ensuite enregistrés.
 - Une erreur découverte après la clôture ne se corrige que par une réouverture (CU14).
+- **Implémentation** (lot 4, décision 0022) : un inscrit sans situation bloque aussi la validation (`DOSSIERS_EN_ATTENTE`) ; synthèse (`GET .../synthese`) ; M7 clôture sans PV et expose les données du PV (`GET .../pv/donnees`, décision 0019) ; acquis des EC validés, quelle que soit la décision.
 
 ### CU14 – Traiter une réclamation
 
@@ -272,7 +273,7 @@ FIN
 
 Toutes les données étant chargées en mémoire, chaque situation se calcule sans accès à la base, et l'enregistrement se fait par lots (Hibernate `batch_size` 50, identifiants par séquence). En cas de calcul parallèle, chaque fil reçoit l'école par `ContexteEcole.executerPour`.
 
-Implémentation (lot 1, décision 0019) : les lots de 50 sont calculés l'un après l'autre (`SituationService.enregistrerTout`, décision 0018), dans une seule transaction. Les dettes antérieures ne sont pas encore chargées (lot 4). Le rapport de lancement donne le nombre de situations par état, les dossiers incomplets et les étudiants sans règle.
+Implémentation (lot 1, décision 0019) : les lots de 50 sont calculés l'un après l'autre (`SituationService.enregistrerTout`, décision 0018), dans une seule transaction. Les dettes antérieures viennent de la plus récente délibération clôturée d'une année antérieure (lot 4, décision 0022). Le rapport de lancement donne le nombre de situations par état, les dossiers incomplets et les étudiants sans règle.
 
 ## 9. Interfaces de service (cahier de conception, §6.1.8)
 
@@ -314,8 +315,10 @@ public interface ReclamationService {
 | POST | `/api/v1/propositions/{id}/decision` (avec le `verrou`) | `DOSSIER_STATUER` |
 | POST | `/api/v1/deliberations/{id}/decisions` (propositions, motif commun) | `DOSSIER_STATUER` (décision 0019) |
 | POST | `/api/v1/resultats-ec/{id}/relevement` (avec le `verrou` de la situation) | `DOSSIER_STATUER` |
+| GET | `/api/v1/deliberations/{id}/synthese` | `DOSSIER_CONSULTER` (décision 0022) |
 | POST | `/api/v1/deliberations/{id}/validation` | `DELIB_VALIDER` |
 | POST | `/api/v1/deliberations/{id}/publication` | `PV_GENERER` (décision 0019) |
+| GET | `/api/v1/deliberations/{id}/pv/donnees` | `PV_GENERER` (décisions 0019, 0022) |
 | GET, POST | `/api/v1/deliberations/{id}/reclamations` | `RECLAMATION_TRAITER` |
 | POST | `/api/v1/reclamations/{id}/cloture` | `RECLAMATION_TRAITER` |
 | POST | `/api/v1/reclamations/{id}/demande-reouverture` (motif) | `RECLAMATION_TRAITER` |
@@ -412,3 +415,4 @@ Les questions 1 à 5 sont tranchées par la décision 0019 :
 Nouvelle question (lot 2) :
 
 6. ~~Retirer du jury une personne qui a déjà statué ?~~ Refusé (`JURY_INVALIDE`), décision 0021.
+7. ~~Un inscrit sans situation bloque-t-il la validation ?~~ Oui (`DOSSIERS_EN_ATTENTE`), décision 0022.

@@ -2,6 +2,7 @@ package com.delibera.deliberation.repository;
 
 import com.delibera.deliberation.domaine.Deliberation;
 import com.delibera.deliberation.domaine.StatutDeliberation;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -17,6 +18,14 @@ public interface DeliberationRepository extends JpaRepository<Deliberation, Long
   @EntityGraph(attributePaths = {"annee", "niveau", "niveau.cycle", "parametres", "regles"})
   @Query("select d from Deliberation d where d.id = :id")
   Optional<Deliberation> trouver(@Param("id") Long id);
+
+  /** Délibérations clôturées des années qui commencent avant cette date (dettes antérieures). */
+  @EntityGraph(attributePaths = {"annee"})
+  @Query("""
+      select d from Deliberation d
+      where d.statut = com.delibera.deliberation.domaine.StatutDeliberation.CLOTUREE
+        and d.annee.dateDebut < :debut""")
+  List<Deliberation> clotureesAvant(@Param("debut") LocalDate debut);
 
   /** Filtres facultatifs ; année la plus récente d'abord, puis ordre des niveaux. */
   @EntityGraph(attributePaths = {"annee", "niveau", "niveau.cycle", "parametres"})

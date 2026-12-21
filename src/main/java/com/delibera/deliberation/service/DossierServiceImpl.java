@@ -196,7 +196,7 @@ class DossierServiceImpl implements DossierService {
     d.relevements().deLEtudiant(deliberation.getId(), ia.getId())
         .forEach(r -> relevees.put(r.getInscriptionPedagogique().getId(), r.getNouvelleValeur()));
     relevees.put(resultat.getInscriptionPedagogique().getId(), relevement.getNouvelleValeur());
-    SituationCalculee calculee = d.calcul().calculer(d.calcul().dossier(ia, relevees),
+    SituationCalculee calculee = d.calcul().calculer(d.calcul().dossier(deliberation, ia, relevees),
         s.getProposition().getRegle(), deliberation.getParametres().getReglages());
     SituationAcademique nouvelle = d.situations().enregistrer(deliberation.getId(),
         calculee.situation(), calculee.proposition());

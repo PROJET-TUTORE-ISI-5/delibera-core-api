@@ -52,7 +52,7 @@ Détail des valeurs calculées :
 - Un EC déjà acquis (`AcquisEC`) n'est ni recrédité ni compté en dette (T10).
 - Crédits annuels : EC du niveau de l'étudiant seulement ; une dette reprise et validée ne compte qu'au cumul (décision 0013).
 - Crédits cumulés : tous les acquis de l'étudiant (un par EC) plus les nouveaux EC acquis ; `AcquisEC` ne porte pas de niveau, le cumul ne se limite donc pas au cycle (décision 0015).
-- Dettes : chaque EC suivi sans crédit (niveau d'origine : celui de son UE), plus les dettes antérieures dont l'EC n'est ni acquis ni repris cette année.
+- Dettes : chaque EC suivi sans crédit (niveau d'origine : celui de son UE), plus les dettes antérieures dont l'EC n'est ni acquis ni repris cette année. M7 lit les dettes antérieures dans la plus récente délibération clôturée d'une année antérieure (décision 0022).
 - Moyenne annuelle : moyenne des UE du niveau de l'étudiant pondérée par leurs crédits, nulle si une UE est incomplète ; les UE de dettes reprises n'y comptent pas (décision 0015).
 
 ### Proposition (A5)
@@ -78,7 +78,7 @@ Détail des valeurs calculées :
 | --- | --- | --- |
 | `CalculService` | `calculerSituation(DossierEtudiant, Reglages, avecRattrapage)`, `calculerNoteEC(ip, notes, noteRelevee, Reglages, avecRattrapage)`, `calculerResultatUE(maquette, ecs, Reglages, complete)` | M7 (A1, recalcul après relèvement) ; A5 (second calcul sans rattrapage) |
 | `MoteurReglesService` | `proposer(situation, regle, DossierEtudiant, Reglages)` | M7 (A1) |
-| `SituationService` | `enregistrer(deliberationId, situation, proposition)`, `enregistrerTout(deliberationId, List<SituationCalculee>)` (lots de 50, A1 ; une seule lecture des versions en vigueur), `enVigueur(deliberationId, inscriptionAnnuelleId)`, `enVigueur(deliberationId)`, `versions(deliberationId, inscriptionAnnuelleId)` | M7 seul (aucun contrôle de permission ici) |
+| `SituationService` | `enregistrer(deliberationId, situation, proposition)`, `enregistrerTout(deliberationId, List<SituationCalculee>)` (lots de 50, A1 ; une seule lecture des versions en vigueur), `enVigueur(deliberationId, inscriptionAnnuelleId)`, `enVigueur(deliberationId)`, `versions(deliberationId, inscriptionAnnuelleId)`, `parId`, `deLaProposition`, `duResultatEC` (lot 3 de M7), `dettesEnVigueur(deliberationIds, etudiantIds)` (dettes antérieures, décision 0022) | M7 seul (aucun contrôle de permission ici) |
 | `CasCritiquesService` | `optionsRelevement(situation, condition, DossierEtudiant, Reglages)`, `uesPrioritaires(situation, condition, DossierEtudiant, Reglages)` | M7 (A1, CU05), pour un dossier à délibérer |
 
 `DossierEtudiant` : inscription annuelle, inscriptions pédagogiques, notes actives, acquis, dettes antérieures, notes relevées ; M7 le construit à partir de `InscriptionService` (M5).

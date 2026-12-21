@@ -3,7 +3,7 @@
 ## Rôle
 Délibération d'une année et d'un niveau : création, pré-délibération (calcul de chaque situation par M6, versions figées des paramètres et des règles), jury, décisions et relèvements, validation, publication, réclamations et réouverture. La plateforme propose, le jury décide.
 
-Spécification : [`SPEC.md`](SPEC.md). Décisions : [`0017`](../../../../../../docs/decisions/0017-calcul-persistance-deliberation-et-dettes.md) (clé étrangère des situations, dettes), [`0018`](../../../../../../docs/decisions/0018-calcul-performance-pre-deliberation.md) (enregistrement par lots), [`0019`](../../../../../../docs/decisions/0019-deliberation-cycle-de-vie-et-acces.md) (séance, publication, décision en lot, clôture sans PV, une délibération par niveau, accès du jury), [`0020`](../../../../../../docs/decisions/0020-deliberation-jury-et-droits-de-jury.md) (jury, droits de jury dans A8, courriel de désignation), [`0021`](../../../../../../docs/decisions/0021-deliberation-decisions-et-relevements.md) (décisions, relèvements, concurrence).
+Spécification : [`SPEC.md`](SPEC.md). Décisions : [`0017`](../../../../../../docs/decisions/0017-calcul-persistance-deliberation-et-dettes.md) (clé étrangère des situations, dettes), [`0018`](../../../../../../docs/decisions/0018-calcul-performance-pre-deliberation.md) (enregistrement par lots), [`0019`](../../../../../../docs/decisions/0019-deliberation-cycle-de-vie-et-acces.md) (séance, publication, décision en lot, clôture sans PV, une délibération par niveau, accès du jury), [`0020`](../../../../../../docs/decisions/0020-deliberation-jury-et-droits-de-jury.md) (jury, droits de jury dans A8, courriel de désignation), [`0021`](../../../../../../docs/decisions/0021-deliberation-decisions-et-relevements.md) (décisions, relèvements, concurrence), [`0022`](../../../../../../docs/decisions/0022-deliberation-cloture-et-publication.md) (validation, acquis, publication, données du PV, dettes antérieures).
 
 ## Fonctionnalités
 | Fonctionnalité | Cas d'utilisation | État | Branche |
@@ -11,7 +11,7 @@ Spécification : [`SPEC.md`](SPEC.md). Décisions : [`0017`](../../../../../../d
 | Lot 1 : délibération, cycle de vie, pré-délibération (A1), versions figées, consultation des situations | CU04 | Terminée | feature/deliberation-pre-deliberation |
 | Lot 2 : jury (`MembreJury`), droits de jury (A8, `permissionsJury`), ouverture de la séance, courriel de désignation | CU17 | Terminée | feature/deliberation-jury |
 | Lot 3 : dossier d'un étudiant, décisions du jury, confirmation en lot, relèvements et recalcul | CU05, CU06 | Terminée | feature/deliberation-decisions |
-| Lot 4 : validation, clôture, acquis, données du PV, publication, dettes antérieures | CU08 | À faire | |
+| Lot 4 : synthèse, validation, clôture, acquis, données du PV, publication, dettes antérieures | CU08 | Terminée | feature/deliberation-cloture |
 | Lot 5 : réclamations et réouverture | CU14 | À faire | |
 
 ## Routes de l'API
@@ -28,6 +28,10 @@ Spécification : [`SPEC.md`](SPEC.md). Décisions : [`0017`](../../../../../../d
 | POST | `/api/v1/propositions/{id}/decision` (état, motif, UE exigées, `verrou`) | `DOSSIER_STATUER`, membre du jury |
 | POST | `/api/v1/deliberations/{id}/decisions` (propositions, motif commun) | `DOSSIER_STATUER`, membre du jury |
 | POST | `/api/v1/resultats-ec/{id}/relevement` (nouvelle note, motif, `verrou`) | `DOSSIER_STATUER`, membre du jury |
+| GET | `/api/v1/deliberations/{id}/synthese` | `DOSSIER_CONSULTER` sur le niveau, ou membre du jury |
+| POST | `/api/v1/deliberations/{id}/validation` | `DELIB_VALIDER` (président du jury) |
+| POST | `/api/v1/deliberations/{id}/publication` | `PV_GENERER` |
+| GET | `/api/v1/deliberations/{id}/pv/donnees` | `PV_GENERER` |
 
 ## Modèle
 Migrations `V21__creer_table_deliberation.sql`, `V22__creer_table_membre_jury.sql` et `V23__creer_tables_decisions.sql`.
@@ -53,15 +57,21 @@ Migrations `V21__creer_table_deliberation.sql`, `V22__creer_table_membre_jury.sq
 - Confirmation en lot : propositions en vigueur, non `A_DELIBERER`, sans décision ; motif commun ; tout ou rien.
 - Relèvement : EC non validé, nouvelle note plus haute, au plus 20 (`RELEVEMENT_INVALIDE`), motif ; recalcul avec toutes les notes relevées de l'étudiant et la règle figée ; nouvelle version en vigueur, l'ancienne reste consultable ; journal `RELEVEMENT_NOTE`.
 - Une personne qui a statué ou relevé une note ne peut pas être retirée du jury (`JURY_INVALIDE`).
+- Validation (CU08, décision 0022) : en séance ou après réouverture ; refusée (`DOSSIERS_EN_ATTENTE`) s'il reste un dossier à délibérer sans décision ou un inscrit sans situation ; sinon `CLOTUREE`. Les EC validés des situations en vigueur deviennent des acquis (`DELIBERATION`), sauf ceux déjà acquis. Journal `DELIBERATION_CLOTUREE`.
+- Publication : délibération clôturée, une fois (`TRANSITION_INTERDITE`) ; ouvre le délai de réclamation ; journal `RESULTATS_PUBLIES`. Une nouvelle clôture demande une nouvelle publication.
+- Données du PV (`DonneesPV`) : règles figées, jury, synthèse, résultats retenus par ordre alphabétique avec astérisque (décision différente ou relèvement), annexes des décisions et relèvements. M8 les mettra en page.
+- Dettes antérieures : celles de la situation en vigueur dans la plus récente délibération clôturée d'une année antérieure (A1, A4) ; M6 retire celles reprises ou acquises.
 - Séance : `PRE_DELIBEREE` → `EN_SEANCE` (`TRANSITION_INTERDITE` sinon), jury constitué (`JURY_INVALIDE`). Journal `SEANCE_OUVERTE`. La pré-délibération ne se relance plus ensuite.
 
 ## Tests
 - `DeliberationIntegrationTest` (PostgreSQL) : création, unicité, 403 sans permission, pré-délibération (ADMIS, à délibérer, étudiant sans règle), versions figées après archivage de la règle (T09), version 2 au relancement, journal ; jury (compte désactivé refusé, courriels, un membre ne voit que sa délibération et reçoit 403 sur une autre), séance ouverte par le président, refusée au membre, au gestionnaire sans jury.
 - `DeliberationTest` : cycle de vie, versions figées, règles du jury, ouverture de la séance.
 - `DeliberationIntegrationTest` (lot 3) : dossier avec options et UE prioritaires ; relèvement refusé (hors jury, note plus basse, sans motif, EC validé) puis accepté (version 2 `ADMIS`, note d'origine intacte, version 1 consultable) ; décision refusée sur la version 1 (409), sans motif, en `SOUS_CONDITION` sans UE, puis acceptée ; verrou périmé (409) ; confirmation en lot ; membre qui a statué non retirable ; décision refusée avant la séance.
+- `DeliberationIntegrationTest` (lot 4) : synthèse et validation refusée (dossier à délibérer, inscrit sans situation, membre sans `DELIB_VALIDER`) ; clôture par le président (3 acquis, journal), décision et seconde validation refusées ensuite ; données du PV (403 sans `PV_GENERER`, ordre alphabétique, astérisque, annexe) ; publication unique ; dette d'une délibération clôturée de l'année précédente reportée.
 - `ControleAccesServiceImplTest` (M1) : droits de jury limités à la délibération, panne du journal.
 
 ## Reste à faire
 - `GET /api/v1/moi` : liste des jurys de l'utilisateur (toujours vide).
-- Dettes antérieures (dernière délibération clôturée) et rattachement des dettes importées (M5) : lot 4.
+- Rattachement des inscriptions `DETTE` importées (M5) à leur dette : lot séparé après M7 (décision 0022).
+- Génération du PV et des listes (M8) à partir de `DonneesPV`.
 - Test de performance de la pré-délibération complète (500 étudiants) et diagnostic du regroupement JDBC (décision 0018).

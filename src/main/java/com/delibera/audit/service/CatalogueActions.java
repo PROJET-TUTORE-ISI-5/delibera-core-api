@@ -80,6 +80,7 @@ final class CatalogueActions {
     deliberation("SEANCE_OUVERTE", "Séance ouverte");
     deliberation("DECISION_JURY", "Décision du jury");
     deliberation("DELIBERATION_CLOTUREE", "Délibération clôturée");
+    deliberation("RESULTATS_PUBLIES", "Résultats publiés");
     deliberation("REOUVERTURE_DEMANDEE", "Réouverture demandée");
     deliberation("REOUVERTURE", "Réouverture autorisée");
     autre("RECLAMATION_ENREGISTREE", "Réclamation enregistrée");

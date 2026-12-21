@@ -1,5 +1,6 @@
 package com.delibera.deliberation.service;
 
+import com.delibera.calcul.domaine.Dette;
 import com.delibera.calcul.domaine.PropositionDecision;
 import com.delibera.calcul.domaine.SituationAcademique;
 import com.delibera.calcul.service.CalculService;
@@ -7,12 +8,19 @@ import com.delibera.calcul.service.CasCritiquesService;
 import com.delibera.calcul.service.DossierEtudiant;
 import com.delibera.calcul.service.MoteurReglesService;
 import com.delibera.calcul.service.SituationCalculee;
+import com.delibera.calcul.service.SituationService;
+import com.delibera.deliberation.domaine.Deliberation;
+import com.delibera.deliberation.repository.DeliberationRepository;
 import com.delibera.importation.domaine.InscriptionAnnuelle;
 import com.delibera.importation.domaine.InscriptionPedagogique;
 import com.delibera.importation.service.InscriptionService;
 import com.delibera.regles.domaine.Reglages;
 import com.delibera.regles.domaine.ReglePassage;
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Component;
@@ -25,13 +33,18 @@ import org.springframework.stereotype.Component;
 class CalculSituations {
 
   private final InscriptionService inscriptions;
+  private final DeliberationRepository deliberations;
+  private final SituationService situations;
   private final CalculService calcul;
   private final MoteurReglesService moteur;
   private final CasCritiquesService casCritiques;
 
-  CalculSituations(InscriptionService inscriptions, CalculService calcul,
-      MoteurReglesService moteur, CasCritiquesService casCritiques) {
+  CalculSituations(InscriptionService inscriptions, DeliberationRepository deliberations,
+      SituationService situations, CalculService calcul, MoteurReglesService moteur,
+      CasCritiquesService casCritiques) {
     this.inscriptions = inscriptions;
+    this.deliberations = deliberations;
+    this.situations = situations;
     this.calcul = calcul;
     this.moteur = moteur;
     this.casCritiques = casCritiques;
@@ -49,13 +62,43 @@ class CalculSituations {
 
   /**
    * Dossier d'un seul étudiant, avec les notes relevées par le jury (inscription pédagogique →
-   * nouvelle note). Les dettes antérieures viennent avec le lot 4.
+   * nouvelle note) et ses dettes antérieures.
    */
-  DossierEtudiant dossier(InscriptionAnnuelle ia, Map<Long, BigDecimal> relevees) {
+  DossierEtudiant dossier(Deliberation deliberation, InscriptionAnnuelle ia,
+      Map<Long, BigDecimal> relevees) {
     List<InscriptionPedagogique> pedagogiques = inscriptions.pedagogiques(List.of(ia.getId()));
+    Long etudiant = ia.getEtudiant().getId();
     return new DossierEtudiant(ia, pedagogiques,
         inscriptions.notesActives(pedagogiques.stream().map(InscriptionPedagogique::getId)
             .toList()),
-        inscriptions.acquis(List.of(ia.getEtudiant().getId())), List.of(), relevees);
+        inscriptions.acquis(List.of(etudiant)),
+        dettesAnterieures(deliberation, List.of(etudiant)).getOrDefault(etudiant, List.of()),
+        relevees);
+  }
+
+  /**
+   * Dettes ouvertes de chaque étudiant : celles de sa situation en vigueur dans la plus récente
+   * délibération clôturée d'une année antérieure (A1, décision 0022).
+   */
+  Map<Long, List<Dette>> dettesAnterieures(Deliberation deliberation,
+      Collection<Long> etudiantIds) {
+    Map<Long, LocalDate> debuts = new HashMap<>();
+    deliberations.clotureesAvant(deliberation.getAnnee().getDateDebut())
+        .forEach(x -> debuts.put(x.getId(), x.getAnnee().getDateDebut()));
+    Map<Long, List<Dette>> parEtudiant = new HashMap<>();
+    Map<Long, LocalDate> plusRecente = new HashMap<>();
+    for (Dette dette : situations.dettesEnVigueur(debuts.keySet(), etudiantIds)) {
+      Long etudiant = dette.getSituation().getInscriptionAnnuelle().getEtudiant().getId();
+      LocalDate debut = debuts.get(dette.getSituation().getDeliberationId());
+      LocalDate retenue = plusRecente.get(etudiant);
+      if (retenue == null || debut.isAfter(retenue)) {
+        plusRecente.put(etudiant, debut);
+        parEtudiant.put(etudiant, new ArrayList<>());
+      }
+      if (debut.equals(plusRecente.get(etudiant))) {
+        parEtudiant.get(etudiant).add(dette);
+      }
+    }
+    return parEtudiant;
   }
 }

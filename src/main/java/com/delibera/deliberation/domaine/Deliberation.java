@@ -233,6 +233,36 @@ public class Deliberation extends EntiteEcole {
     }
   }
 
+  /**
+   * EN_SEANCE ou ROUVERTE → CLOTUREE (CU08). L'appelant vérifie avant qu'aucun dossier n'est en
+   * attente. Une publication antérieure ne vaut plus : les résultats se publient à nouveau.
+   *
+   * @throws RegleMetierException {@code DELIBERATION_NON_MODIFIABLE},
+   *     {@code TRANSITION_INTERDITE}
+   */
+  public void cloturer(LocalDateTime date) {
+    exigerEnSeance();
+    this.statut = StatutDeliberation.CLOTUREE;
+    this.dateCloture = Objects.requireNonNull(date, "date");
+    this.datePublication = null;
+  }
+
+  /**
+   * Publie les résultats d'une délibération clôturée : ouvre le délai de réclamation (décision
+   * 0019).
+   *
+   * @throws RegleMetierException {@code TRANSITION_INTERDITE} si elle n'est pas clôturée ou déjà
+   *     publiée
+   */
+  public void publier(LocalDate date) {
+    if (statut != StatutDeliberation.CLOTUREE || datePublication != null) {
+      throw new RegleMetierException(TRANSITION_INTERDITE, statut != StatutDeliberation.CLOTUREE
+          ? "Seule une délibération clôturée se publie."
+          : "Les résultats sont déjà publiés depuis le " + datePublication + ".");
+    }
+    this.datePublication = Objects.requireNonNull(date, "date");
+  }
+
   private void exigerModifiable() {
     if (!estModifiable()) {
       throw new RegleMetierException(DELIBERATION_NON_MODIFIABLE,
