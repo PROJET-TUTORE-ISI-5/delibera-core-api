@@ -81,9 +81,9 @@ Migrations `V21__creer_table_deliberation.sql`, `V22__creer_table_membre_jury.sq
 - `DeliberationIntegrationTest` (lot 4) : synthèse et validation refusée (dossier à délibérer, inscrit sans situation, membre sans `DELIB_VALIDER`) ; clôture par le président (3 acquis, journal), décision et seconde validation refusées ensuite ; données du PV (403 sans `PV_GENERER`, ordre alphabétique, astérisque, annexe) ; publication unique ; dette d'une délibération clôturée de l'année précédente reportée.
 - `DeliberationIntegrationTest` (lot 5) : réclamation sur un EC, réouverture refusée sans demande et au membre, autorisée par le président ; acceptation refusée avant la nouvelle clôture ; notes corrigées puis recalcul (Bruno `ADMIS`, Alice à délibérer puis ajournée) ; nouvelle clôture (1 acquis ajouté, 1 retiré) ; réclamation acceptée, PV avec la réouverture ; réclamation refusée avant publication, close `HORS_DELAI` après le délai, 403 sans `RECLAMATION_TRAITER`.
 - `DeliberationIntegrationTest` (dettes, décision 0024) : la dette remboursée l'an dernier ne revient pas de l'année d'avant ; la pré-délibération rattache une reprise à sa dette (validée, la dette n'est plus reportée) et signale une reprise sans historique.
+- `DeliberationIntegrationTest` (`/moi`) : le président et le membre voient leur jury (qualité, année, niveau, statut), le gestionnaire aucun.
 - `ControleAccesServiceImplTest` (M1) : droits de jury limités à la délibération, panne du journal.
 
 ## Reste à faire
-- `GET /api/v1/moi` : liste des jurys de l'utilisateur (toujours vide).
 - Génération du PV et des listes (M8) à partir de `DonneesPV`, et nouveau PV après réouverture.
 - Test de performance de la pré-délibération complète (500 étudiants) et diagnostic du regroupement JDBC (décision 0018).

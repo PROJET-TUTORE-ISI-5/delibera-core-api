@@ -81,7 +81,7 @@ class MonCompteActionsTest {
         ProprietesDeTest.SECURITE, new MonCompteServiceImpl.Dependances(sessions,
             mock(JetonUtilisateurRepository.class), encodeur,
             new PolitiqueMotDePasse(ProprietesDeTest.SECURITE, encodeur), chiffrement, audit,
-            notifications), horloge);
+            notifications, mock(AppartenanceJury.class)), horloge);
   }
 
   // --- Mot de passe ---

@@ -2,6 +2,7 @@ package com.delibera.securite.web;
 
 import com.delibera.securite.domaine.TypePerimetre;
 import com.delibera.securite.service.CompteVue;
+import com.delibera.securite.service.DesignationJury;
 import com.delibera.securite.service.StatutCompte;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
@@ -59,8 +60,8 @@ final class UtilisateurDto {
           Instant totpEnregistreLe,
       @Schema(description = "Affectations de rôles, échues comprises")
           List<AffectationReponse> affectations,
-      @Schema(description = "Jurys ; toujours vide tant que le module M7 n'existe pas")
-          List<Object> jurys) {
+      @Schema(description = "Jurys où l'utilisateur est désigné, clôturés compris")
+          List<DesignationJury> jurys) {
 
     static FicheUtilisateurReponse de(CompteVue.Fiche fiche) {
       return new FicheUtilisateurReponse(fiche.id(), fiche.prenom(), fiche.nom(), fiche.email(),

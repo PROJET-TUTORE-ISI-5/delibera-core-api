@@ -63,7 +63,8 @@ class MonCompteServiceImplTest {
             mock(PolitiqueMotDePasse.class),
             mock(com.delibera.commun.chiffrement.ChiffrementAes.class),
             mock(com.delibera.audit.service.AuditService.class),
-            mock(com.delibera.notification.service.NotificationService.class)),
+            mock(com.delibera.notification.service.NotificationService.class),
+            mock(AppartenanceJury.class)),
         horloge);
   }
 

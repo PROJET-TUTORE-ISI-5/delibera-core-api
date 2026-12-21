@@ -1,6 +1,7 @@
 package com.delibera.securite.service;
 
 import com.delibera.securite.domaine.QualiteJury;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -11,4 +12,12 @@ public interface AppartenanceJury {
 
   /** Qualité de l'utilisateur dans le jury de cette délibération ; vide s'il n'en est pas. */
   Optional<QualiteJury> qualite(Long utilisateurId, Long deliberationId);
+
+  /**
+   * Jurys où l'utilisateur est désigné, clôturés compris (ses droits de jury y restent : publier,
+   * autoriser une réouverture), les plus récents d'abord.
+   */
+  default List<DesignationJury> designations(Long utilisateurId) {
+    return List.of();
+  }
 }
