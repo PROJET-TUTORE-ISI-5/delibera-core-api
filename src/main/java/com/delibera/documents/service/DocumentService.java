@@ -1,5 +1,6 @@
 package com.delibera.documents.service;
 
+import com.delibera.calcul.domaine.EtatDecision;
 import java.util.List;
 import org.springframework.security.access.prepost.PreAuthorize;
 
@@ -41,4 +42,18 @@ public interface DocumentService {
    */
   @PreAuthorize("isAuthenticated()")
   ProcesVerbalVue signerPV(Long pvId);
+
+  /**
+   * Listes par décision d'une délibération clôturée (PV_GENERER), en PDF ou en XLSX : une liste,
+   * ou toutes sans {@code etat}. La liste des admis ({@code ADMIS}) réunit les admis et les admis
+   * après rattrapage.
+   *
+   * @param etat {@code ADMIS}, {@code SOUS_CONDITION}, {@code AJOURNE} ou
+   *     {@code BLOQUE_POUR_DETTE} ; {@code null} pour toutes
+   * @param format {@code pdf} (par défaut) ou {@code xlsx}
+   * @throws com.delibera.commun.erreur.RegleMetierException {@code LISTES_INDISPONIBLES} avant
+   *     la clôture ; {@code LISTE_INCONNUE} ; {@code FORMAT_INCONNU}
+   */
+  @PreAuthorize("isAuthenticated()")
+  FichierDocument listes(Long deliberationId, EtatDecision etat, String format);
 }

@@ -89,6 +89,7 @@ final class CatalogueActions {
     // M8 – Documents ; M9 – Audit ; M10 – Notifications
     autre("PV_GENERE", "PV généré");
     autre("PV_SIGNE", "PV signé");
+    autre("LISTES_GENEREES", "Listes par décision générées");
     autre("JOURNAL_EXPORTE", "Journal exporté");
     autre("COURRIEL_ECHEC", "Échec d'envoi d'un courriel");
 

@@ -45,7 +45,7 @@ Le cahier d'analyse ne détaille ni CU09 ni CU10. Déroulés déduits de BF13, B
    - la version des règles appliquées.
 3. Le PV reçoit un numéro unique dans l'école et son empreinte SHA-256. **[Proposition]** Le numéro est partagé par les versions successives du PV d'une délibération ; une seconde empreinte, celle du contenu, est imprimée en pied de page (section 6).
 4. Le président signe sur place. Le système enregistre le signataire et la date de signature. Un PV signé ne se modifie plus : son empreinte le prouve.
-5. Listes par décision (`ADMIS`, `ADMIS_APRES_RATTRAPAGE`, `SOUS_CONDITION`, `AJOURNE`, `BLOQUE_POUR_DETTE`) en PDF et XLSX, dès la clôture. La liste des admis réunit `ADMIS` et `ADMIS_APRES_RATTRAPAGE` **[Proposition]**.
+5. Listes par décision (`ADMIS`, `ADMIS_APRES_RATTRAPAGE`, `SOUS_CONDITION`, `AJOURNE`, `BLOQUE_POUR_DETTE`) en PDF et XLSX, dès la clôture. La liste des admis réunit `ADMIS` et `ADMIS_APRES_RATTRAPAGE` *(décidé le 21/12/2026, décision 0025)*. Quatre listes, générées à la demande sans être stockées, pour une délibération clôturée **[Proposition]** (décision 0026).
 6. Après une réouverture (CU14), un nouveau PV est généré ; **l'ancien reste conservé**. Le nouveau PV garde le numéro et prend la version suivante (« PV n° SJI-PV-2026-0042, version 2 ») **[Proposition]**.
 
 ### CU10 – Consulter les statistiques

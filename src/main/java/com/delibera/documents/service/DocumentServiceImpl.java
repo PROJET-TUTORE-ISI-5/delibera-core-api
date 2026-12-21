@@ -27,6 +27,7 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -51,7 +52,12 @@ class DocumentServiceImpl implements DocumentService {
   static final String DOSSIER_CONSULTER = "DOSSIER_CONSULTER";
   static final String PV_DEJA_SIGNE = "PV_DEJA_SIGNE";
   static final String PV_ALTERE = "PV_ALTERE";
+  static final String LISTE_INCONNUE = "LISTE_INCONNUE";
+  static final String LISTES_INDISPONIBLES = "LISTES_INDISPONIBLES";
+  static final String FORMAT_INCONNU = "FORMAT_INCONNU";
   private static final String PDF = "application/pdf";
+  private static final String XLSX =
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
   private static final String FUSEAU_PAR_DEFAUT = "Africa/Douala";
 
   /** Statuts où le PV se signe (décision 0025) : en séance et après la clôture. */
@@ -191,7 +197,72 @@ class DocumentServiceImpl implements DocumentService {
     return vue(pv);
   }
 
+  @Override
+  @Transactional
+  public FichierDocument listes(Long deliberationId, EtatDecision etat, String format) {
+    PorteeDeliberation portee = d.deliberations().portee(deliberationId);
+    d.acces().verifier(PV_GENERER, cible(portee));
+    boolean xlsx = format(format);
+    if (etat != null && !ListesParDecision.ETATS.contains(etat)) {
+      throw new RegleMetierException(LISTE_INCONNUE, etat == EtatDecision.ADMIS_APRES_RATTRAPAGE
+          ? "Les admis après rattrapage figurent dans la liste des admis (ADMIS)."
+          : "Pas de liste pour l'état " + etat + ".");
+    }
+    if (portee.statut() != StatutDeliberation.CLOTUREE) {
+      throw new RegleMetierException(LISTES_INDISPONIBLES, "Les listes par décision se "
+          + "génèrent après la clôture de la délibération.");
+    }
+    DonneesPV donnees = d.cloture().donneesPV(deliberationId);
+    List<ListesParDecision.Liste> listes = ListesParDecision.construire(donnees,
+        etat == null ? EnumSet.copyOf(ListesParDecision.ETATS) : EnumSet.of(etat));
+    String contenu = Empreintes.contenu(donnees);
+    Optional<ProcesVerbal> pv = d.pvs().findByDeliberationIdOrderByVersionDesc(deliberationId)
+        .stream().filter(p -> p.estSigne() && p.getEmpreinteContenu().equals(contenu))
+        .findFirst();
+    Optional<InfosEcole> ecole = ecole();
+    FormatsDocument formats = new FormatsDocument(zone(ecole));
+    String arretee = "Liste arrêtée à la clôture du " + formats.heure(donnees.dateCloture())
+        + pv.map(p -> " (PV n° " + p.getNumero() + ", version " + p.getVersion() + ")")
+            .orElse(" (PV non signé)");
+
+    byte[] octets;
+    if (xlsx) {
+      octets = ClasseurListes.ecrire(listes, "Délibération " + donnees.niveau() + " "
+          + donnees.annee() + " · " + arretee);
+    } else {
+      Map<String, Object> variables = new HashMap<>();
+      variables.put("d", donnees);
+      variables.put("ecole", ecole.orElse(null));
+      variables.put("listes", listes);
+      variables.put("arretee", arretee);
+      variables.put("dateGeneration", LocalDateTime.now(horloge));
+      variables.put("f", formats);
+      octets = d.rendu().pdf(RenduPdf.modele("listes",
+          ecole.map(InfosEcole::sigle).orElse(null)), variables);
+    }
+    String nom = "listes-" + donnees.annee() + "-" + donnees.niveau()
+        + (etat == null ? "" : "-" + etat.name().toLowerCase(Locale.ROOT))
+        + (xlsx ? ".xlsx" : ".pdf");
+    d.audit().journaliser("LISTES_GENEREES", "Deliberation", deliberationId, deliberationId,
+        (etat == null ? "Listes par décision" : "Liste " + etat) + (xlsx ? " (XLSX)" : " (PDF)"),
+        null, null, Map.of("etat", etat == null ? "TOUTES" : etat.name(),
+            "format", xlsx ? "XLSX" : "PDF", "pv", pv.map(ProcesVerbal::getVersion).orElse(0)));
+    return new FichierDocument(nom, xlsx ? XLSX : PDF, octets);
+  }
+
   // --- Outils ---
+
+  /** Vrai pour XLSX, faux pour PDF (par défaut). */
+  private static boolean format(String format) {
+    if (format == null || format.isBlank() || format.equalsIgnoreCase("pdf")) {
+      return false;
+    }
+    if (format.equalsIgnoreCase("xlsx")) {
+      return true;
+    }
+    throw new RegleMetierException(FORMAT_INCONNU, "Format " + format + " inconnu : pdf ou "
+        + "xlsx.");
+  }
 
   /** Libellés des résultats, pour les modèles. */
   static final Map<EtatDecision, String> LIBELLES = Map.of(
