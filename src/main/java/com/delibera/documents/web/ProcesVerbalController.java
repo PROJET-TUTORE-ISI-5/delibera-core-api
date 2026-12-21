@@ -36,7 +36,8 @@ class ProcesVerbalController {
 
   static final String TAG_DESCRIPTION = "Procès-verbaux de délibération (CU09) : génération en "
       + "PDF au modèle de l'école, versions conservées, empreintes SHA-256, signature du "
-      + "président du jury ; listes par décision après la clôture (PDF, XLSX). Génération : "
+      + "président du jury ; listes par décision après la clôture (PDF, XLSX) ; relevés de "
+      + "situation. Génération : "
       + "PV_GENERER ; consultation : PV_GENERER ou "
       + "DOSSIER_CONSULTER sur le niveau, ou membre du jury (A8).";
 
@@ -175,6 +176,35 @@ class ProcesVerbalController {
       @Parameter(description = "pdf (par défaut) ou xlsx", example = "pdf")
           @RequestParam(required = false) String format) {
     return telecharger(service.listes(deliberationId, etat, format));
+  }
+
+  @Operation(
+      summary = "Relevé de situation",
+      description = "CU09. PDF d'une version de la situation d'un étudiant (celle en vigueur "
+          + "sans version) : identité, synthèse (crédits, moyenne, résultat retenu, décision du "
+          + "jury et sa date), UE par semestre avec sous-totaux, dettes, réclamation à l'origine "
+          + "de la version. Provisoire avant la clôture. Document d'information : seul le PV "
+          + "signé fait foi. Permission : DOSSIER_CONSULTER sur le niveau, ou membre du jury.")
+  @ApiResponse(responseCode = "200", description = "PDF",
+      content = @Content(mediaType = MediaType.APPLICATION_PDF_VALUE,
+          schema = @Schema(type = "string", format = "binary")))
+  @ApiResponse(responseCode = "401", description = "Jeton absent, invalide ou expiré",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "403", description = "Permission DOSSIER_CONSULTER absente",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "404", description = "RESSOURCE_INTROUVABLE : situation ou "
+          + "version inconnue",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @GetMapping("/api/v1/situations/{situationId}/releve")
+  ResponseEntity<byte[]> releve(
+      @Parameter(description = "Une version quelconque de la situation de l'étudiant",
+          example = "40") @PathVariable Long situationId,
+      @Parameter(description = "Numéro de version (1, 2…) ; celle en vigueur si absent",
+          example = "2") @RequestParam(required = false) Integer version) {
+    return telecharger(service.releve(situationId, version));
   }
 
   @Operation(

@@ -11,6 +11,8 @@ import com.delibera.deliberation.domaine.StatutDeliberation;
 import com.delibera.deliberation.service.ClotureService;
 import com.delibera.deliberation.service.DeliberationService;
 import com.delibera.deliberation.service.DonneesPV;
+import com.delibera.deliberation.service.DonneesReleve;
+import com.delibera.deliberation.service.DossierService;
 import com.delibera.deliberation.service.PorteeDeliberation;
 import com.delibera.documents.domaine.ProcesVerbal;
 import com.delibera.documents.repository.ProcesVerbalRepository;
@@ -66,18 +68,20 @@ class DocumentServiceImpl implements DocumentService {
 
   /** Services appelés. */
   record Dependances(ProcesVerbalRepository pvs, DeliberationService deliberations,
-      ClotureService cloture, ControleAccesService acces, EcoleService ecoles,
-      ComptesJury comptes, AuditService audit, StockageDocuments stockage, RenduPdf rendu) {}
+      ClotureService cloture, DossierService dossiers, ControleAccesService acces,
+      EcoleService ecoles, ComptesJury comptes, AuditService audit, StockageDocuments stockage,
+      RenduPdf rendu) {}
 
   private final Dependances d;
   private final Clock horloge;
 
   @Autowired
   DocumentServiceImpl(ProcesVerbalRepository pvs, DeliberationService deliberations,
-      ClotureService cloture, ControleAccesService acces, EcoleService ecoles,
-      ComptesJury comptes, AuditService audit, StockageDocuments stockage, RenduPdf rendu) {
-    this(new Dependances(pvs, deliberations, cloture, acces, ecoles, comptes, audit, stockage,
-        rendu), Clock.systemUTC());
+      ClotureService cloture, DossierService dossiers, ControleAccesService acces,
+      EcoleService ecoles, ComptesJury comptes, AuditService audit, StockageDocuments stockage,
+      RenduPdf rendu) {
+    this(new Dependances(pvs, deliberations, cloture, dossiers, acces, ecoles, comptes, audit,
+        stockage, rendu), Clock.systemUTC());
   }
 
   DocumentServiceImpl(Dependances dependances, Clock horloge) {
@@ -250,7 +254,41 @@ class DocumentServiceImpl implements DocumentService {
     return new FichierDocument(nom, xlsx ? XLSX : PDF, octets);
   }
 
+  @Override
+  public FichierDocument releve(Long situationId, Integer version) {
+    DonneesReleve donnees = d.dossiers().donneesReleve(situationId, version);
+    Optional<ProcesVerbal> pv = d.pvs()
+        .findByDeliberationIdOrderByVersionDesc(donnees.deliberationId()).stream()
+        .filter(ProcesVerbal::estSigne).findFirst();
+    Optional<InfosEcole> ecole = ecole();
+    FormatsDocument formats = new FormatsDocument(zone(ecole));
+    Map<String, Object> variables = new HashMap<>();
+    variables.put("r", donnees);
+    variables.put("ecole", ecole.orElse(null));
+    variables.put("pv", pv.map(p -> "PV n° " + p.getNumero() + ", version " + p.getVersion()
+        + ", signé le " + formats.jour(p.getDateSignature())).orElse("PV non signé"));
+    variables.put("provisoire", donnees.statut() != StatutDeliberation.CLOTUREE);
+    variables.put("totaux", donnees.semestres().stream()
+        .map(s -> TotauxReleve.de(s.ues())).toList());
+    variables.put("annee", TotauxReleve.annee(donnees.semestres()));
+    variables.put("dateGeneration", LocalDateTime.now(horloge));
+    variables.put("f", formats);
+    variables.put("libelles", LIBELLES);
+    variables.put("resultatsUE", RESULTATS_UE);
+    byte[] pdf = d.rendu().pdf(RenduPdf.modele("releve",
+        ecole.map(InfosEcole::sigle).orElse(null)), variables);
+    return new FichierDocument("releve-" + donnees.matricule() + "-" + donnees.annee() + "-v"
+        + donnees.version() + ".pdf", PDF, pdf);
+  }
+
   // --- Outils ---
+
+  /** Libellés des résultats d'UE du relevé. */
+  static final Map<DonneesReleve.ResultatUE, String> RESULTATS_UE = Map.of(
+      DonneesReleve.ResultatUE.VALIDEE, "Validée",
+      DonneesReleve.ResultatUE.PARTIELLE, "Partielle (EC capitalisés)",
+      DonneesReleve.ResultatUE.NON_VALIDEE, "Non validée",
+      DonneesReleve.ResultatUE.INCOMPLETE, "Incomplète");
 
   /** Vrai pour XLSX, faux pour PDF (par défaut). */
   private static boolean format(String format) {

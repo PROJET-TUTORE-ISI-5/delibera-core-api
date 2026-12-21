@@ -56,4 +56,14 @@ public interface DocumentService {
    */
   @PreAuthorize("isAuthenticated()")
   FichierDocument listes(Long deliberationId, EtatDecision etat, String format);
+
+  /**
+   * Relevé de situation en PDF (DOSSIER_CONSULTER, décision 0027) : la version demandée de la
+   * situation de l'étudiant, celle en vigueur sans {@code version}. Document d'information : seul
+   * le PV signé fait foi.
+   *
+   * @param situationId une version quelconque de la situation de l'étudiant
+   */
+  @PreAuthorize("isAuthenticated()")
+  FichierDocument releve(Long situationId, Integer version);
 }
