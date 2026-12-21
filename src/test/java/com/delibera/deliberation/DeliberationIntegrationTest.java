@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.delibera.TestcontainersConfiguration;
@@ -130,6 +131,8 @@ class DeliberationIntegrationTest {
   private SituationService situations;
   @Autowired
   private JournalAuditRepository journal;
+  @Autowired
+  private com.delibera.documents.config.DocumentsProprietes documents;
   @Autowired
   private CourrielRepository courriels;
 
@@ -808,6 +811,149 @@ class DeliberationIntegrationTest {
         .andExpect(jsonPath("$.ec").doesNotExist());
     reclamer(seance.id(), session(avecRole("x@dlb.test", "DOSSIER_CONSULTER")), ia, null)
         .andExpect(status().isForbidden());
+  }
+
+  // --- Procès-verbaux (M8, lot 1) ---
+
+  @Test
+  void lePvSeSigneEnSeanceParLePresidentEtSeRegenereQuandLesResultatsChangent()
+      throws Exception {
+    reglePour("GI");
+    Seance seance = seanceOuverte();
+    String pvs = "/api/v1/deliberations/" + seance.id() + "/proces-verbaux";
+
+    // Pendant la séance : un PV signable, numéroté à la première génération
+    mockMvc.perform(post(pvs).with(jeton(consultant))).andExpect(status().isForbidden());
+    JsonNode v1 = lireJson(mockMvc.perform(post(pvs).with(jeton(seance.president())))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.numero").value(org.hamcrest.Matchers.matchesPattern(
+            "DLB-PV-\\d{4}-0001")))
+        .andExpect(jsonPath("$.version").value(1))
+        .andExpect(jsonPath("$.projet").value(false))
+        .andExpect(jsonPath("$.generePar").value("Paule Exemple")));
+
+    // Seul le président signe, une seule fois
+    SessionUtilisateur scolarite = session(avecRole("pv@dlb.test", "PV_GENERER"));
+    signer(v1, scolarite).andExpect(status().isForbidden());
+    signer(v1, seance.membre()).andExpect(status().isForbidden());
+    signer(v1, seance.president())
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.signePar").value("Paule Exemple"))
+        .andExpect(jsonPath("$.dateSignature").isNotEmpty());
+    signer(v1, seance.president())
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("PV_NON_SIGNABLE"));
+    mockMvc.perform(post(pvs).with(jeton(scolarite)))
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("PV_DEJA_SIGNE"));
+
+    // Une décision du jury change les résultats : nouvelle version, même numéro
+    JsonNode bruno = situation(seance.id(), "ETU-0002");
+    statuer(bruno.get("propositionId").asLong(), seance.membre(), "AJOURNE", "Insuffisant",
+            bruno.get("verrou").asInt())
+        .andExpect(status().isOk());
+    signer(v1, seance.president()).andExpect(status().isUnprocessableEntity());
+    JsonNode v2 = lireJson(mockMvc.perform(post(pvs).with(jeton(scolarite)))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.numero").value(v1.get("numero").asText()))
+        .andExpect(jsonPath("$.version").value(2)));
+
+    // Après la clôture, la version 2 est dépassée ; la version 3 se signe
+    valider(seance.id(), seance.president()).andExpect(status().isOk());
+    signer(v2, seance.president())
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("PV_NON_SIGNABLE"));
+    JsonNode pv = lireJson(mockMvc.perform(post(pvs).with(jeton(seance.president())))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.version").value(3))
+        .andExpect(jsonPath("$.projet").value(false)));
+    signer(v2, seance.president()).andExpect(status().isUnprocessableEntity());
+    signer(pv, seance.president()).andExpect(status().isOk());
+    // Publier ne change pas le PV : une nouvelle version reste refusée
+    publier(seance.id(), seance.president()).andExpect(status().isOk());
+    mockMvc.perform(post(pvs).with(jeton(scolarite)))
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("PV_DEJA_SIGNE"));
+    // Les versions restent consultables, et le fichier correspond à son empreinte
+    mockMvc.perform(get(pvs).with(jeton(consultant)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(3))
+        .andExpect(jsonPath("$[0].version").value(3))
+        .andExpect(jsonPath("$[0].signePar").value("Paule Exemple"))
+        .andExpect(jsonPath("$[1].dateSignature").doesNotExist())
+        .andExpect(jsonPath("$[2].signePar").value("Paule Exemple"));
+    mockMvc.perform(get(pvs).with(jeton(session(avecRole("autre@dlb.test", "AUDIT_CONSULTER")))))
+        .andExpect(status().isForbidden());
+    byte[] pdf = mockMvc.perform(get("/api/v1/proces-verbaux/" + v1.get("id").asLong()
+            + "/fichier").with(jeton(consultant)))
+        .andExpect(status().isOk())
+        .andExpect(header().string("Content-Type", "application/pdf"))
+        .andReturn().getResponse().getContentAsByteArray();
+    assertThat(java.util.HexFormat.of().formatHex(java.security.MessageDigest
+        .getInstance("SHA-256").digest(pdf))).isEqualTo(v1.get("empreinteSha256").asText());
+    assertThat(new String(pdf, 0, 5, java.nio.charset.StandardCharsets.US_ASCII))
+        .isEqualTo("%PDF-");
+
+    // Un fichier modifié sur le disque est détecté
+    ContexteEcole.definir(ecole);
+    String chemin = em.find(com.delibera.documents.domaine.ProcesVerbal.class,
+        v1.get("id").asLong()).getCheminFichier();
+    java.nio.file.Path fichier = documents.dossier().resolve(chemin);
+    java.nio.file.Files.write(fichier, new byte[] {'%', 'P', 'D', 'F', '-', '0'});
+    mockMvc.perform(get("/api/v1/proces-verbaux/" + v1.get("id").asLong() + "/fichier")
+            .with(jeton(consultant)))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("PV_ALTERE"));
+    mockMvc.perform(get("/api/v1/proces-verbaux/999999/fichier").with(jeton(consultant)))
+        .andExpect(status().isNotFound());
+
+    ContexteEcole.definir(ecole);
+    assertThat(journal.findByEntiteAndEntiteIdAndActionStartingWithOrderByDateActionDescIdDesc(
+            "ProcesVerbal", pv.get("id").asLong(), "PV_"))
+        .extracting(JournalAudit::getAction).containsExactly("PV_SIGNE", "PV_GENERE");
+  }
+
+  @Test
+  void unPvSigneSeRegenereApresUneReouverture() throws Exception {
+    Seance seance = clotureeEtPubliee();
+    String pvs = "/api/v1/deliberations/" + seance.id() + "/proces-verbaux";
+    JsonNode v1 = lireJson(mockMvc.perform(post(pvs).with(jeton(seance.president())))
+        .andExpect(status().isCreated()));
+    signer(v1, seance.president()).andExpect(status().isOk());
+
+    SessionUtilisateur scolarite = session(avecRole("rec@dlb.test", "RECLAMATION_TRAITER"));
+    JsonNode alice = situation(seance.id(), "ETU-0001");
+    Long reclamation = lireId(reclamer(seance.id(), scolarite,
+            alice.get("inscriptionAnnuelleId").asLong(), null)
+        .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+    mockMvc.perform(post("/api/v1/reclamations/" + reclamation + "/demande-reouverture")
+            .with(jeton(scolarite)).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"motif\":\"Vérification\"}"))
+        .andExpect(status().isOk());
+    rouvrir(seance.id(), seance.president(), reclamation).andExpect(status().isOk());
+
+    // Délibération rouverte : un projet, qui ne se signe pas
+    JsonNode projet = lireJson(mockMvc.perform(post(pvs).with(jeton(seance.president())))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.numero").value(v1.get("numero").asText()))
+        .andExpect(jsonPath("$.version").value(2))
+        .andExpect(jsonPath("$.projet").value(true)));
+    signer(projet, seance.president())
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("PV_NON_SIGNABLE"));
+
+    // Après la nouvelle clôture, la version 3 se signe
+    valider(seance.id(), seance.president()).andExpect(status().isOk());
+    JsonNode v3 = lireJson(mockMvc.perform(post(pvs).with(jeton(seance.president())))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.version").value(3))
+        .andExpect(jsonPath("$.projet").value(false)));
+    signer(v3, seance.president()).andExpect(status().isOk());
+  }
+
+  private ResultActions signer(JsonNode pv, SessionUtilisateur session) throws Exception {
+    return mockMvc.perform(post("/api/v1/proces-verbaux/" + pv.get("id").asLong()
+        + "/signature").with(jeton(session)));
   }
 
   /** Délibération clôturée (Bruno ajourné par le jury) puis publiée. */

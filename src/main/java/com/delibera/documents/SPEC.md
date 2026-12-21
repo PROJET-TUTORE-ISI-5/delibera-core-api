@@ -36,7 +36,7 @@ Le cahier d'analyse ne détaille ni CU09 ni CU10. Déroulés déduits de BF13, B
 
 ### CU09 – Générer le PV et les listes
 
-1. À la validation (CU08), M7 demande le PV. M8 le génère en PDF avec le modèle de l'école.
+1. ~~À la validation (CU08), M7 demande le PV.~~ Le gestionnaire ou le président demande le PV ; M8 le génère en PDF avec le modèle de l'école *(décidé le 21/12/2026 : à la demande, décision 0025)*. Il se signe pendant la séance ou après la clôture ; hors séance et avant la clôture (délibération pré-délibérée ou rouverte), c'est un projet, qui ne se signe pas *(décidé le 21/12/2026)*.
 2. Le PV contient :
    - école, année, niveau ;
    - composition du jury (président et membres) ;
@@ -95,8 +95,9 @@ Associations : consigne une `Deliberation` (M7, 0..* PV par délibération) ; si
 
 ## 6. Règles techniques
 
-- **JasperReports**, avec **un modèle (`.jrxml`) par école**, versionné dans Git (gestion de configuration). Les modèles reproduisent la mise en page officielle de chaque école (référence R7). Exports XLSX avec Apache POI. Ces dépendances sont à ajouter au `pom.xml` avec l'accord de l'équipe.
-- **Stockage des PDF** hors de la base, dans un volume sauvegardé chaque nuit avec la base. Chemin relatif à l'école et à la délibération **[Proposition]**.
+- ~~JasperReports, avec un modèle `.jrxml` par école ; exports XLSX avec Apache POI.~~ *Décidé le 21/12/2026 (décision 0025)* : un **modèle Thymeleaf par école** (`modeles-documents/<SIGLE>/<document>.html`, à défaut le modèle par défaut tiré des maquettes), versionné dans Git, rendu en PDF par **OpenHTMLtoPDF** ; exports XLSX avec **fastexcel**. Les modèles reproduisent la mise en page officielle de chaque école (référence R7).
+- **Stockage des PDF** hors de la base, dans un volume sauvegardé chaque nuit avec la base, chemin `<école>/<délibération>/<numéro>-v<version>.pdf` *(décidé le 21/12/2026, décision 0025)*.
+- **Génération à la demande** *(décidé le 21/12/2026)* : le PV se génère par `POST /deliberations/{id}/proces-verbaux`, pendant la séance (projet, non signable) ou après la clôture ; la clôture n'en génère pas.
 - **Un PV signé est immuable.** Une correction produit un nouveau PV (même numéro, version suivante **[Proposition]**).
 - **Empreintes [Proposition]** : un PDF ne peut pas contenir sa propre empreinte. `empreinteContenu` se calcule avant la mise en page, sur les données du PV sous une forme canonique (jury, résultats, décisions, motifs, relèvements, version des règles) ; imprimée, abrégée, en pied de page, elle relie le papier signé aux données. `empreinteSha256` est celle du fichier PDF : enregistrée en base, elle s'affiche dans l'application.
 - **Relevé de situation** : il se génère pour une version donnée de la situation (par défaut, celle en vigueur). Les sous-totaux par semestre sont agrégés à la mise en page à partir des résultats d'UE (sommes des crédits, moyenne pondérée par les crédits), sans recalcul des notes **[Proposition]**.
@@ -158,7 +159,8 @@ Appelé par : M7 (à la validation et après une réouverture).
 ## 12. Questions ouvertes
 
 1. **Modèles officiels de PV de SJI et SJM** (référence R7) : à obtenir auprès des scolarités. Ils sont indispensables pour les modèles JasperReports. En attendant, les maquettes Figma servent de modèle par défaut.
-2. Format du numéro de PV : la maquette propose `SJI-PV-2026-0042` (sigle, année de clôture, compteur de l'école), avec une version par régénération. À valider avec les scolarités.
-3. Pour éviter la dépendance circulaire avec M7 : M7 transmet-il un `record` avec toutes les données du PV, au lieu de l'identifiant de la délibération ?
+2. ~~Format du numéro de PV~~ : `SJI-PV-2026-0042` (sigle, année de la première génération, compteur de l'école), avec une version par régénération (validé le 21/12/2026).
+3. ~~Pour éviter la dépendance circulaire avec M7 : M7 transmet-il un `record` avec toutes les données du PV, au lieu de l'identifiant de la délibération ?~~ M7 prépare `DonneesPV` (décision 0022) ; M8 les lit et M7 n'appelle pas M8 (décision 0025).
 4. Liste exacte des indicateurs statistiques attendus par les écoles, au-delà du taux d'admission et de la répartition des décisions.
-5. La liste des admis doit-elle signaler une admission par décision du jury (observation « Décision du jury », comme dans la maquette) ? Affichée publiquement, elle rendrait cette information visible de tous.
+5. ~~La liste des admis doit-elle signaler une admission par décision du jury (observation « Décision du jury », comme dans la maquette) ?~~ Non : seulement « Après rattrapage » (décidé le 21/12/2026, décision 0025).
+6. ~~Signature~~ *Décidé le 21/12/2026 (décision 0025)* : seul le président signe, la dernière version seulement, en séance ou après la clôture, données inchangées ; une nouvelle version est refusée tant que la version signée correspond aux données. Numéro `<sigle>-PV-<année>-<compteur>` validé (question 2) ; l'empreinte du contenu exclut la date de publication.
