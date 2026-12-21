@@ -34,7 +34,7 @@ Mesures sur `PerformanceCalculIntegrationTest` (500 étudiants, 25 654 lignes in
 
 - La réécriture ne concerne que les INSERT. Les UPDATE (verrou optimiste) et leurs contrôles de lignes modifiées ne changent pas.
 - Avec la réécriture, le pilote ne renvoie pas le nombre de lignes de chaque INSERT d'un lot. Hibernate l'accepte pour les insertions.
-- Mesures prises sur le poste de développement : à confirmer sur l'instance de production, où la base est sur le même hôte.
+- Confirmé en production le 21/12/2026 : pré-délibération mesurée à 15 s, sous l'objectif de 30 s.
 
 ## Alternatives écartées
 
