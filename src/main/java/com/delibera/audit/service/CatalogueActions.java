@@ -90,6 +90,7 @@ final class CatalogueActions {
     autre("PV_GENERE", "PV généré");
     autre("PV_SIGNE", "PV signé");
     autre("LISTES_GENEREES", "Listes par décision générées");
+    autre("STATISTIQUES_EXPORTEES", "Statistiques exportées");
     autre("JOURNAL_EXPORTE", "Journal exporté");
     autre("COURRIEL_ECHEC", "Échec d'envoi d'un courriel");
 

@@ -37,7 +37,7 @@ class ProcesVerbalController {
   static final String TAG_DESCRIPTION = "Procès-verbaux de délibération (CU09) : génération en "
       + "PDF au modèle de l'école, versions conservées, empreintes SHA-256, signature du "
       + "président du jury ; listes par décision après la clôture (PDF, XLSX) ; relevés de "
-      + "situation. Génération : "
+      + "situation ; statistiques (CU10). Génération : "
       + "PV_GENERER ; consultation : PV_GENERER ou "
       + "DOSSIER_CONSULTER sur le niveau, ou membre du jury (A8).";
 

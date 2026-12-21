@@ -1042,7 +1042,8 @@ class DeliberationIntegrationTest {
     valider(seance.id(), seance.president()).andExpect(status().isOk());
 
     String texte = releve(id, null, seance.membre());
-    assertThat(texte).contains("Exemple Bruno", "ETU-0002", "Ajourné le", "Partielle (EC capitalisés)")
+    assertThat(texte).contains("Exemple Bruno", "ETU-0002", "Ajourné le",
+        "Partielle (EC capitalisés)")
         .doesNotContain("SITUATION PROVISOIRE", "Motif confidentiel du jury");
     mockMvc.perform(get("/api/v1/situations/" + id + "/releve").param("version", "9")
             .with(jeton(consultant)))
@@ -1050,6 +1051,50 @@ class DeliberationIntegrationTest {
     mockMvc.perform(get("/api/v1/situations/" + id + "/releve")
             .with(jeton(session(avecRole("x@dlb.test", "AUDIT_CONSULTER")))))
         .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void lesStatistiquesSontProvisoiresEnSeanceEtLExportNeDonneLesDecisionsQuAvecLeDossier()
+      throws Exception {
+    reglePour("GI");
+    Seance seance = seanceOuverte();
+    SessionUtilisateur statisticien = session(avecRole("stats@dlb.test", "STATS_CONSULTER"));
+
+    String json = mockMvc.perform(get("/api/v1/statistiques").with(jeton(statisticien)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.provisoire").value(true))
+        .andExpect(jsonPath("$.parNiveau[0].deliberationId").value(seance.id()))
+        .andExpect(jsonPath("$.parNiveau[0].niveau").value("ING1"))
+        .andExpect(jsonPath("$.synthese.effectif").isNumber())
+        .andReturn().getResponse().getContentAsString();
+    assertThat(json).doesNotContain("ETU-0002");
+    // Le président a STATS_CONSULTER par sa qualité ; sans la permission : 403
+    mockMvc.perform(get("/api/v1/statistiques").with(jeton(seance.president())))
+        .andExpect(status().isOk());
+    mockMvc.perform(get("/api/v1/statistiques")
+            .with(jeton(session(avecRole("y@dlb.test", "AUDIT_CONSULTER")))))
+        .andExpect(status().isForbidden());
+
+    JsonNode bruno = situation(seance.id(), "ETU-0002");
+    statuer(bruno.get("propositionId").asLong(), seance.membre(), "AJOURNE",
+            "Motif du jury", bruno.get("verrou").asInt())
+        .andExpect(status().isOk());
+    assertThat(feuilles(statisticien)).containsExactly("Synthèse", "Par niveau", "Par filière");
+    assertThat(feuilles(seance.president())).containsExactly("Synthèse", "Par niveau",
+        "Par filière", "Décisions du jury");
+  }
+
+  /** Noms des feuilles de l'export des statistiques. */
+  private List<String> feuilles(SessionUtilisateur session) throws Exception {
+    byte[] xlsx = mockMvc.perform(get("/api/v1/statistiques/export").with(jeton(session)))
+        .andExpect(status().isOk())
+        .andExpect(header().string("Content-Disposition",
+            org.hamcrest.Matchers.containsString("statistiques.xlsx")))
+        .andReturn().getResponse().getContentAsByteArray();
+    try (org.dhatim.fastexcel.reader.ReadableWorkbook classeur =
+        new org.dhatim.fastexcel.reader.ReadableWorkbook(new java.io.ByteArrayInputStream(xlsx))) {
+      return classeur.getSheets().map(org.dhatim.fastexcel.reader.Sheet::getName).toList();
+    }
   }
 
   /** Texte du relevé de situation, espaces normalisés. */

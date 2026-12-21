@@ -66,4 +66,23 @@ public interface DocumentService {
    */
   @PreAuthorize("isAuthenticated()")
   FichierDocument releve(Long situationId, Integer version);
+
+  /**
+   * Statistiques des délibérations pré-délibérées (CU10, décision 0028), sur celles où
+   * l'utilisateur a STATS_CONSULTER, filtrées par année, niveau et filière. Sans donnée
+   * nominative ; provisoires si une délibération n'est pas clôturée.
+   *
+   * @throws com.delibera.commun.erreur.AccesRefuseException si des délibérations correspondent
+   *     au filtre mais qu'aucune n'est accessible
+   */
+  @PreAuthorize("isAuthenticated()")
+  Statistiques statistiques(Long anneeId, Long niveauId, Long filiereId);
+
+  /**
+   * Export XLSX des statistiques (STATS_CONSULTER) ; la feuille nominative « Décisions du jury »
+   * ne porte que sur les délibérations où l'utilisateur a aussi DOSSIER_CONSULTER, et n'existe
+   * pas s'il n'en a aucune. Journal : STATISTIQUES_EXPORTEES.
+   */
+  @PreAuthorize("isAuthenticated()")
+  FichierDocument exporterStatistiques(Long anneeId, Long niveauId, Long filiereId);
 }
