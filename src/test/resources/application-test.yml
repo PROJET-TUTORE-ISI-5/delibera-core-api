@@ -5,6 +5,9 @@ delibera:
     origines-autorisees: http://localhost:5173
   chiffrement:
     cle: Y2xlLWFlcy0yNTYtcmVzZXJ2ZWUtYXV4LXRlc3RzISE=
+  # Un dossier par exécution : les identifiants repartent de 1 à chaque base Testcontainers.
+  documents:
+    dossier: target/documents-${random.uuid}
   notification:
     expediteur: no-reply@delibera.test
     # Pas d'envoi planifié pendant les tests : chaque test déclenche l'envoi lui-même.

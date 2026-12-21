@@ -84,6 +84,9 @@ delibera:
   # Clé AES-256 (32 octets en base64) : variables des courriels en attente (M10), secrets TOTP (M1).
   chiffrement:
     cle: ${DELIBERA_CLE_CHIFFREMENT:}
+  # PDF générés (M8, décision 0025) : hors de la base, dans un volume sauvegardé avec elle.
+  documents:
+    dossier: ${DELIBERA_DOSSIER_DOCUMENTS:donnees/documents}
   notification:
     expediteur: ${DELIBERA_MAIL_EXPEDITEUR:no-reply@localhost}
     # Période de la tâche d'envoi, et délais avant chaque nouvelle tentative après un échec.

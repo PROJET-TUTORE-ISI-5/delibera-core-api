@@ -62,6 +62,15 @@ public interface DeliberationService {
   @PreAuthorize("isAuthenticated()")
   List<DeliberationVue> lister(Long anneeId, Long niveauId, StatutDeliberation statut);
 
+  /**
+   * Portée d'une délibération, sans contrôle d'accès : réservée aux modules qui vérifient
+   * eux-mêmes la permission sur la cible (M8).
+   *
+   * @throws com.delibera.commun.erreur.RessourceIntrouvableException délibération inconnue
+   */
+  @PreAuthorize("isAuthenticated()")
+  PorteeDeliberation portee(Long deliberationId);
+
   /** Une délibération, avec ses versions figées (DOSSIER_CONSULTER). */
   @PreAuthorize("isAuthenticated()")
   DeliberationVue lire(Long deliberationId);

@@ -19,7 +19,10 @@ RUN ./mvnw -B -q -Dmaven.test.skip=true package \
 # --- 2. Exécution : JRE seul, utilisateur sans privilèges, une couche par type de contenu
 FROM eclipse-temurin:21-jre-noble
 RUN groupadd --system --gid 10001 delibera \
- && useradd --system --uid 10001 --gid delibera --no-create-home --shell /usr/sbin/nologin delibera
+ && useradd --system --uid 10001 --gid delibera --no-create-home --shell /usr/sbin/nologin delibera \
+ && install -d -o delibera -g delibera /var/lib/delibera/documents
+# PDF générés (M8, décision 0025) : monter un volume ici, sauvegardé avec la base
+VOLUME /var/lib/delibera/documents
 WORKDIR /application
 # Des dépendances (changent rarement) au code de l'application (change à chaque version)
 COPY --from=construction /construction/extracted/dependencies/ ./
@@ -28,6 +31,7 @@ COPY --from=construction /construction/extracted/snapshot-dependencies/ ./
 COPY --from=construction /construction/extracted/application/ ./
 USER delibera
 ENV SPRING_PROFILES_ACTIVE=prod,docker \
+    DELIBERA_DOSSIER_DOCUMENTS=/var/lib/delibera/documents \
     TZ=UTC
 EXPOSE 8080
 HEALTHCHECK --interval=15s --timeout=5s --start-period=120s --retries=4 \

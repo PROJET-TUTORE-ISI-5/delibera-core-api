@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<!--
+  PV de délibération, modèle par défaut (maquettes Figma, « Modèles des documents générés »).
+  Une école peut avoir le sien : modeles-documents/<SIGLE>/pv.html (décision 0025).
+  XHTML bien formé (OpenHTMLtoPDF) : balises vides fermées, entités numériques seulement.
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head>
+<meta charset="UTF-8"/>
+<title th:text="'PV ' + ${numero}">PV</title>
+<style>
+  @page {
+    size: A4 portrait;
+    margin: 30mm 15mm 22mm 15mm;
+    @top-center { content: element(entete); }
+    @bottom-left { content: element(pied); }
+    @bottom-right { content: "Page " counter(page) " / " counter(pages); font-size: 8pt; color: #444; }
+  }
+  body { font-family: Helvetica, Arial, sans-serif; font-size: 9.5pt; color: #111; }
+  .entete { position: running(entete); width: 100%; border-bottom: 1px solid #333; padding-bottom: 2mm; }
+  .entete table { width: 100%; border-collapse: collapse; }
+  .entete td { border: none; padding: 0; vertical-align: middle; }
+  .sigle { background: #1f3a5f; color: #fff; font-weight: bold; font-size: 12pt; padding: 2mm 3mm; }
+  .ecole { font-weight: bold; font-size: 11pt; }
+  .reference { text-align: right; font-size: 8.5pt; }
+  .pied { position: running(pied); font-size: 8pt; color: #444; }
+  h1 { font-size: 14pt; text-align: center; margin: 2mm 0 1mm 0; }
+  .sous-titre { text-align: center; font-size: 10pt; margin-bottom: 4mm; }
+  h2 { font-size: 11pt; border-bottom: 1px solid #999; margin: 5mm 0 2mm 0; padding-bottom: 1mm; }
+  table.donnees { width: 100%; border-collapse: collapse; -fs-table-paginate: paginate; }
+  table.donnees th, table.donnees td { border: 0.5pt solid #777; padding: 1mm 1.5mm; text-align: left; }
+  table.donnees th { background: #e8ecf1; font-size: 8.5pt; }
+  table.donnees tr { page-break-inside: avoid; }
+  .nombre { text-align: right; }
+  .projet { border: 1.5pt solid #a00; color: #a00; font-weight: bold; text-align: center; padding: 2mm; margin-bottom: 3mm; }
+  .note { font-size: 8.5pt; color: #333; }
+  .annexe { page-break-before: always; }
+  .signatures { margin-top: 8mm; page-break-inside: avoid; }
+  .signatures td { border: none; width: 50%; height: 25mm; vertical-align: top; padding: 2mm; }
+</style>
+</head>
+<body>
+
+<div class="entete">
+  <table>
+    <tr>
+      <td style="width: 18mm;"><span class="sigle" th:text="${ecole != null ? ecole.sigle : 'ÉCOLE'}">SJI</span></td>
+      <td>
+        <div class="ecole" th:text="${ecole != null ? ecole.nom : ''}">École</div>
+        <div th:text="${d.cycle + ' · ' + d.niveauLibelle + ' (' + d.niveau + ') · ' + d.annee}">Cycle · Niveau · Année</div>
+      </td>
+      <td class="reference">
+        <div th:text="'PV n° ' + ${numero}">PV n°</div>
+        <div th:text="'Version ' + ${version}">Version</div>
+      </td>
+    </tr>
+  </table>
+</div>
+
+<div class="pied">
+  <span th:text="${(ecole != null ? ecole.sigle + ' · ' : '') + 'PV n° ' + numero + ', version ' + version}">Référence</span>
+  · Généré par Délibéra le <span th:text="${f.heure(dateGeneration)}">date</span>
+  · Empreinte du contenu <span th:text="${f.abrege(empreinte)}">empreinte</span>
+</div>
+
+<h1>Procès-verbal de délibération</h1>
+<div class="sous-titre" th:text="${d.niveauLibelle + ' · Année académique ' + d.annee}">Niveau · Année</div>
+
+<div class="projet" th:if="${projet}">PROJET · délibération non clôturée · ne vaut pas procès-verbal</div>
+
+<h2>Séances</h2>
+<table class="donnees">
+  <tr><th style="width: 45%;">Séance de délibération</th><td th:text="${f.heure(d.dateSeance)}">date</td></tr>
+  <tr><th>Clôture</th><td th:text="${f.heure(d.dateCloture)}">date</td></tr>
+  <tr th:each="r : ${d.reouvertures}">
+    <th th:text="'Réouverture (réclamation ' + ${r.reclamation} + ')'">Réouverture</th>
+    <td th:text="${f.heure(r.date) + ', autorisée par ' + r.autoriseePar}">date</td>
+  </tr>
+  <tr><th>Paramètres de délibération</th><td th:text="'Version ' + ${d.parametresVersion}">version</td></tr>
+</table>
+
+<h2>Règles de passage appliquées</h2>
+<table class="donnees">
+  <tr><th style="width: 22%;">Règle</th><th style="width: 30%;">Portée</th><th>Conditions</th></tr>
+  <tr th:each="r : ${d.regles}">
+    <td th:text="${r.code + ' (v' + r.version + ')'}">code</td>
+    <td th:text="${r.libelle + (r.filiere != null ? ' · ' + r.filiere : '') + (r.specialite != null ? ' · ' + r.specialite : '')}">portée</td>
+    <td><div th:each="c : ${r.conditions}" th:text="${c}">condition</div></td>
+  </tr>
+</table>
+
+<h2>Composition du jury</h2>
+<table class="donnees">
+  <tr><th style="width: 60%;">Nom</th><th>Qualité</th></tr>
+  <tr th:each="m : ${d.jury}">
+    <td th:text="${m.nomComplet}">nom</td>
+    <td th:text="${m.qualite.name() == 'PRESIDENT' ? 'Président' : 'Membre'}">qualité</td>
+  </tr>
+</table>
+
+<h2>Synthèse des résultats</h2>
+<table class="donnees">
+  <tr><th style="width: 60%;">Résultat</th><th class="nombre">Effectif</th></tr>
+  <tr th:each="e : ${d.synthese}">
+    <td th:text="${libelles.get(e.key)}">résultat</td>
+    <td class="nombre" th:text="${e.value}">0</td>
+  </tr>
+  <tr><th>Total</th><th class="nombre" th:text="${#lists.size(d.resultats)}">0</th></tr>
+</table>
+
+<h2>Résultats retenus</h2>
+<table class="donnees">
+  <thead>
+    <tr><th class="nombre">N°</th><th>Matricule</th><th>Nom et prénom</th><th class="nombre">Crédits</th><th>Résultat</th></tr>
+  </thead>
+  <tbody>
+    <tr th:each="r, i : ${d.resultats}">
+      <td class="nombre" th:text="${i.count}">1</td>
+      <td th:text="${r.matricule}">matricule</td>
+      <td th:text="${r.nom + ' ' + r.prenom}">nom</td>
+      <td class="nombre" th:text="${r.creditsAnnuels}">0</td>
+      <td th:text="${libelles.get(r.resultat) + (r.modifie ? ' *' : '')}">résultat</td>
+    </tr>
+  </tbody>
+</table>
+<p class="note">* Décision du jury différente de la proposition, ou note relevée : voir l'annexe.</p>
+
+<div class="signatures">
+  <table>
+    <tr>
+      <td th:each="m : ${d.jury}">
+        <div th:text="${(m.qualite.name() == 'PRESIDENT' ? 'Le président' : 'Le membre') + ' du jury'}">qualité</div>
+        <div th:text="${m.nomComplet}">nom</div>
+      </td>
+    </tr>
+  </table>
+</div>
+
+<div class="annexe">
+  <h1>Annexe</h1>
+
+  <h2>Décisions du jury</h2>
+  <p class="note" th:if="${#lists.isEmpty(d.decisions)}">Aucune décision du jury.</p>
+  <table class="donnees" th:unless="${#lists.isEmpty(d.decisions)}">
+    <thead>
+      <tr><th>Matricule</th><th>Nom et prénom</th><th>Proposition</th><th>Décision</th><th>Motif</th></tr>
+    </thead>
+    <tbody>
+      <tr th:each="x : ${d.decisions}">
+        <td th:text="${x.matricule}">matricule</td>
+        <td th:text="${x.nom + ' ' + x.prenom}">nom</td>
+        <td th:text="${libelles.get(x.proposition)}">proposition</td>
+        <td th:text="${libelles.get(x.decision) + (#lists.isEmpty(x.uesExigees) ? '' : ' (UE exigées : ' + #strings.listJoin(x.uesExigees, ', ') + ')')}">décision</td>
+        <td th:text="${x.motif}">motif</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>Relèvements de notes</h2>
+  <p class="note" th:if="${#lists.isEmpty(d.relevements)}">Aucun relèvement.</p>
+  <table class="donnees" th:unless="${#lists.isEmpty(d.relevements)}">
+    <thead>
+      <tr><th>Matricule</th><th>Nom et prénom</th><th>EC</th><th class="nombre">Avant</th><th class="nombre">Après</th><th>Date</th><th>Motif</th></tr>
+    </thead>
+    <tbody>
+      <tr th:each="x : ${d.relevements}">
+        <td th:text="${x.matricule}">matricule</td>
+        <td th:text="${x.nom + ' ' + x.prenom}">nom</td>
+        <td th:text="${x.ec}">EC</td>
+        <td class="nombre" th:text="${f.note(x.avant)}">0</td>
+        <td class="nombre" th:text="${f.note(x.apres)}">0</td>
+        <td th:text="${f.jour(x.date)}">date</td>
+        <td th:text="${x.motif}">motif</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>Réouvertures</h2>
+  <p class="note" th:if="${#lists.isEmpty(d.reouvertures)}">Aucune réouverture.</p>
+  <table class="donnees" th:unless="${#lists.isEmpty(d.reouvertures)}">
+    <thead>
+      <tr><th>Date</th><th>Autorisée par</th><th>Réclamation</th><th>Matricule</th><th>Motif</th></tr>
+    </thead>
+    <tbody>
+      <tr th:each="x : ${d.reouvertures}">
+        <td th:text="${f.heure(x.date)}">date</td>
+        <td th:text="${x.autoriseePar}">président</td>
+        <td th:text="${x.reclamation}">réclamation</td>
+        <td th:text="${x.matricule}">matricule</td>
+        <td th:text="${x.motif}">motif</td>
+      </tr>
+    </tbody>
+  </table>
+  <p class="note" th:if="${version > 1}" th:text="'Les versions 1 à ' + ${version - 1} + ' de ce PV restent conservées.'">versions</p>
+</div>
+
+</body>
+</html>

@@ -292,6 +292,17 @@ class DeliberationServiceImpl implements DeliberationService {
   }
 
   @Override
+  public PorteeDeliberation portee(Long deliberationId) {
+    Deliberation deliberation = charger(deliberationId);
+    return new PorteeDeliberation(deliberation.getId(),
+        deliberation.getNiveau().getCycle().getId(), deliberation.getNiveau().getId(),
+        deliberation.getAnnee().getCode(), deliberation.getNiveau().getCode(),
+        deliberation.getStatut(), deliberation.getJury().stream()
+            .filter(MembreJury::estPresident).map(MembreJury::getUtilisateurId).findFirst()
+            .orElse(null));
+  }
+
+  @Override
   public DeliberationVue lire(Long deliberationId) {
     Deliberation deliberation = charger(deliberationId);
     d.acces().verifier(DOSSIER_CONSULTER, cible(deliberation.getNiveau(), deliberationId));
