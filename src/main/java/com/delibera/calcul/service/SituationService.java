@@ -1,9 +1,13 @@
 package com.delibera.calcul.service;
 
+import com.delibera.calcul.domaine.Dette;
 import com.delibera.calcul.domaine.PropositionDecision;
 import com.delibera.calcul.domaine.SituationAcademique;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Enregistrement et lecture des situations calculées (décision 0014). Appelé par M7 seul, qui
@@ -38,4 +42,26 @@ public interface SituationService {
 
   /** Toutes les versions d'une inscription annuelle pour une délibération, de la première. */
   List<SituationAcademique> versions(Long deliberationId, Long inscriptionAnnuelleId);
+
+  /** Une situation, en vigueur ou non (M7, dossier d'un étudiant). */
+  Optional<SituationAcademique> parId(Long situationId);
+
+  /** Situation d'une proposition (M7, décision du jury). */
+  Optional<SituationAcademique> deLaProposition(Long propositionId);
+
+  /** Situation d'un résultat d'EC (M7, relèvement). */
+  Optional<SituationAcademique> duResultatEC(Long resultatEcId);
+
+  /**
+   * Dettes des situations en vigueur de ces étudiants dans ces délibérations (M7 : dettes
+   * antérieures, lues dans les délibérations clôturées des années précédentes).
+   */
+  List<Dette> dettesEnVigueur(Collection<Long> deliberationIds, Collection<Long> etudiantIds);
+
+  /**
+   * Délibérations, parmi celles-ci, où chacun de ces étudiants a une situation en vigueur
+   * (étudiant → délibérations).
+   */
+  Map<Long, Set<Long>> deliberationsDesEtudiants(Collection<Long> deliberationIds,
+      Collection<Long> etudiantIds);
 }

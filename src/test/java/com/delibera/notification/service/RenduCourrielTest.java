@@ -28,7 +28,31 @@ class RenduCourrielTest {
     variables.put("verrouilleLe", "4 décembre 2026 à 10 h 27");
     variables.put("heureFin", "10 h 42");
     variables.put("lienMotDePasseOublie", "https://delibera.cm/app/mot-de-passe-oublie");
+    variables.put("qualite", "membre");
+    variables.put("president", false);
+    variables.put("niveau", "Ingénieur 1 (ING1)");
+    variables.put("annee", "2026-2027");
     return variables;
+  }
+
+  @Test
+  void laDesignationDansUnJuryDonneLaQualiteEtLesDroitsDuPresident() {
+    Map<String, Object> variables = variables();
+    variables.put("qualite", "président");
+    variables.put("president", true);
+    variables.put("lien", "https://delibera.cm/app/deliberations/7");
+
+    RenduCourriel.Corps corps = rendu.rendre(TypeCourriel.DESIGNATION_JURY, variables);
+
+    assertThat(corps.objet())
+        .isEqualTo("Vous êtes désigné président du jury de Ingénieur 1 (ING1), 2026-2027");
+    assertThat(corps.html()).contains("href=\"https://delibera.cm/app/deliberations/7\"")
+        .contains("ouvrir la séance, valider la délibération");
+    assertThat(corps.texte())
+        .contains("Vous êtes désigné président du jury de la délibération Ingénieur 1 (ING1), "
+            + "année 2026-2027.")
+        .contains("ouvrir la séance, valider la délibération et autoriser une réouverture")
+        .contains("https://delibera.cm/app/deliberations/7");
   }
 
   @ParameterizedTest

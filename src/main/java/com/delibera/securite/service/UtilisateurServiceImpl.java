@@ -61,6 +61,7 @@ class UtilisateurServiceImpl implements UtilisateurService {
   private final EmissionLienActivation liensActivation;
   private final AuditService audit;
   private final SecuriteProprietes proprietes;
+  private final AppartenanceJury jurys;
   private final Clock horloge;
 
   /** Dépôts du module dont la gestion des comptes se sert. */
@@ -73,19 +74,20 @@ class UtilisateurServiceImpl implements UtilisateurService {
       AffectationRoleRepository affectations, SessionUtilisateurRepository sessions,
       JetonUtilisateurRepository jetons, EcoleService ecoles, ReferentielService referentiel,
       EmissionLienActivation liensActivation, AuditService audit,
-      SecuriteProprietes proprietes) {
-    this(new Depots(utilisateurs, roles, affectations, sessions, jetons), ecoles, referentiel,
-        liensActivation, audit, proprietes, Clock.systemUTC());
+      SecuriteProprietes proprietes, AppartenanceJury jurys) {
+    this(new Depots(utilisateurs, roles, affectations, sessions, jetons), jurys, ecoles,
+        referentiel, liensActivation, audit, proprietes, Clock.systemUTC());
   }
 
-  UtilisateurServiceImpl(Depots depots, EcoleService ecoles, ReferentielService referentiel,
-      EmissionLienActivation liensActivation, AuditService audit,
-      SecuriteProprietes proprietes, Clock horloge) {
+  UtilisateurServiceImpl(Depots depots, AppartenanceJury jurys, EcoleService ecoles,
+      ReferentielService referentiel, EmissionLienActivation liensActivation,
+      AuditService audit, SecuriteProprietes proprietes, Clock horloge) {
     this.utilisateurs = depots.utilisateurs();
     this.roles = depots.roles();
     this.affectations = depots.affectations();
     this.sessions = depots.sessions();
     this.jetons = depots.jetons();
+    this.jurys = jurys;
     this.ecoles = ecoles;
     this.referentiel = referentiel;
     this.liensActivation = liensActivation;
@@ -328,7 +330,8 @@ class UtilisateurServiceImpl implements UtilisateurService {
         utilisateur.getNbEchecs(),
         utilisateur.estVerrouille(maintenant) ? instant(utilisateur.getVerrouilleJusqua()) : null,
         sessionsOuvertes, ecole.map(InfosEcole::doubleAuthentification).orElse(false),
-        instant(utilisateur.getTotpEnregistreLe()), liste, List.of());
+        instant(utilisateur.getTotpEnregistreLe()), liste,
+        jurys.designations(utilisateur.getId()));
   }
 
   private Affectation affectation(AffectationRole a, Optional<InfosEcole> ecole,

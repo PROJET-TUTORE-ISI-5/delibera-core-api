@@ -1,0 +1,1 @@
+Vous êtes désigné [[${qualite}]] du jury de [[${niveau}]], [[${annee}]]

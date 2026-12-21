@@ -45,7 +45,9 @@ Paquetage : `com.delibera.deliberation`.
 | CU14 Enregistrer et instruire une réclamation | Gestionnaire académique | `RECLAMATION_TRAITER` |
 | CU14 Autoriser la réouverture | Président **de ce jury** | `REOUVERTURE_AUTORISER` |
 
-Les droits de jury viennent de `MembreJury` et ne valent que pour la délibération concernée (algorithme A8, M1).
+Les droits de jury viennent de `MembreJury` et ne valent que pour la délibération concernée (algorithme A8, M1). Les méthodes du jury vérifient la permission dans le service, par rôle ou par qualité de jury (décision 0019).
+
+Ouverture de la séance : président du jury (`DELIB_VALIDER`) ou gestionnaire (`PREDELIB_LANCER`). Publication : gestionnaire (`PV_GENERER`). Décision 0019.
 
 ## 4. Cycle de vie d'une délibération
 
@@ -93,6 +95,7 @@ stateDiagram-v2
 - **Préconditions** : la délibération existe et n'est pas clôturée.
 - **Scénario** : l'administrateur choisit **exactement un président** et **au moins un membre** parmi les comptes actifs de l'école. Le système enregistre la composition, la journalise et avertit les personnes désignées par courriel (M10).
 - **Refus** : aucun président, ou plusieurs ; délibération clôturée (la composition ne change plus, sauf réouverture).
+- **Implémentation** (lot 2, décision 0020) : la composition est remplacée en entier (`PUT .../jury`) ; une personne déjà désignée garde sa date. Seules les personnes nouvellement désignées, ou dont la qualité change, reçoivent le courriel `DESIGNATION_JURY`. Refus : `JURY_INVALIDE` (422).
 - La composition figure sur le PV.
 
 ### CU05 – Examiner les cas critiques
@@ -119,7 +122,8 @@ stateDiagram-v2
   - UE exigées sans `SOUS_CONDITION`, ou l'inverse ;
   - délibération clôturée.
 - Deux décisions simultanées sur le même dossier : erreur **409** (verrou), et le client recharge le dossier.
-- La décision peut aussi porter sur un lot de propositions (BF12) **[Proposition : route de décision en lot]**.
+- La décision peut aussi porter sur un lot de propositions (BF12) : confirmation des propositions sélectionnées, jamais `A_DELIBERER` (décision 0019).
+- **Implémentation** (lot 3, décision 0021) : le jury peut changer toute proposition, motif obligatoire ; un relèvement (EC non validé, hausse, au plus 20) recalcule la situation dans une nouvelle version sans créer de décision ; le client renvoie le `verrou` de la situation (409 si elle a changé) ; seul un membre du jury statue, en séance ou après réouverture.
 
 ### CU08 – Valider la délibération
 
@@ -129,6 +133,7 @@ stateDiagram-v2
   2. Le président confirme. Le système gèle la délibération (`CLOTUREE`), enregistre les **acquis** (`AcquisEC`, origine `DELIBERATION`, un seul par étudiant et par EC) et génère le PV et les listes (M8) pour signature sur place.
   3. La date de signature et le signataire sont ensuite enregistrés.
 - Une erreur découverte après la clôture ne se corrige que par une réouverture (CU14).
+- **Implémentation** (lot 4, décision 0022) : un inscrit sans situation bloque aussi la validation (`DOSSIERS_EN_ATTENTE`) ; synthèse (`GET .../synthese`) ; M7 clôture sans PV et expose les données du PV (`GET .../pv/donnees`, décision 0019) ; acquis des EC validés, quelle que soit la décision.
 
 ### CU14 – Traiter une réclamation
 
@@ -139,6 +144,7 @@ stateDiagram-v2
   3. La correction est saisie (nouvelle note importée, ou relèvement). Le système recalcule une nouvelle version de la situation, sur laquelle le jury statue de nouveau.
   4. Le système génère un nouveau PV et de nouvelles listes, puis clôt la réclamation.
 - **Hors délai** : réclamation enregistrée puis close avec le statut `HORS_DELAI`. **Non fondée** : close avec le statut `REJETEE`.
+- **Implémentation** (lot 5, décision 0023) : réouverture toujours liée à une réclamation ; correction par relèvement ou par recalcul après import d'une note corrigée (`POST /situations/{id}/recalcul`) ; la nouvelle clôture réaligne les acquis de la délibération (ajout et retrait) ; M8 générera le nouveau PV à partir des données du PV, la réclamation se clôt sans l'attendre.
 
 ## 6. Modèle de données
 
@@ -231,7 +237,7 @@ context SituationAcademique inv regleAppliquee:          -- voir M6
 
 Autres règles :
 - **Jury** : exactement un président, au moins un membre, tous comptes actifs de l'école.
-- **Une délibération par année et par niveau** dans l'école **[Proposition]**.
+- **Une délibération par année et par niveau** dans l'école : toutes les filières du niveau y sont, filtrables (décision 0019).
 - **Une seule situation en vigueur** par inscription et par délibération. Les versions précédentes restent consultables.
 - Une décision porte sur la proposition d'une **version** de situation. Après une réouverture, l'ancienne décision reste attachée à l'ancienne version.
 - **SOUS CONDITION** : l'étudiant reprend l'année suivante les UE exigées ; leurs EC non validés deviennent des dettes.
@@ -268,6 +274,8 @@ FIN
 
 Toutes les données étant chargées en mémoire, chaque situation se calcule sans accès à la base, et l'enregistrement se fait par lots (Hibernate `batch_size` 50, identifiants par séquence). En cas de calcul parallèle, chaque fil reçoit l'école par `ContexteEcole.executerPour`.
 
+Implémentation (lot 1, décision 0019) : les lots de 50 sont calculés l'un après l'autre (`SituationService.enregistrerTout`, décision 0018), dans une seule transaction. Les dettes antérieures viennent de la plus récente délibération clôturée d'une année antérieure (lot 4, décision 0022). Le rapport de lancement donne le nombre de situations par état, les dossiers incomplets et les étudiants sans règle.
+
 ## 9. Interfaces de service (cahier de conception, §6.1.8)
 
 ```java
@@ -300,19 +308,23 @@ public interface ReclamationService {
 | GET | `/api/v1/deliberations/{id}` | `DOSSIER_CONSULTER` |
 | PUT | `/api/v1/deliberations/{id}/jury` | `JURY_CONSTITUER` |
 | POST | `/api/v1/deliberations/{id}/pre-deliberation` | `PREDELIB_LANCER` |
-| POST | `/api/v1/deliberations/{id}/seance` | À préciser (question 1) |
+| POST | `/api/v1/deliberations/{id}/seance` | Président du jury (`DELIB_VALIDER`) ou `PREDELIB_LANCER` (décision 0019) |
 | GET | `/api/v1/deliberations/{id}/situations?etat=&filiere=&ecart=` | `DOSSIER_CONSULTER` |
 | GET | `/api/v1/deliberations/{id}/cas-critiques` | `DOSSIER_CONSULTER` |
 | GET | `/api/v1/situations/{id}` (dossier, versions, options, UE prioritaires) | `DOSSIER_CONSULTER` |
 | GET | `/api/v1/situations/{id}/versions/{numero}` | `DOSSIER_CONSULTER` |
 | POST | `/api/v1/propositions/{id}/decision` (avec le `verrou`) | `DOSSIER_STATUER` |
+| POST | `/api/v1/deliberations/{id}/decisions` (propositions, motif commun) | `DOSSIER_STATUER` (décision 0019) |
 | POST | `/api/v1/resultats-ec/{id}/relevement` (avec le `verrou` de la situation) | `DOSSIER_STATUER` |
+| GET | `/api/v1/deliberations/{id}/synthese` | `DOSSIER_CONSULTER` (décision 0022) |
 | POST | `/api/v1/deliberations/{id}/validation` | `DELIB_VALIDER` |
-| POST | `/api/v1/deliberations/{id}/publication` | À préciser (question 2) |
+| POST | `/api/v1/deliberations/{id}/publication` | `PV_GENERER` (décision 0019) |
+| GET | `/api/v1/deliberations/{id}/pv/donnees` | `PV_GENERER` (décisions 0019, 0022) |
 | GET, POST | `/api/v1/deliberations/{id}/reclamations` | `RECLAMATION_TRAITER` |
 | POST | `/api/v1/reclamations/{id}/cloture` | `RECLAMATION_TRAITER` |
 | POST | `/api/v1/reclamations/{id}/demande-reouverture` (motif) | `RECLAMATION_TRAITER` |
 | POST | `/api/v1/deliberations/{id}/reouverture` (réclamation, motif) | `REOUVERTURE_AUTORISER` |
+| POST | `/api/v1/situations/{id}/recalcul` (motif, `verrou`) | Membre du jury ou `PREDELIB_LANCER` (décision 0023) |
 
 **Délibérations précédentes [Proposition]** (Figma, section « Écrans – Délibérations précédentes ») :
 - La liste lit `GET /api/v1/deliberations?statut=CLOTUREE` sur toutes les années. Chaque ligne donne aussi la date de clôture, le président, le nombre de délibérés et d'admis, et la version du PV en vigueur. Le client groupe par année et indique si l'année est ouverte, clôturée ou archivée (M3).
@@ -394,8 +406,19 @@ Les noms `PRE_DELIBERATION` et `REFUS_ACCES` viennent du cahier ; les autres son
 
 ## 14. Questions ouvertes
 
-1. Qui ouvre la séance (`PRE_DELIBEREE` → `EN_SEANCE`), et avec quelle permission ? La matrice §3.5 ne le précise pas. Proposition : le président (`DELIB_VALIDER`) ou le gestionnaire (`PREDELIB_LANCER`).
-2. Qui publie les résultats, et avec quelle permission ? Proposition : le gestionnaire (`PV_GENERER`).
-3. Décision en lot (BF12) : sur quels critères (toutes les propositions `ADMIS` confirmées d'un coup) ?
-4. Dépendances circulaires M7 ↔ M8 (PV) et M7 ↔ M1 (jury) : M7 transmet-il à M8 un `record` avec les données du PV, plutôt que l'identifiant de la délibération ?
-5. Plusieurs délibérations pour le même niveau et la même année (par filière) sont-elles possibles ? Si oui, le sélecteur de délibération et le fil d'Ariane du client devront afficher la filière.
+Les questions 1 à 5 sont tranchées par la décision 0019 :
+
+1. ~~Qui ouvre la séance ?~~ Le président du jury (`DELIB_VALIDER`) ou le gestionnaire (`PREDELIB_LANCER`).
+2. ~~Qui publie les résultats ?~~ Le gestionnaire, avec `PV_GENERER`.
+3. ~~Décision en lot (BF12) ?~~ Le jury confirme d'un coup les propositions sélectionnées, avec un motif commun, jamais un dossier `A_DELIBERER`. Les propositions hors `A_DELIBERER` valent décision à la clôture.
+4. ~~Dépendances M7 ↔ M8 ?~~ M7 clôture sans PV et prépare un `record` des données du PV, que M8 utilisera. Le jury est contrôlé par M1 (A8, `permissionsJury`) à partir des membres de M7.
+5. ~~Plusieurs délibérations par niveau ?~~ Non : une par année et par niveau ; filtre par filière.
+
+Nouvelle question (lot 2) :
+
+6. ~~Retirer du jury une personne qui a déjà statué ?~~ Refusé (`JURY_INVALIDE`), décision 0021.
+7. ~~Un inscrit sans situation bloque-t-il la validation ?~~ Oui (`DOSSIERS_EN_ATTENTE`), décision 0022.
+8. ~~Acquis après une nouvelle clôture ?~~ Réalignés sur les situations en vigueur (ajout et retrait), décision 0023.
+9. ~~Note corrigée pendant la réouverture ?~~ Recalcul du dossier (`POST /situations/{id}/recalcul`), décision 0023.
+10. ~~Réouverture sans réclamation ?~~ Non, toujours liée à une réclamation, décision 0023.
+11. ~~Qui enregistre une réclamation ?~~ Le gestionnaire seul, décision 0023.

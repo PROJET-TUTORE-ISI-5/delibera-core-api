@@ -44,6 +44,10 @@ services:
     # Publié sur la machine seulement : Nginx relaie /api/ vers ce port.
     ports:
       - "127.0.0.1:8080:8080"
+    # PDF générés (M8, décision 0025) : hors de la base, archivés avec elle chaque nuit
+    # (delibera-api-sauvegarde, dépôt infra).
+    volumes:
+      - documents:/var/lib/delibera/documents
     # Arrêt propre : les requêtes en cours se terminent (server.shutdown: graceful, 20 s).
     stop_grace_period: 40s
 
@@ -51,3 +55,6 @@ volumes:
   pgdata:
     # Nom fixe : la base survit aux changements de version et au renommage du projet.
     name: delibera-api-pgdata
+  documents:
+    # Nom fixe, comme pgdata : les PV survivent aux nouvelles versions de l'API.
+    name: delibera-api-documents

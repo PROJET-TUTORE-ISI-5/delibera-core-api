@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<!--
+  Listes par décision, modèle par défaut (maquettes Figma, « Modèles des documents générés »).
+  Une école peut avoir le sien : modeles-documents/<SIGLE>/listes.html (décisions 0025 et 0026).
+  XHTML bien formé (OpenHTMLtoPDF) : balises vides fermées, entités numériques seulement.
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head>
+<meta charset="UTF-8"/>
+<title th:text="'Listes ' + ${d.niveau} + ' ' + ${d.annee}">Listes</title>
+<style>
+  @page {
+    size: A4 portrait;
+    margin: 30mm 15mm 22mm 15mm;
+    @top-center { content: element(entete); }
+    @bottom-left { content: element(pied); }
+    @bottom-right { content: "Page " counter(page) " / " counter(pages); font-size: 8pt; color: #444; }
+  }
+  body { font-family: Helvetica, Arial, sans-serif; font-size: 10pt; color: #111; }
+  .entete { position: running(entete); width: 100%; border-bottom: 1px solid #333; padding-bottom: 2mm; }
+  .entete table { width: 100%; border-collapse: collapse; }
+  .entete td { border: none; padding: 0; vertical-align: middle; }
+  .sigle { background: #1f3a5f; color: #fff; font-weight: bold; font-size: 12pt; padding: 2mm 3mm; }
+  .ecole { font-weight: bold; font-size: 11pt; }
+  .reference { text-align: right; font-size: 8.5pt; }
+  .pied { position: running(pied); font-size: 8pt; color: #444; }
+  .liste { page-break-after: always; }
+  .liste:last-child { page-break-after: auto; }
+  h1 { font-size: 14pt; text-align: center; margin: 2mm 0 1mm 0; }
+  .sous-titre { text-align: center; font-size: 10pt; margin-bottom: 4mm; }
+  table.donnees { width: 100%; border-collapse: collapse; -fs-table-paginate: paginate; }
+  table.donnees th, table.donnees td { border: 0.5pt solid #777; padding: 1mm 1.5mm; text-align: left; }
+  table.donnees th { background: #e8ecf1; font-size: 9pt; }
+  table.donnees tr { page-break-inside: avoid; }
+  .nombre { text-align: right; }
+  .vide { font-style: italic; color: #333; }
+</style>
+</head>
+<body>
+
+<div class="entete">
+  <table>
+    <tr>
+      <td style="width: 18mm;"><span class="sigle" th:text="${ecole != null ? ecole.sigle : 'ÉCOLE'}">SJI</span></td>
+      <td>
+        <div class="ecole" th:text="${ecole != null ? ecole.nom : ''}">École</div>
+        <div th:text="${d.cycle + ' · ' + d.niveauLibelle + ' (' + d.niveau + ') · ' + d.annee}">Cycle · Niveau · Année</div>
+      </td>
+      <td class="reference">Listes par décision</td>
+    </tr>
+  </table>
+</div>
+
+<div class="pied">
+  <span th:text="${arretee}">Liste arrêtée à la clôture</span>
+  · Généré par Délibéra le <span th:text="${f.heure(dateGeneration)}">date</span>
+</div>
+
+<div class="liste" th:each="l : ${listes}">
+  <h1 th:text="${l.titre}">Liste</h1>
+  <div class="sous-titre" th:text="${d.niveauLibelle + ' · Année académique ' + d.annee + ' · Effectif : ' + #lists.size(l.lignes)}">Niveau · Année · Effectif</div>
+  <p class="vide" th:if="${#lists.isEmpty(l.lignes)}">Aucun étudiant.</p>
+  <table class="donnees" th:unless="${#lists.isEmpty(l.lignes)}">
+    <thead>
+      <tr><th class="nombre">N°</th><th>Matricule</th><th>Nom et prénom</th><th class="nombre">Crédits validés</th><th>Observation</th></tr>
+    </thead>
+    <tbody>
+      <tr th:each="x : ${l.lignes}">
+        <td class="nombre" th:text="${x.numero}">1</td>
+        <td th:text="${x.matricule}">matricule</td>
+        <td th:text="${x.nom + ' ' + x.prenom}">nom</td>
+        <td class="nombre" th:text="${x.credits}">0</td>
+        <td th:text="${x.observation}">observation</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+</body>
+</html>

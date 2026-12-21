@@ -2,6 +2,7 @@ package com.delibera.securite.web;
 
 import com.delibera.securite.domaine.TypePerimetre;
 import com.delibera.securite.service.CompteCourant;
+import com.delibera.securite.service.DesignationJury;
 import com.delibera.securite.service.EnrolementTotp;
 import com.delibera.securite.domaine.CanalSession;
 import com.delibera.securite.service.SessionOuverte;
@@ -37,8 +38,8 @@ final class MonCompteDto {
       @Schema(description = "Codes des permissions accordées par ces rôles, sans tenir compte "
           + "du périmètre : pour afficher le menu. Le serveur contrôle chaque requête.",
           example = "[\"DONNEES_IMPORTER\", \"STATS_CONSULTER\"]") List<String> permissions,
-      @Schema(description = "Jurys en cours ; toujours vide tant que le module M7 n'existe pas")
-          List<Object> jurys,
+      @Schema(description = "Jurys où l'utilisateur est désigné, clôturés compris")
+          List<DesignationJury> jurys,
       @Schema(description = "Dernier changement du mot de passe", example = "2026-09-02T10:15:00Z",
           nullable = true) Instant motDePasseModifieLe,
       @Schema(description = "État de la double authentification")

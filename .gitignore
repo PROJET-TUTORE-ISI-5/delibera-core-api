@@ -19,6 +19,9 @@ out/
 .DS_Store
 Thumbs.db
 
+# Documents générés en local (M8)
+donnees/
+
 # Secrets et journaux
 .env
 *.log

@@ -9,7 +9,7 @@ Spécification : [`SPEC.md`](SPEC.md). Décision : `docs/decisions/0005-socle-au
 | Fonctionnalité | Cas d'utilisation | État | Branche |
 | --- | --- | --- | --- |
 | File d'envoi, nouvelles tentatives, courriels d'activation, de réinitialisation et de compte verrouillé | CU12, CU15, CU18, CU00 | Terminée (sans test d'intégration) | feature/notification-envoi |
-| Courriel de désignation dans un jury | CU17 | À faire (itération 3) | — |
+| Courriel de désignation dans un jury | CU17 | Terminée (`DESIGNATION_JURY`, décision 0020) | feature/deliberation-jury |
 
 ## Routes de l'API
 Aucune : le module est appelé par les autres modules.
@@ -76,4 +76,4 @@ Aucun : pas de route.
 - **Clé absente au démarrage** : l'API démarre avec un avertissement, pour ne pas casser le déploiement tant que l'instance n'a pas `DELIBERA_CLE_CHIFFREMENT`. Une clé de mauvaise taille bloque le démarrage.
 - **Logo de l'école** : pas encore d'image (le logo, `cheminLogo` de M2, n'est pas codé) ; l'en-tête affiche toujours le sigle, comme la variante « Repli » de la maquette.
 - **Courriel sans école** (administrateur de la plateforme) : non maquetté ; l'en-tête et le pied disent « Délibéra », sans renvoi vers l'administrateur d'une école.
-- **Désignation dans un jury** : maquettée, livrée avec CU17.
+- **Désignation dans un jury** (`designation-jury`) : qualité, délibération (niveau, année), droits du président, lien vers la délibération. Envoyé par M7 aux personnes nouvellement désignées ou dont la qualité change (décision 0020). Texte proposé, à comparer à la maquette.

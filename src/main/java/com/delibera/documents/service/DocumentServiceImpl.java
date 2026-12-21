@@ -1,0 +1,335 @@
+package com.delibera.documents.service;
+
+import com.delibera.audit.service.AuditService;
+import com.delibera.calcul.domaine.EtatDecision;
+import com.delibera.commun.erreur.AccesRefuseException;
+import com.delibera.commun.erreur.ConflitException;
+import com.delibera.commun.erreur.RegleMetierException;
+import com.delibera.commun.erreur.RessourceIntrouvableException;
+import com.delibera.commun.isolation.ContexteEcole;
+import com.delibera.deliberation.domaine.StatutDeliberation;
+import com.delibera.deliberation.service.ClotureService;
+import com.delibera.deliberation.service.DeliberationService;
+import com.delibera.deliberation.service.DonneesPV;
+import com.delibera.deliberation.service.PorteeDeliberation;
+import com.delibera.documents.domaine.ProcesVerbal;
+import com.delibera.documents.repository.ProcesVerbalRepository;
+import com.delibera.ecole.service.EcoleService;
+import com.delibera.ecole.service.InfosEcole;
+import com.delibera.securite.domaine.Cible;
+import com.delibera.securite.service.ComptesJury;
+import com.delibera.securite.service.ControleAccesService;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Stream;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Procès-verbaux (CU09, décision 0025). M8 met en page les données préparées par M7
+ * ({@link DonneesPV}), sans recalcul ; M7 n'appelle pas M8.
+ */
+@Service
+@Transactional(readOnly = true)
+class DocumentServiceImpl implements DocumentService {
+
+  static final String PV_GENERER = "PV_GENERER";
+  static final String DOSSIER_CONSULTER = "DOSSIER_CONSULTER";
+  static final String PV_DEJA_SIGNE = "PV_DEJA_SIGNE";
+  static final String PV_ALTERE = "PV_ALTERE";
+  static final String LISTE_INCONNUE = "LISTE_INCONNUE";
+  static final String LISTES_INDISPONIBLES = "LISTES_INDISPONIBLES";
+  static final String FORMAT_INCONNU = "FORMAT_INCONNU";
+  private static final String PDF = "application/pdf";
+  private static final String XLSX =
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  private static final String FUSEAU_PAR_DEFAUT = "Africa/Douala";
+
+  /** Statuts où le PV se signe (décision 0025) : en séance et après la clôture. */
+  private static final Set<StatutDeliberation> SIGNABLE =
+      EnumSet.of(StatutDeliberation.EN_SEANCE, StatutDeliberation.CLOTUREE);
+
+  /** Services appelés. */
+  record Dependances(ProcesVerbalRepository pvs, DeliberationService deliberations,
+      ClotureService cloture, ControleAccesService acces, EcoleService ecoles,
+      ComptesJury comptes, AuditService audit, StockageDocuments stockage, RenduPdf rendu) {}
+
+  private final Dependances d;
+  private final Clock horloge;
+
+  @Autowired
+  DocumentServiceImpl(ProcesVerbalRepository pvs, DeliberationService deliberations,
+      ClotureService cloture, ControleAccesService acces, EcoleService ecoles,
+      ComptesJury comptes, AuditService audit, StockageDocuments stockage, RenduPdf rendu) {
+    this(new Dependances(pvs, deliberations, cloture, acces, ecoles, comptes, audit, stockage,
+        rendu), Clock.systemUTC());
+  }
+
+  DocumentServiceImpl(Dependances dependances, Clock horloge) {
+    this.d = dependances;
+    this.horloge = horloge;
+  }
+
+  @Override
+  @Transactional
+  public ProcesVerbalVue genererPV(Long deliberationId) {
+    PorteeDeliberation portee = d.deliberations().portee(deliberationId);
+    d.acces().verifier(PV_GENERER, cible(portee));
+    DonneesPV donnees = d.cloture().donneesPV(deliberationId);
+    String empreinteContenu = Empreintes.contenu(donnees);
+    Optional<ProcesVerbal> derniere =
+        d.pvs().findFirstByDeliberationIdOrderByVersionDesc(deliberationId);
+    if (derniere.isPresent() && derniere.get().estSigne()
+        && derniere.get().getEmpreinteContenu().equals(empreinteContenu)) {
+      throw new RegleMetierException(PV_DEJA_SIGNE, "La version " + derniere.get().getVersion()
+          + " du PV est signée et les résultats n'ont pas changé depuis.");
+    }
+
+    Optional<InfosEcole> ecole = ecole();
+    ZoneId zone = zone(ecole);
+    LocalDateTime maintenant = LocalDateTime.now(horloge);
+    String numero = derniere.map(ProcesVerbal::getNumero)
+        .orElseGet(() -> nouveauNumero(ecole, maintenant, zone));
+    int version = derniere.map(pv -> pv.getVersion() + 1).orElse(1);
+    boolean projet = !SIGNABLE.contains(portee.statut());
+
+    Map<String, Object> variables = new HashMap<>();
+    variables.put("d", donnees);
+    variables.put("ecole", ecole.orElse(null));
+    variables.put("numero", numero);
+    variables.put("version", version);
+    variables.put("projet", projet);
+    variables.put("dateGeneration", maintenant);
+    variables.put("empreinte", empreinteContenu);
+    variables.put("f", new FormatsDocument(zone));
+    variables.put("libelles", LIBELLES);
+    byte[] pdf = d.rendu().pdf(RenduPdf.modele("pv",
+        ecole.map(InfosEcole::sigle).orElse(null)), variables);
+
+    String chemin = ContexteEcole.ecoleCourante().orElseThrow() + "/" + deliberationId + "/"
+        + numero + "-v" + version + ".pdf";
+    ProcesVerbal pv;
+    try {
+      pv = d.pvs().saveAndFlush(new ProcesVerbal(deliberationId, numero, version, projet,
+          maintenant, utilisateurConnecte(), chemin, pdf.length, Empreintes.sha256(pdf),
+          empreinteContenu));
+    } catch (DataIntegrityViolationException concurrente) {
+      throw new ConflitException("PV_EN_COURS", "Un autre PV de cette délibération vient "
+          + "d'être généré : rechargez la liste des versions.");
+    }
+    d.stockage().ecrire(chemin, pdf);
+
+    Map<String, Object> apres = new LinkedHashMap<>();
+    apres.put("numero", numero);
+    apres.put("version", version);
+    apres.put("projet", projet);
+    apres.put("empreinteSha256", pv.getEmpreinteSha256());
+    apres.put("empreinteContenu", empreinteContenu);
+    d.audit().journaliser("PV_GENERE", "ProcesVerbal", pv.getId(), deliberationId,
+        numero + " version " + version + (projet ? " (projet)" : ""), null, null, apres);
+    return vue(pv);
+  }
+
+  @Override
+  public List<ProcesVerbalVue> procesVerbaux(Long deliberationId) {
+    PorteeDeliberation portee = d.deliberations().portee(deliberationId);
+    verifierLecture(portee);
+    List<ProcesVerbal> pvs = d.pvs().findByDeliberationIdOrderByVersionDesc(deliberationId);
+    Map<Long, String> noms = noms(pvs.stream()
+        .flatMap(pv -> Stream.of(pv.getGenerePar(), pv.getSignePar())));
+    return pvs.stream().map(pv -> ProcesVerbalVue.de(pv, noms)).toList();
+  }
+
+  @Override
+  public FichierDocument fichierPV(Long pvId) {
+    ProcesVerbal pv = trouver(pvId);
+    verifierLecture(d.deliberations().portee(pv.getDeliberationId()));
+    return new FichierDocument(pv.getNumero() + "-v" + pv.getVersion() + ".pdf", PDF,
+        lireIntact(pv));
+  }
+
+  @Override
+  @Transactional
+  public ProcesVerbalVue signerPV(Long pvId) {
+    ProcesVerbal pv = trouver(pvId);
+    PorteeDeliberation portee = d.deliberations().portee(pv.getDeliberationId());
+    d.acces().verifier(PV_GENERER, cible(portee));
+    Long utilisateur = utilisateurConnecte();
+    if (!utilisateur.equals(portee.presidentId())) {
+      throw new AccesRefuseException("Seul le président du jury signe le PV.");
+    }
+    if (!SIGNABLE.contains(portee.statut())) {
+      throw new RegleMetierException(ProcesVerbal.PV_NON_SIGNABLE, "Le PV se signe pendant la "
+          + "séance ou après la clôture.");
+    }
+    int derniere = d.pvs().findFirstByDeliberationIdOrderByVersionDesc(pv.getDeliberationId())
+        .map(ProcesVerbal::getVersion).orElseThrow();
+    if (pv.getVersion() != derniere) {
+      throw new RegleMetierException(ProcesVerbal.PV_NON_SIGNABLE, "Seule la dernière version "
+          + "du PV (version " + derniere + ") se signe.");
+    }
+    if (!pv.getEmpreinteContenu().equals(
+        Empreintes.contenu(d.cloture().donneesPV(pv.getDeliberationId())))) {
+      throw new RegleMetierException(ProcesVerbal.PV_NON_SIGNABLE, "Les résultats ont changé "
+          + "depuis la génération de ce PV : générez une nouvelle version.");
+    }
+    lireIntact(pv);
+    pv.signer(utilisateur, LocalDateTime.now(horloge));
+    d.audit().journaliser("PV_SIGNE", "ProcesVerbal", pv.getId(), pv.getDeliberationId(),
+        pv.getNumero() + " version " + pv.getVersion() + " signé", null, null,
+        Map.of("numero", pv.getNumero(), "version", pv.getVersion(),
+            "dateSignature", pv.getDateSignature(), "empreinteSha256", pv.getEmpreinteSha256()));
+    return vue(pv);
+  }
+
+  @Override
+  @Transactional
+  public FichierDocument listes(Long deliberationId, EtatDecision etat, String format) {
+    PorteeDeliberation portee = d.deliberations().portee(deliberationId);
+    d.acces().verifier(PV_GENERER, cible(portee));
+    boolean xlsx = format(format);
+    if (etat != null && !ListesParDecision.ETATS.contains(etat)) {
+      throw new RegleMetierException(LISTE_INCONNUE, etat == EtatDecision.ADMIS_APRES_RATTRAPAGE
+          ? "Les admis après rattrapage figurent dans la liste des admis (ADMIS)."
+          : "Pas de liste pour l'état " + etat + ".");
+    }
+    if (portee.statut() != StatutDeliberation.CLOTUREE) {
+      throw new RegleMetierException(LISTES_INDISPONIBLES, "Les listes par décision se "
+          + "génèrent après la clôture de la délibération.");
+    }
+    DonneesPV donnees = d.cloture().donneesPV(deliberationId);
+    List<ListesParDecision.Liste> listes = ListesParDecision.construire(donnees,
+        etat == null ? EnumSet.copyOf(ListesParDecision.ETATS) : EnumSet.of(etat));
+    String contenu = Empreintes.contenu(donnees);
+    Optional<ProcesVerbal> pv = d.pvs().findByDeliberationIdOrderByVersionDesc(deliberationId)
+        .stream().filter(p -> p.estSigne() && p.getEmpreinteContenu().equals(contenu))
+        .findFirst();
+    Optional<InfosEcole> ecole = ecole();
+    FormatsDocument formats = new FormatsDocument(zone(ecole));
+    String arretee = "Liste arrêtée à la clôture du " + formats.heure(donnees.dateCloture())
+        + pv.map(p -> " (PV n° " + p.getNumero() + ", version " + p.getVersion() + ")")
+            .orElse(" (PV non signé)");
+
+    byte[] octets;
+    if (xlsx) {
+      octets = ClasseurListes.ecrire(listes, "Délibération " + donnees.niveau() + " "
+          + donnees.annee() + " · " + arretee);
+    } else {
+      Map<String, Object> variables = new HashMap<>();
+      variables.put("d", donnees);
+      variables.put("ecole", ecole.orElse(null));
+      variables.put("listes", listes);
+      variables.put("arretee", arretee);
+      variables.put("dateGeneration", LocalDateTime.now(horloge));
+      variables.put("f", formats);
+      octets = d.rendu().pdf(RenduPdf.modele("listes",
+          ecole.map(InfosEcole::sigle).orElse(null)), variables);
+    }
+    String nom = "listes-" + donnees.annee() + "-" + donnees.niveau()
+        + (etat == null ? "" : "-" + etat.name().toLowerCase(Locale.ROOT))
+        + (xlsx ? ".xlsx" : ".pdf");
+    d.audit().journaliser("LISTES_GENEREES", "Deliberation", deliberationId, deliberationId,
+        (etat == null ? "Listes par décision" : "Liste " + etat) + (xlsx ? " (XLSX)" : " (PDF)"),
+        null, null, Map.of("etat", etat == null ? "TOUTES" : etat.name(),
+            "format", xlsx ? "XLSX" : "PDF", "pv", pv.map(ProcesVerbal::getVersion).orElse(0)));
+    return new FichierDocument(nom, xlsx ? XLSX : PDF, octets);
+  }
+
+  // --- Outils ---
+
+  /** Vrai pour XLSX, faux pour PDF (par défaut). */
+  private static boolean format(String format) {
+    if (format == null || format.isBlank() || format.equalsIgnoreCase("pdf")) {
+      return false;
+    }
+    if (format.equalsIgnoreCase("xlsx")) {
+      return true;
+    }
+    throw new RegleMetierException(FORMAT_INCONNU, "Format " + format + " inconnu : pdf ou "
+        + "xlsx.");
+  }
+
+  /** Libellés des résultats, pour les modèles. */
+  static final Map<EtatDecision, String> LIBELLES = Map.of(
+      EtatDecision.ADMIS, "Admis",
+      EtatDecision.ADMIS_APRES_RATTRAPAGE, "Admis après rattrapage",
+      EtatDecision.SOUS_CONDITION, "Admis sous condition",
+      EtatDecision.AJOURNE, "Ajourné",
+      EtatDecision.BLOQUE_POUR_DETTE, "Bloqué pour dette",
+      EtatDecision.A_DELIBERER, "À délibérer");
+
+  private String nouveauNumero(Optional<InfosEcole> ecole, LocalDateTime maintenant,
+      ZoneId zone) {
+    int annee = maintenant.atOffset(ZoneOffset.UTC).atZoneSameInstant(zone).getYear();
+    String prefixe = ecole.map(InfosEcole::sigle).orElse("ECOLE") + "-PV-" + annee + "-";
+    return prefixe + "%04d".formatted(d.pvs().numerosAvecPrefixe(prefixe) + 1);
+  }
+
+  private byte[] lireIntact(ProcesVerbal pv) {
+    byte[] contenu = d.stockage().lire(pv.getCheminFichier());
+    if (!Empreintes.sha256(contenu).equals(pv.getEmpreinteSha256())) {
+      throw new ConflitException(PV_ALTERE, "Le fichier du PV " + pv.getNumero() + " version "
+          + pv.getVersion() + " ne correspond plus à son empreinte.");
+    }
+    return contenu;
+  }
+
+  private void verifierLecture(PorteeDeliberation portee) {
+    Cible cible = cible(portee);
+    if (!d.acces().estAutorise(PV_GENERER, cible)) {
+      d.acces().verifier(DOSSIER_CONSULTER, cible);
+    }
+  }
+
+  private ProcesVerbal trouver(Long pvId) {
+    return d.pvs().findById(pvId)
+        .orElseThrow(() -> new RessourceIntrouvableException("Procès-verbal", pvId));
+  }
+
+  private ProcesVerbalVue vue(ProcesVerbal pv) {
+    return ProcesVerbalVue.de(pv, noms(Stream.of(pv.getGenerePar(), pv.getSignePar())));
+  }
+
+  private Map<Long, String> noms(Stream<Long> ids) {
+    Map<Long, String> noms = new HashMap<>();
+    d.comptes().comptes(ids.filter(Objects::nonNull).distinct().toList())
+        .forEach((id, c) -> noms.put(id, c.nomComplet()));
+    return noms;
+  }
+
+  private Optional<InfosEcole> ecole() {
+    return ContexteEcole.ecoleCourante().flatMap(id -> d.ecoles().infos(id));
+  }
+
+  private static ZoneId zone(Optional<InfosEcole> ecole) {
+    return ZoneId.of(ecole.map(InfosEcole::fuseauHoraire).orElse(FUSEAU_PAR_DEFAUT));
+  }
+
+  private static Cible cible(PorteeDeliberation portee) {
+    return Cible.deliberation(null, portee.cycleId(), portee.niveauId(), portee.id());
+  }
+
+  private static Long utilisateurConnecte() {
+    Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+    try {
+      return Long.valueOf(auth.getName());
+    } catch (RuntimeException sansCompte) {
+      throw new AccesRefuseException("Aucun utilisateur connecté.");
+    }
+  }
+}

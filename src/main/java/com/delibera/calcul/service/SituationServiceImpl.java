@@ -1,11 +1,14 @@
 package com.delibera.calcul.service;
 
-import com.delibera.calcul.repository.SituationAcademiqueRepository;
+import com.delibera.calcul.domaine.Dette;
 import com.delibera.calcul.domaine.PropositionDecision;
 import com.delibera.calcul.domaine.SituationAcademique;
+import com.delibera.calcul.repository.DetteRepository;
+import com.delibera.calcul.repository.SituationAcademiqueRepository;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -22,15 +25,18 @@ import org.springframework.transaction.annotation.Transactional;
 class SituationServiceImpl implements SituationService {
 
   private final SituationAcademiqueRepository situations;
+  private final DetteRepository dettes;
   private final Clock horloge;
 
   @Autowired
-  SituationServiceImpl(SituationAcademiqueRepository situations) {
-    this(situations, Clock.systemUTC());
+  SituationServiceImpl(SituationAcademiqueRepository situations, DetteRepository dettes) {
+    this(situations, dettes, Clock.systemUTC());
   }
 
-  SituationServiceImpl(SituationAcademiqueRepository situations, Clock horloge) {
+  SituationServiceImpl(SituationAcademiqueRepository situations, DetteRepository dettes,
+      Clock horloge) {
     this.situations = situations;
+    this.dettes = dettes;
     this.horloge = horloge;
   }
 
@@ -88,5 +94,42 @@ class SituationServiceImpl implements SituationService {
   public List<SituationAcademique> versions(Long deliberationId, Long inscriptionAnnuelleId) {
     return situations.findByDeliberationIdAndInscriptionAnnuelleIdOrderByNumeroVersionAsc(
         deliberationId, inscriptionAnnuelleId);
+  }
+
+  @Override
+  public Optional<SituationAcademique> parId(Long situationId) {
+    return situations.findById(situationId);
+  }
+
+  @Override
+  public Optional<SituationAcademique> deLaProposition(Long propositionId) {
+    return situations.deLaProposition(propositionId);
+  }
+
+  @Override
+  public Optional<SituationAcademique> duResultatEC(Long resultatEcId) {
+    return situations.duResultatEC(resultatEcId);
+  }
+
+  @Override
+  public List<Dette> dettesEnVigueur(Collection<Long> deliberationIds,
+      Collection<Long> etudiantIds) {
+    if (deliberationIds.isEmpty() || etudiantIds.isEmpty()) {
+      return List.of();
+    }
+    return dettes.enVigueur(deliberationIds, etudiantIds);
+  }
+
+  @Override
+  public Map<Long, Set<Long>> deliberationsDesEtudiants(Collection<Long> deliberationIds,
+      Collection<Long> etudiantIds) {
+    Map<Long, Set<Long>> parEtudiant = new HashMap<>();
+    if (deliberationIds.isEmpty() || etudiantIds.isEmpty()) {
+      return parEtudiant;
+    }
+    for (Object[] ligne : situations.deliberationsDesEtudiants(deliberationIds, etudiantIds)) {
+      parEtudiant.computeIfAbsent((Long) ligne[0], e -> new HashSet<>()).add((Long) ligne[1]);
+    }
+    return parEtudiant;
   }
 }

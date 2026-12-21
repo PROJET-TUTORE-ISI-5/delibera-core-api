@@ -20,9 +20,12 @@ import jakarta.persistence.Table;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Predicate;
 import org.hibernate.annotations.BatchSize;
 
 /**
@@ -209,6 +212,25 @@ public class ReglePassage extends EntiteEcole {
     List<ConditionRegle> echecs = conditions.stream().filter(c -> !c.estSatisfaite(ctx)).toList();
     return new ResultatEvaluation(
         combinaison.combiner(conditions.size(), conditions.size() - echecs.size()), echecs);
+  }
+
+  /**
+   * Règle la plus précise qui couvre un étudiant parmi des règles d'un même niveau (A2) : celle
+   * de sa spécialité, sinon de sa filière, sinon du niveau seul. Deux règles candidates n'ont
+   * jamais la même portée.
+   */
+  public static Optional<ReglePassage> plusPrecise(Collection<ReglePassage> candidates,
+      Long filiereId, Long specialiteId) {
+    return premiere(candidates, r -> specialiteId != null && r.specialite != null
+            && specialiteId.equals(r.specialite.getId()))
+        .or(() -> premiere(candidates, r -> r.specialite == null && filiereId != null
+            && r.filiere != null && filiereId.equals(r.filiere.getId())))
+        .or(() -> premiere(candidates, r -> r.filiere == null && r.specialite == null));
+  }
+
+  private static Optional<ReglePassage> premiere(Collection<ReglePassage> candidates,
+      Predicate<ReglePassage> critere) {
+    return candidates.stream().filter(Objects::nonNull).filter(critere).findFirst();
   }
 
   /** Spécialité 3, filière 2, niveau seul 1 : la plus précise s'applique (A2). */

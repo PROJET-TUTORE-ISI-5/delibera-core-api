@@ -32,7 +32,7 @@ Spécification : [`SPEC.md`](SPEC.md). Décisions : `docs/decisions/0001` à `00
 | POST | `/api/v1/auth/enrolement/confirmation` | jeton d'étape `ENROLEMENT_TOTP` | comme `/connexion` |
 | POST | `/api/v1/auth/renouvellement` | cookie `delibera_renouvellement`, `Origin` autorisée | `{ jetonAcces, expireDans }` et nouveau cookie |
 | POST | `/api/v1/auth/deconnexion` | cookie (`Origin` autorisée) ou jeton d'accès | 204, cookie effacé |
-| GET | `/api/v1/moi` | jeton d'accès (tout compte connecté), session vérifiée | profil, école, rôles valables aujourd'hui avec leur périmètre, permissions, `jurys` (vide avant M7), `motDePasseModifieLe`, `doubleAuthentification { exigee, enregistreeLe }` |
+| GET | `/api/v1/moi` | jeton d'accès (tout compte connecté), session vérifiée | profil, école, rôles valables aujourd'hui avec leur périmètre, permissions, `jurys` (`deliberationId`, `qualite`, `annee`, `niveau`, `statut`, clôturés compris, lus par le port `AppartenanceJury` que M7 implémente), `motDePasseModifieLe`, `doubleAuthentification { exigee, enregistreeLe }` |
 | PUT | `/api/v1/moi/mot-de-passe` | jeton d'accès | 204 ; `{ motDePasseActuel, nouveauMotDePasse }`, autres sessions fermées. 422 `MOT_DE_PASSE_ACTUEL_INCORRECT` ou `MOT_DE_PASSE_NON_CONFORME`, 423 `COMPTE_VERROUILLE` |
 | GET | `/api/v1/moi/sessions` | jeton d'accès | sessions ouvertes (`appareil`, `adresseIp`, `ouverteLe`, `derniereActivite`, `courante`) |
 | DELETE | `/api/v1/moi/sessions/{id}` | jeton d'accès, ses sessions seulement | 204 ; 404 pour une session d'un autre compte ou déjà fermée |
@@ -62,7 +62,7 @@ Cookie : `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api/v1/auth`, `Max-Age`
 ## Contrôle d'accès (A8)
 - **Permissions relues à chaque requête** : `VerificationSession.verifier` renvoie les codes des permissions des affectations valables aujourd'hui (fuseau de l'école), et `VerificationSessionFilter` les pose comme autorités de la requête. `@PreAuthorize("hasAuthority('…')")` s'appuie dessus. Les autorités d'un jeton ne sont jamais lues : un rôle retiré ou modifié s'applique dès la requête suivante (CU16).
 - **Périmètre** : `ControleAccesService.verifier(permission, cible)`, appelé par les services quand l'objet visé appartient à un cycle, un niveau ou une délibération. Refus (403 `ACCES_REFUSE`) : compte sans école et permission autre que `ECOLE_GERER` (BNF13), cible d'une autre école (BNF12), aucune affectation valable qui accorde la permission et couvre la cible (`AffectationRole.couvre`). Une affectation sur un cycle couvre ses niveaux (la cible d'un niveau porte son cycle).
-- **Jury** : `permissionsJury` n'est pas encore appliquée ; elle arrivera avec M7 (jurys).
+- **Jury** : `permissionsJury` est appliquée par `ControleAccesService` quand la cible a une délibération : `QualiteJury` (M1) donne les permissions, le port `AppartenanceJury` (implémenté par M7) la qualité de l'utilisateur (décision 0020). `ComptesJury` donne à M7 les comptes de l'école pour composer un jury.
 - **Refus journalisés** (`REFUS_ACCES`, transaction séparée) : refus de `@PreAuthorize` (`JournalRefusAcces`, événements d'autorisation de Spring Security) et refus de périmètre. Une requête sans jeton reçoit 401 et n'est pas journalisée. Si le journal ne peut pas être écrit, l'erreur est consignée dans les journaux du serveur et la réponse reste 403.
 
 ## Modèle
@@ -144,7 +144,7 @@ Objet de valeur `Cible(ecoleId, cycleId, niveauId, deliberationId)` ; énumérat
 - Le cycle ou le niveau d'une affectation est cherché par `ReferentielService` (M3), sous le filtre d'isolation : un cycle d'une autre école est `PERIMETRE_INTROUVABLE`. Le rôle de la plateforme n'est jamais proposé (404).
 - Effet immédiat : désactivation, retrait d'un rôle et réinitialisation de la double authentification révoquent les sessions ouvertes et les jetons d'étape du compte. Un nouveau rôle s'applique dès la requête suivante (A8).
 - Journal : `COMPTE_CREE`, `COMPTE_MODIFIE` (avant et après), `COMPTE_DESACTIVE`, `COMPTE_REACTIVE`, `COMPTE_DEVERROUILLE`, `DOUBLE_AUTHENTIFICATION_REINITIALISEE`, `LIEN_ACTIVATION_RENVOYE`, `ROLE_AFFECTE`, `ROLE_RETIRE`. Ni e-mail ni jeton dans les journaux applicatifs.
-- La fiche renvoie `jurys` vide tant que M7 n'existe pas.
+- La fiche renvoie aussi les jurys de l'utilisateur (`AppartenanceJury.designations`).
 
 ## Comptes vus de M2 (CU15, paramétrage de l'école)
 `ComptesEcoles` (`ECOLE_GERER`, sauf mention), appelée par M2 seulement, sans route :
@@ -195,7 +195,6 @@ Objet de valeur `Cible(ecoleId, cycleId, niveauId, deliberationId)` ; énumérat
 - Le jeton est dans la chaîne de requête du lien (`?jeton=`) : Nginx ne doit pas journaliser les requêtes du client avec leur chaîne de requête (le client appelle ensuite l'API avec le jeton dans le corps).
 - Jetons et sessions ne sont pas en cascade depuis `Utilisateur` (pas de collection chargée) : ils ont leurs propres dépôts.
 - `ControleAccesService.verifier(permission, cible)` lit l'utilisateur connecté au lieu de le recevoir (`verifier(Utilisateur, …)` dans le SPEC) : les autres modules n'ont pas accès à l'entité `Utilisateur` (AGENT.md, section 3.3).
-- `GET /api/v1/moi` renvoie `jurys` toujours vide tant que le module M7 (jurys) n'existe pas ; les permissions de jury n'y figurent pas encore.
 - CU12 : `activer` et `changerMotDePasse`, listés dans `UtilisateurService` par le SPEC, sont restés dans `AuthService` (`/auth/activation`) et `MonCompteService`, où ils étaient déjà.
 - CU12 : codes d'erreur ajoutés `COMPTE_NON_VERROUILLE` (409), `COMPTE_DEJA_ACTIVE` (409), `PERIMETRE_INTROUVABLE` (422), `ROLE_OBLIGATOIRE` (422). Désactiver un compte déjà désactivé, ou réactiver un compte actif, ne fait rien (200, sans journal).
 - CU12 : un administrateur peut se désactiver lui-même ou se retirer son propre rôle ; rien ne l'en empêche pour l'instant (question ouverte).

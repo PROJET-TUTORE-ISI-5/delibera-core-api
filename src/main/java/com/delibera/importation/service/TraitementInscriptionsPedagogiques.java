@@ -4,6 +4,7 @@ import static com.delibera.importation.service.ControleLigne.cle;
 
 import com.delibera.importation.domaine.InscriptionAnnuelle;
 import com.delibera.importation.domaine.InscriptionPedagogique;
+import com.delibera.importation.service.DettesOuvertes.DettesEtudiant;
 import com.delibera.importation.domaine.MotifInscriptionEC;
 import com.delibera.importation.domaine.TypeDonneesImport;
 import com.delibera.importation.repository.InscriptionAnnuelleRepository;
@@ -31,8 +32,9 @@ import org.springframework.stereotype.Component;
  * <p>Chaque ligne inscrit un étudiant, déjà inscrit pour l'année, à l'enseignement d'un EC de la
  * maquette de cette année. Motif {@code NORMAL} : l'enseignement de son niveau, ouvert à sa
  * filière et à sa spécialité. Motif {@code DETTE} : l'enseignement de cet EC dans un niveau
- * antérieur du même cycle ; le lien à la dette viendra avec M6 (décision 0010). Une inscription
- * existante n'est jamais modifiée.
+ * antérieur du même cycle, rattaché à la dette ouverte de l'étudiant pour cet EC (décision
+ * 0024) ; un étudiant qui a déjà une délibération clôturée sans cette dette reçoit l'anomalie
+ * {@code DETTE_INCONNUE}. Une inscription existante n'est jamais modifiée.
  */
 @Component
 class TraitementInscriptionsPedagogiques implements TraitementImport {
@@ -45,14 +47,17 @@ class TraitementInscriptionsPedagogiques implements TraitementImport {
   private final InscriptionAnnuelleRepository inscriptionsAnnuelles;
   private final InscriptionPedagogiqueRepository inscriptions;
   private final ControleAccesService acces;
+  private final DettesOuvertes dettes;
 
   TraitementInscriptionsPedagogiques(ReferentielService referentiel,
       InscriptionAnnuelleRepository inscriptionsAnnuelles,
-      InscriptionPedagogiqueRepository inscriptions, ControleAccesService acces) {
+      InscriptionPedagogiqueRepository inscriptions, ControleAccesService acces,
+      DettesOuvertes dettes) {
     this.referentiel = referentiel;
     this.inscriptionsAnnuelles = inscriptionsAnnuelles;
     this.inscriptions = inscriptions;
     this.acces = acces;
+    this.dettes = dettes;
   }
 
   @Override
@@ -95,6 +100,15 @@ class TraitementInscriptionsPedagogiques implements TraitementImport {
       if (enseignement.isEmpty()) {
         continue;
       }
+      if (motif == MotifInscriptionEC.DETTE) {
+        DettesEtudiant connues = contexte.dettes().get(inscription.getEtudiant().getId());
+        if (connues != null && !connues.detteParEc().containsKey(
+            enseignement.get().getEc().getId())) {
+          controle.anomalie(CODE_EC, CodesAnomalie.DETTE_INCONNUE, "L'étudiant " + matricule
+              + " n'a pas de dette ouverte sur l'EC " + codeEc + " d'après sa dernière "
+              + "délibération clôturée.");
+        }
+      }
       String couple = couple(inscription, enseignement.get());
       if (!vus.add(couple)) {
         controle.anomalie(CODE_EC, CodesAnomalie.DOUBLON_FICHIER, "L'étudiant " + matricule
@@ -116,7 +130,17 @@ class TraitementInscriptionsPedagogiques implements TraitementImport {
       MotifInscriptionEC motif = motif(ligne.valeur(MOTIF));
       Enseignement enseignement = enseignement(contexte, inscription, ligne.valeur(CODE_EC),
           motif, new ControleLigne(ligne.numero(), new ArrayList<>())).orElseThrow();
-      nouvelles.add(new InscriptionPedagogique(inscription, enseignement, motif, importId));
+      InscriptionPedagogique nouvelle = new InscriptionPedagogique(inscription, enseignement,
+          motif, importId);
+      if (motif == MotifInscriptionEC.DETTE) {
+        DettesEtudiant connues = contexte.dettes().get(inscription.getEtudiant().getId());
+        Long dette = connues == null ? null
+            : connues.detteParEc().get(enseignement.getEc().getId());
+        if (dette != null) {
+          nouvelle.rattacherDette(dette);
+        }
+      }
+      nouvelles.add(nouvelle);
     }
     inscriptions.saveAll(nouvelles);
     return nouvelles.size();
@@ -195,10 +219,20 @@ class TraitementInscriptionsPedagogiques implements TraitementImport {
             c -> new ArrayList<>()).add(enseignement);
       }
     }
-    return new Contexte(parMatricule, enseignements, existantes);
+    boolean reprises = lignes.stream()
+        .anyMatch(l -> motif(l.valeur(MOTIF)) == MotifInscriptionEC.DETTE);
+    Map<Long, DettesEtudiant> ouvertes = !reprises || parMatricule.isEmpty() ? Map.of()
+        : dettes.ouvertes(parMatricule.values().iterator().next().getAnneeAcademique()
+            .getDateDebut(), parMatricule.values().stream()
+            .map(i -> i.getEtudiant().getId()).toList());
+    return new Contexte(parMatricule, enseignements, existantes, ouvertes);
   }
 
-  /** Inscriptions annuelles, enseignements de l'année par EC, couples déjà enregistrés. */
+  /**
+   * Inscriptions annuelles, enseignements de l'année par EC, couples déjà enregistrés, dettes
+   * ouvertes des étudiants qui ont un historique (motif DETTE seulement).
+   */
   private record Contexte(Map<String, InscriptionAnnuelle> inscriptions,
-      Map<String, List<Enseignement>> enseignements, Set<String> existantes) {}
+      Map<String, List<Enseignement>> enseignements, Set<String> existantes,
+      Map<Long, DettesEtudiant> dettes) {}
 }

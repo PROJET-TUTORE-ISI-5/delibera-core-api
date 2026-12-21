@@ -26,12 +26,12 @@ public final class CompteVue {
    * @param sessionsOuvertes sessions ni fermées ni expirées
    * @param totpEnregistreLe enregistrement de l'application d'authentification ; nul sans
    * @param affectations toutes les affectations, échues comprises
-   * @param jurys toujours vide tant que le module M7 n'existe pas
+   * @param jurys jurys où l'utilisateur est désigné, clôturés compris (M7)
    */
   public record Fiche(Long id, String prenom, String nom, String email, StatutCompte statut,
       Instant creeLe, Instant derniereConnexion, int nbEchecs, Instant verrouilleJusqua,
       int sessionsOuvertes, boolean doubleAuthentificationExigee, Instant totpEnregistreLe,
-      List<Affectation> affectations, List<Object> jurys) {}
+      List<Affectation> affectations, List<DesignationJury> jurys) {}
 
   /**
    * Affectation d'un rôle sur un périmètre.

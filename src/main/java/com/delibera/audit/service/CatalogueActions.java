@@ -74,16 +74,22 @@ final class CatalogueActions {
     note("NOTE_REMPLACEE", "Note remplacée");
     // M7 – Délibération et jury
     note("RELEVEMENT_NOTE", "Relèvement de note");
+    deliberation("DELIBERATION_CREEE", "Délibération créée");
+    deliberation("JURY_CONSTITUE", "Jury constitué");
     deliberation("PRE_DELIBERATION", "Pré-délibération lancée");
+    deliberation("SEANCE_OUVERTE", "Séance ouverte");
     deliberation("DECISION_JURY", "Décision du jury");
     deliberation("DELIBERATION_CLOTUREE", "Délibération clôturée");
+    deliberation("RESULTATS_PUBLIES", "Résultats publiés");
     deliberation("REOUVERTURE_DEMANDEE", "Réouverture demandée");
     deliberation("REOUVERTURE", "Réouverture autorisée");
+    deliberation("RECALCUL_SITUATION", "Dossier recalculé");
     autre("RECLAMATION_ENREGISTREE", "Réclamation enregistrée");
     autre("RECLAMATION_CLOTUREE", "Réclamation close");
     // M8 – Documents ; M9 – Audit ; M10 – Notifications
     autre("PV_GENERE", "PV généré");
     autre("PV_SIGNE", "PV signé");
+    autre("LISTES_GENEREES", "Listes par décision générées");
     autre("JOURNAL_EXPORTE", "Journal exporté");
     autre("COURRIEL_ECHEC", "Échec d'envoi d'un courriel");
 

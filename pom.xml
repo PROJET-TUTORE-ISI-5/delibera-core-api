@@ -22,6 +22,7 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <springdoc.version>3.1.1</springdoc.version>
         <mapstruct.version>1.6.3</mapstruct.version>
+        <openhtmltopdf.version>1.2.9</openhtmltopdf.version>
         <fastexcel.version>0.19.0</fastexcel.version>
         <commons-csv.version>1.14.1</commons-csv.version>
         <jacoco.version>0.8.14</jacoco.version>
@@ -97,6 +98,13 @@
             <groupId>org.dhatim</groupId>
             <artifactId>fastexcel</artifactId>
             <version>${fastexcel.version}</version>
+        </dependency>
+
+        <!-- PDF des documents (M8, décision 0025) : modèles Thymeleaf rendus par OpenHTMLtoPDF -->
+        <dependency>
+            <groupId>io.github.openhtmltopdf</groupId>
+            <artifactId>openhtmltopdf-pdfbox</artifactId>
+            <version>${openhtmltopdf.version}</version>
         </dependency>
 
         <!-- Lecture des fichiers importés (M5, décision 0010) : XLSX en flux, CSV UTF-8 -->

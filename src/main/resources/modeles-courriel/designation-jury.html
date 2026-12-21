@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width"><title>Délibéra</title></head>
+<body style="margin:0;padding:24px 0;background:#f3f4f6;font-family:Inter,Arial,Helvetica,sans-serif;color:#111827;">
+<table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" style="width:600px;max-width:100%;background:#ffffff;border-top:4px solid #2f5ae5;border-radius:12px;">
+<tr><td style="padding:32px 40px 0 40px;"><table th:replace="~{commun.html :: entete}"></table></td></tr>
+<tr><td style="padding:20px 40px 0 40px;"><div style="border-top:1px solid #e5e7eb;"></div></td></tr>
+<tr><td style="padding:20px 40px 0 40px;font-size:15px;line-height:1.5;">
+<h1 style="margin:0 0 20px 0;font-size:24px;line-height:1.25;color:#111827;">Vous êtes désigné dans un jury</h1>
+<p style="margin:0 0 20px 0;"> Bonjour <span th:text="${nomComplet}">Clarisse Fotso</span>,</p>
+<p style="margin:0 0 20px 0;"> Vous êtes désigné <strong th:text="${qualite}">membre</strong> du jury de la délibération <strong th:text="${niveau}">Ingénieur 1 (ING1)</strong>, année <span th:text="${annee}">2026-2027</span>.</p>
+<div style="margin:0 0 20px 0;padding:12px 16px;background:#eef2ff;border-radius:8px;">
+<p style="margin:0 0 4px 0;font-size:14px;font-weight:bold;">Vos droits sur cette délibération</p>
+<p style="margin:0;font-size:14px;line-height:1.5;">Consulter les dossiers et statuer sur les cas à délibérer<span th:if="${president}">, ouvrir la séance, valider la délibération et autoriser une réouverture</span>. Ils ne valent que pour cette délibération.</p>
+</div>
+<div th:replace="~{commun.html :: bouton('Ouvrir la délibération', ${lien})}"></div>
+<p style="margin:0 0 20px 0;color:#4b5563;"> Vous vous connectez avec votre compte Délibéra (<span th:text="${email}">e-mail</span>).</p>
+</td></tr>
+<tr><td style="padding:0 40px;"><div style="border-top:1px solid #e5e7eb;"></div></td></tr>
+<tr><td style="padding:20px 40px 32px 40px;"><div th:replace="~{commun.html :: pied}"></div></td></tr>
+</table>
+</body>
+</html>

@@ -15,6 +15,10 @@ public interface AcquisECRepository extends JpaRepository<AcquisEC, Long> {
       + "where a.etudiant.id in :etudiantIds")
   List<String> couples(Collection<Long> etudiantIds);
 
+  /** Acquis accordés par une délibération, avec l'étudiant et l'EC. */
+  @EntityGraph(attributePaths = {"etudiant", "ec"})
+  List<AcquisEC> findByDeliberationId(Long deliberationId);
+
   /** Acquis de ces étudiants, avec leur EC et leur année. */
   @EntityGraph(attributePaths = {"etudiant", "ec", "anneeAcademique"})
   List<AcquisEC> findByEtudiantIdIn(Collection<Long> etudiantIds);

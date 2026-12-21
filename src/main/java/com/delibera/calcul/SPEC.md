@@ -63,7 +63,7 @@ Toutes les entités héritent de `EntiteEcole`. Elles sont calculées par M6 et 
 | `detteTotale` | `int` | En crédits |
 | `moyenne` | `BigDecimal` | Moyenne des UE pondérée par leurs crédits |
 | `dateCalcul` | `LocalDateTime` | |
-| `/resultatRetenu` | dérivé | `getResultatRetenu()` : la décision du jury si elle existe, sinon la proposition |
+| `/resultatRetenu` | dérivé | `getResultatRetenu()` : la décision du jury si elle existe, sinon la proposition. **Calculé par M7** (`etatRetenu`), M6 ne connaissant pas `DecisionJury` (décision 0021) |
 
 Méthodes : `versContexte() : ContexteEvaluation`, `nouvelleVersion() : SituationAcademique`, `getResultatRetenu() : EtatDecision`.
 
@@ -101,7 +101,7 @@ Il concerne une `InscriptionPedagogique`. Il peut être visé par des `OptionRel
 
 **Décision 0010** : la colonne `inscription_pedagogique.dette_id` existe déjà (créée par M5, sans clé étrangère). La migration de M6 qui crée la table `dette` ajoute la clé étrangère, relie les inscriptions de motif `DETTE` déjà importées à leur dette, et active le contrôle `inscriptionCoherente` pour ce motif.
 
-**Décision [0017](../../../../../../docs/decisions/0017-calcul-persistance-deliberation-et-dettes.md)** : V20 ajoute la clé étrangère seulement ; le rattachement à l'import et le contrôle du motif `DETTE` viennent avec M7, quand des dettes existent. `situation_academique.deliberation_id` reste sans clé étrangère jusqu'à M7. Une dette antérieure toujours due est reportée (copiée) dans chaque nouvelle situation.
+**Décision [0017](../../../../../../docs/decisions/0017-calcul-persistance-deliberation-et-dettes.md)** : V20 ajoute la clé étrangère seulement ; le rattachement à l'import et le contrôle du motif `DETTE` viennent avec M7, quand des dettes existent. `situation_academique.deliberation_id` reste sans clé étrangère jusqu'à M7 (ajoutée par V21, décision 0019). Une dette antérieure toujours due est reportée (copiée) dans chaque nouvelle situation.
 
 ### PropositionDecision
 
