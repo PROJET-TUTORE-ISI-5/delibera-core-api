@@ -2,14 +2,14 @@
 
 - **Date** : 21/12/2026
 - **Modules** : M8 Documents (lot 4), M7 Délibération
-- **Statut** : proposée (choix d'implémentation à valider)
+- **Statut** : acceptée (validée le 21/12/2026)
 - **Complète** : décisions 0025 (documents) et 0026 (classeur des listes)
 
 ## Contexte
 
 CU10 : taux d'admission et répartition des résultats retenus, par niveau, filière et année, avec des filtres ; export XLSX (« Synthèse », « Par niveau », « Par filière », « Décisions du jury ») ; chiffres provisoires sur une délibération en cours. `STATS_CONSULTER` vient d'un rôle (périmètre école, cycle ou niveau) ou de la qualité de président du jury : l'accès se décide délibération par délibération.
 
-## Décision **[Proposition]**
+## Décision
 
 1. **Source** : `ClotureService.resultats(anneeId, niveauId)` (M7) donne les résultats retenus (décision du jury, sinon proposition) des situations en vigueur des délibérations figées, c'est-à-dire pré-délibérées ou au-delà. Une délibération en préparation n'a pas de résultat à compter.
 2. **Accès** : M8 garde les délibérations du filtre où l'utilisateur a `STATS_CONSULTER` (A8 par délibération). Si le filtre en trouve mais qu'aucune n'est accessible : 403, refus journalisé. Si le filtre n'en trouve aucune : statistiques vides.
@@ -29,4 +29,4 @@ CU10 : taux d'admission et répartition des résultats retenus, par niveau, fili
 ## Conséquences
 
 - Pas de migration ni de stockage.
-- La question ouverte 4 du SPEC (indicateurs attendus au-delà du taux et de la répartition) reste ouverte.
+- Les indicateurs actuels suffisent (question 4 du SPEC, close le 21/12/2026) ; d'autres s'ajouteront à la demande des écoles.

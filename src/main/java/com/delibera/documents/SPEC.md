@@ -51,7 +51,7 @@ Le cahier d'analyse ne détaille ni CU09 ni CU10. Déroulés déduits de BF13, B
 ### CU10 – Consulter les statistiques
 
 - Taux d'admission et répartition des résultats retenus, par niveau, filière et année, avec des filtres.
-- Taux d'admission : (`ADMIS` + `ADMIS_APRES_RATTRAPAGE`) / délibérés. Les admis sous condition, les ajournés et les bloqués pour dette n'y entrent pas **[Proposition]**. Délibérés : résultat retenu autre que « à délibérer » ; seules les délibérations pré-délibérées ou au-delà comptent, et l'accès se décide délibération par délibération (décision 0028).
+- Taux d'admission : (`ADMIS` + `ADMIS_APRES_RATTRAPAGE`) / délibérés. Les admis sous condition, les ajournés et les bloqués pour dette n'y entrent pas (validé le 21/12/2026, décision 0028). Délibérés : résultat retenu autre que « à délibérer » ; seules les délibérations pré-délibérées ou au-delà comptent, et l'accès se décide délibération par délibération (décision 0028).
 - Export XLSX (structure : section « Modèles des documents » ci-dessous).
 - Sur une délibération en cours, les statistiques sont **provisoires** et signalées comme telles (séquence de CU04).
 
@@ -161,7 +161,7 @@ Appelé par : M7 (à la validation et après une réouverture).
 1. **Modèles officiels de PV de SJI et SJM** (référence R7) : à obtenir auprès des scolarités. Ils sont indispensables pour les modèles JasperReports. En attendant, les maquettes Figma servent de modèle par défaut.
 2. ~~Format du numéro de PV~~ : `SJI-PV-2026-0042` (sigle, année de la première génération, compteur de l'école), avec une version par régénération (validé le 21/12/2026).
 3. ~~Pour éviter la dépendance circulaire avec M7 : M7 transmet-il un `record` avec toutes les données du PV, au lieu de l'identifiant de la délibération ?~~ M7 prépare `DonneesPV` (décision 0022) ; M8 les lit et M7 n'appelle pas M8 (décision 0025).
-4. Liste exacte des indicateurs statistiques attendus par les écoles, au-delà du taux d'admission et de la répartition des décisions.
+4. ~~Liste exacte des indicateurs statistiques attendus par les écoles, au-delà du taux d'admission et de la répartition des décisions.~~ *Décidé le 21/12/2026 (décision 0028)* : effectif, délibérés, admis, taux d'admission, répartition et décisions du jury suffisent pour l'instant ; d'autres s'ajouteront à la demande des écoles.
 5. ~~La liste des admis doit-elle signaler une admission par décision du jury (observation « Décision du jury », comme dans la maquette) ?~~ Non : seulement « Après rattrapage » (décidé le 21/12/2026, décision 0025).
 6. ~~Signature~~ *Décidé le 21/12/2026 (décision 0025)* : seul le président signe, la dernière version seulement, en séance ou après la clôture, données inchangées ; une nouvelle version est refusée tant que la version signée correspond aux données. Numéro `<sigle>-PV-<année>-<compteur>` validé (question 2) ; l'empreinte du contenu exclut la date de publication.
-7. Relevé (décision 0027) : « validée après rattrapage » n'est pas affichée, faute de savoir, dans les résultats enregistrés, si une UE n'a été validée que grâce au rattrapage. Faut-il l'enregistrer par UE au calcul (M6) ?
+7. ~~Relevé (décision 0027) : « validée après rattrapage » n'est pas affichée, faute de savoir, dans les résultats enregistrés, si une UE n'a été validée que grâce au rattrapage. Faut-il l'enregistrer par UE au calcul (M6) ?~~ *Décidé le 21/12/2026* : non, pas pour l'instant ; le relevé affiche « Validée », « Partielle (EC capitalisés) », « Non validée » ou « Incomplète ».
