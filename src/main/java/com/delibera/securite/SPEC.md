@@ -401,7 +401,7 @@ FIN
 | POST | `/api/v1/auth/mot-de-passe-oublie` | publique | CU18 |
 | POST | `/api/v1/auth/reinitialisation` | publique (jeton) | CU18 |
 | PUT | `/api/v1/moi/mot-de-passe` | authentifié | CU00 (premier changement), Mon compte : révoque les autres sessions **[Proposition]** |
-| GET | `/api/v1/moi` | authentifié | Profil, permissions et jurys, pour le menu du client ; aussi `motDePasseModifieLe` et `doubleAuthentification { exigee, enregistreeLe }` pour « Mon compte » ; `jurys` vide tant que M7 n'existe pas *(proposition validée le 04/12/2026)* |
+| GET | `/api/v1/moi` | authentifié | Profil, permissions et jurys, pour le menu du client ; aussi `motDePasseModifieLe` et `doubleAuthentification { exigee, enregistreeLe }` pour « Mon compte » ; `jurys` : `{ deliberationId, qualite, annee, niveau, statut }` pour chaque jury où l'utilisateur est désigné, clôturés compris (ses droits de jury y restent), les plus récents d'abord **[Proposition]** |
 | GET | `/api/v1/moi/sessions` | authentifié | Mon compte : sessions actives, la session courante marquée **[Proposition]** |
 | DELETE | `/api/v1/moi/sessions/{id}` | authentifié (ses sessions seulement) | Mon compte **[Proposition]** |
 | POST | `/api/v1/moi/sessions/fermeture-des-autres` | authentifié | Mon compte **[Proposition]** |

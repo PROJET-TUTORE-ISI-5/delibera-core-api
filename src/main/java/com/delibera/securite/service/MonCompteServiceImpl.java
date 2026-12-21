@@ -60,21 +60,22 @@ class MonCompteServiceImpl implements MonCompteService {
   private final AuditService audit;
   private final CompteurEchecs echecs;
   private final SecuriteProprietes proprietes;
+  private final AppartenanceJury jurys;
   private final Clock horloge;
 
   /** Services dont « Mon compte » se sert pour ses actions. */
   record Dependances(SessionUtilisateurRepository sessions, JetonUtilisateurRepository jetons,
       PasswordEncoder encodeur, PolitiqueMotDePasse politique, ChiffrementAes chiffrement,
-      AuditService audit, NotificationService notifications) {}
+      AuditService audit, NotificationService notifications, AppartenanceJury jurys) {}
 
   @Autowired
   MonCompteServiceImpl(UtilisateurRepository utilisateurs, EcoleService ecoles,
       ReferentielService referentiel, SecuriteProprietes proprietes,
       SessionUtilisateurRepository sessions, JetonUtilisateurRepository jetons,
       PasswordEncoder encodeur, PolitiqueMotDePasse politique, ChiffrementAes chiffrement,
-      AuditService audit, NotificationService notifications) {
+      AuditService audit, NotificationService notifications, AppartenanceJury jurys) {
     this(utilisateurs, ecoles, referentiel, proprietes, new Dependances(sessions, jetons,
-        encodeur, politique, chiffrement, audit, notifications), Clock.systemUTC());
+        encodeur, politique, chiffrement, audit, notifications, jurys), Clock.systemUTC());
   }
 
   MonCompteServiceImpl(UtilisateurRepository utilisateurs, EcoleService ecoles,
@@ -91,6 +92,7 @@ class MonCompteServiceImpl implements MonCompteService {
     this.audit = dependances.audit();
     this.echecs = new CompteurEchecs(dependances.jetons(), ecoles, dependances.audit(),
         dependances.notifications(), proprietes);
+    this.jurys = dependances.jurys();
     this.horloge = horloge;
   }
 
@@ -121,7 +123,8 @@ class MonCompteServiceImpl implements MonCompteService {
     return new CompteCourant(utilisateur.getId(), utilisateur.getPrenom(), utilisateur.getNom(),
         utilisateur.getEmail(), instant(utilisateur.getCreeLe()),
         ecole.map(e -> new CompteCourant.Ecole(e.id(), e.nom(), e.sigle())).orElse(null),
-        utilisateur.estAdministrateurPlateforme(), roles, permissions, List.of(),
+        utilisateur.estAdministrateurPlateforme(), roles, permissions,
+        jurys.designations(utilisateur.getId()),
         instant(utilisateur.getMotDePasseModifieLe()),
         new DoubleAuthentification(exigee, instant(utilisateur.getTotpEnregistreLe())));
   }

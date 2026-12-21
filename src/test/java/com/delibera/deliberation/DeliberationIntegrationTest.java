@@ -322,6 +322,24 @@ class DeliberationIntegrationTest {
   }
 
   @Test
+  void moiListeLesJurysOuLUtilisateurEstDesigne() throws Exception {
+    Seance seance = seanceOuverte();
+
+    mockMvc.perform(get("/api/v1/moi").with(jeton(seance.president())))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.jurys.length()").value(1))
+        .andExpect(jsonPath("$.jurys[0].deliberationId").value(seance.id()))
+        .andExpect(jsonPath("$.jurys[0].qualite").value("PRESIDENT"))
+        .andExpect(jsonPath("$.jurys[0].annee").value("2026-2027"))
+        .andExpect(jsonPath("$.jurys[0].niveau").value("ING1"))
+        .andExpect(jsonPath("$.jurys[0].statut").value("EN_SEANCE"));
+    mockMvc.perform(get("/api/v1/moi").with(jeton(seance.membre())))
+        .andExpect(jsonPath("$.jurys[0].qualite").value("MEMBRE"));
+    mockMvc.perform(get("/api/v1/moi").with(jeton(gestionnaire)))
+        .andExpect(jsonPath("$.jurys").isEmpty());
+  }
+
+  @Test
   void leGestionnaireOuvreLaSeanceSeulementAvecUnJuryConstitue() throws Exception {
     Long id = lireId(creer(gestionnaire).andReturn().getResponse().getContentAsString());
     mockMvc.perform(post("/api/v1/deliberations/" + id + "/seance").with(jeton(gestionnaire)))

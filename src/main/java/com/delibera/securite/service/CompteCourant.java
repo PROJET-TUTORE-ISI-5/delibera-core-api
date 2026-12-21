@@ -13,11 +13,11 @@ import java.util.List;
  * @param roles affectations valables aujourd'hui, dans le fuseau de l'école
  * @param permissions codes accordés par ces affectations, sans tenir compte du périmètre (pour
  *     afficher le menu ; chaque requête reste contrôlée par le serveur)
- * @param jurys jurys en cours ; toujours vide tant que le module M7 n'existe pas
+ * @param jurys jurys où l'utilisateur est désigné, clôturés compris (M7)
  */
 public record CompteCourant(Long id, String prenom, String nom, String email, Instant creeLe,
     Ecole ecole, boolean administrateurPlateforme, List<Affectation> roles,
-    List<String> permissions, List<Object> jurys, Instant motDePasseModifieLe,
+    List<String> permissions, List<DesignationJury> jurys, Instant motDePasseModifieLe,
     DoubleAuthentification doubleAuthentification) {
 
   /** École du compte. */
