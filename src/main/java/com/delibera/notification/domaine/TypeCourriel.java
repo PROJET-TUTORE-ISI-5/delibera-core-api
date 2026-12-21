@@ -9,8 +9,6 @@ package com.delibera.notification.domaine;
  * message), {@code nomEcole} et {@code sigleEcole} (facultatifs : absents pour un compte de la
  * plateforme). Les dates et heures sont fournies déjà mises en forme dans le fuseau de l'école,
  * par exemple « 4 décembre 2026 à 10 h 12 » ou « 10 h 42 ».
- *
- * <p>{@code DESIGNATION_JURY} viendra avec CU17.
  */
 public enum TypeCourriel {
   /** Variables propres : {@code lien}, {@code dateLimite}, {@code doubleAuthentification}. */
@@ -18,7 +16,12 @@ public enum TypeCourriel {
   /** Variables propres : {@code lien}, {@code demandeLe}, {@code heureLimite}. */
   REINITIALISATION("reinitialisation"),
   /** Variables propres : {@code verrouilleLe}, {@code heureFin}, {@code lienMotDePasseOublie}. */
-  COMPTE_VERROUILLE("compte-verrouille");
+  COMPTE_VERROUILLE("compte-verrouille"),
+  /**
+   * Désignation dans un jury (CU17). Variables propres : {@code qualite} (« président » ou
+   * « membre »), {@code president} (booléen), {@code niveau}, {@code annee}, {@code lien}.
+   */
+  DESIGNATION_JURY("designation-jury");
 
   private final String modele;
 

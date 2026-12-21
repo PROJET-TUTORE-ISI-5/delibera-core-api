@@ -75,7 +75,9 @@ final class CatalogueActions {
     // M7 – Délibération et jury
     note("RELEVEMENT_NOTE", "Relèvement de note");
     deliberation("DELIBERATION_CREEE", "Délibération créée");
+    deliberation("JURY_CONSTITUE", "Jury constitué");
     deliberation("PRE_DELIBERATION", "Pré-délibération lancée");
+    deliberation("SEANCE_OUVERTE", "Séance ouverte");
     deliberation("DECISION_JURY", "Décision du jury");
     deliberation("DELIBERATION_CLOTUREE", "Délibération clôturée");
     deliberation("REOUVERTURE_DEMANDEE", "Réouverture demandée");

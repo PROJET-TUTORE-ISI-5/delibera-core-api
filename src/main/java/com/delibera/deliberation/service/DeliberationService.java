@@ -32,10 +32,34 @@ public interface DeliberationService {
   RapportPreDeliberation lancerPreDeliberation(Long deliberationId);
 
   /**
-   * Délibérations que l'utilisateur peut consulter (DOSSIER_CONSULTER sur leur niveau). Le lot 2
-   * ouvrira la liste aux membres de jury sans cette permission par un rôle.
+   * Compose le jury (CU17) : exactement un président, au moins un membre, comptes actifs de
+   * l'école. Les personnes nouvellement désignées, ou dont la qualité change, sont prévenues par
+   * courriel (M10).
+   *
+   * @throws com.delibera.commun.erreur.RegleMetierException {@code JURY_INVALIDE},
+   *     {@code DELIBERATION_NON_MODIFIABLE}
    */
-  @PreAuthorize("hasAuthority('DOSSIER_CONSULTER')")
+  @PreAuthorize("hasAuthority('JURY_CONSTITUER')")
+  DeliberationVue constituerJury(Long deliberationId, Long presidentId, List<Long> membreIds);
+
+  /**
+   * Ouvre la séance (PRE_DELIBEREE → EN_SEANCE) : président du jury (DELIB_VALIDER) ou
+   * gestionnaire (PREDELIB_LANCER), décision 0019.
+   *
+   * @throws com.delibera.commun.erreur.RegleMetierException {@code TRANSITION_INTERDITE},
+   *     {@code JURY_INVALIDE}, {@code DELIBERATION_NON_MODIFIABLE}
+   */
+  @PreAuthorize("isAuthenticated()")
+  DeliberationVue ouvrirSeance(Long deliberationId);
+
+  /**
+   * Délibérations que l'utilisateur peut consulter : DOSSIER_CONSULTER sur leur niveau, par un
+   * rôle ou comme membre de leur jury.
+   *
+   * @throws com.delibera.commun.erreur.AccesRefuseException pour un compte de la plateforme
+   *     (BNF13)
+   */
+  @PreAuthorize("isAuthenticated()")
   List<DeliberationVue> lister(Long anneeId, Long niveauId, StatutDeliberation statut);
 
   /** Une délibération, avec ses versions figées (DOSSIER_CONSULTER). */

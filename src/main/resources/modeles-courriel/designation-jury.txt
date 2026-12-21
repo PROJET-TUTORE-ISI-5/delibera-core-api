@@ -1,0 +1,13 @@
+Bonjour [[${nomComplet}]],
+
+Vous êtes désigné [[${qualite}]] du jury de la délibération [[${niveau}]], année [[${annee}]].
+
+Vos droits de jury ne valent que pour cette délibération : consulter les dossiers et statuer sur les cas à délibérer[# th:if="${president}"], ouvrir la séance, valider la délibération et autoriser une réouverture[/].
+
+Ouvrir la délibération :
+[[${lien}]]
+
+Vous vous connectez avec votre compte Délibéra ([[${email}]]).
+
+--
+[# th:if="${nomEcole}"]Message automatique envoyé par Délibéra pour [[${nomEcole}]]. Ne répondez pas : cette adresse n’est pas lue. Une question ? Contactez l’administrateur de votre école.[/][# th:unless="${nomEcole}"]Message automatique envoyé par Délibéra. Ne répondez pas : cette adresse n’est pas lue.[/]

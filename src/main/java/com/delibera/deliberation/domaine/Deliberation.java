@@ -6,6 +6,8 @@ import com.delibera.referentiel.domaine.AnneeAcademique;
 import com.delibera.referentiel.domaine.Niveau;
 import com.delibera.regles.domaine.ParametreDeliberation;
 import com.delibera.regles.domaine.ReglePassage;
+import com.delibera.securite.domaine.QualiteJury;
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -15,15 +17,20 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import org.hibernate.annotations.BatchSize;
 
 /**
  * Délibération d'une année et d'un niveau (une seule par école, décision 0019). Elle fige, à son
@@ -36,6 +43,7 @@ public class Deliberation extends EntiteEcole {
 
   public static final String DELIBERATION_NON_MODIFIABLE = "DELIBERATION_NON_MODIFIABLE";
   public static final String TRANSITION_INTERDITE = "TRANSITION_INTERDITE";
+  public static final String JURY_INVALIDE = "JURY_INVALIDE";
 
   private static final Set<StatutDeliberation> MODIFIABLES = Set.of(
       StatutDeliberation.EN_PREPARATION, StatutDeliberation.PRE_DELIBEREE,
@@ -64,6 +72,12 @@ public class Deliberation extends EntiteEcole {
       joinColumns = @JoinColumn(name = "deliberation_id"),
       inverseJoinColumns = @JoinColumn(name = "regle_passage_id"))
   private List<ReglePassage> regles = new ArrayList<>();
+
+  /** Jury : exactement un président, au moins un membre (CU17). */
+  @OneToMany(mappedBy = "deliberation", cascade = CascadeType.ALL, orphanRemoval = true)
+  @OrderBy("id")
+  @BatchSize(size = 50)
+  private List<MembreJury> jury = new ArrayList<>();
 
   @Column(name = "date_pre_deliberation")
   private LocalDateTime datePreDeliberation;
@@ -117,10 +131,7 @@ public class Deliberation extends EntiteEcole {
    *     {@code TRANSITION_INTERDITE} si la séance est ouverte ou rouverte
    */
   public void exigerLancable() {
-    if (!estModifiable()) {
-      throw new RegleMetierException(DELIBERATION_NON_MODIFIABLE,
-          "La délibération est clôturée : seule une réouverture permet de la modifier.");
-    }
+    exigerModifiable();
     if (statut != StatutDeliberation.EN_PREPARATION
         && statut != StatutDeliberation.PRE_DELIBEREE) {
       throw new RegleMetierException(TRANSITION_INTERDITE,
@@ -133,6 +144,86 @@ public class Deliberation extends EntiteEcole {
     exigerLancable();
     this.statut = StatutDeliberation.PRE_DELIBEREE;
     this.datePreDeliberation = Objects.requireNonNull(date, "date");
+  }
+
+  /**
+   * Compose le jury : exactement un président, au moins un membre, chacun une seule fois. Une
+   * personne déjà désignée garde sa désignation (sa date change si sa qualité change) ; les
+   * autres sont retirées.
+   *
+   * @return personnes nouvellement désignées ou dont la qualité change, à prévenir
+   * @throws RegleMetierException {@code DELIBERATION_NON_MODIFIABLE} si elle est clôturée,
+   *     {@code JURY_INVALIDE} si la composition ne respecte pas ces règles
+   */
+  public List<MembreJury> constituerJury(Long presidentId, List<Long> membreIds,
+      LocalDate date) {
+    exigerModifiable();
+    if (presidentId == null) {
+      throw new RegleMetierException(JURY_INVALIDE, "Le jury doit avoir un président.");
+    }
+    if (membreIds == null || membreIds.isEmpty()) {
+      throw new RegleMetierException(JURY_INVALIDE, "Le jury doit avoir au moins un membre.");
+    }
+    Map<Long, QualiteJury> voulu = new LinkedHashMap<>();
+    voulu.put(presidentId, QualiteJury.PRESIDENT);
+    for (Long membreId : membreIds) {
+      if (membreId == null || voulu.putIfAbsent(membreId, QualiteJury.MEMBRE) != null) {
+        throw new RegleMetierException(JURY_INVALIDE,
+            "Chaque personne n'est désignée qu'une fois, avec une seule qualité.");
+      }
+    }
+    jury.removeIf(m -> !voulu.containsKey(m.getUtilisateurId()));
+    List<MembreJury> aPrevenir = new ArrayList<>();
+    voulu.forEach((utilisateurId, qualite) -> {
+      Optional<MembreJury> existant = membre(utilisateurId);
+      if (existant.isEmpty()) {
+        MembreJury nouveau = new MembreJury(this, utilisateurId, qualite, date);
+        jury.add(nouveau);
+        aPrevenir.add(nouveau);
+      } else if (existant.get().getQualite() != qualite) {
+        existant.get().requalifier(qualite, date);
+        aPrevenir.add(existant.get());
+      }
+    });
+    return aPrevenir;
+  }
+
+  /** Un président et au moins un membre sont désignés. */
+  public boolean estJuryConstitue() {
+    return jury.stream().filter(MembreJury::estPresident).count() == 1
+        && jury.stream().anyMatch(m -> !m.estPresident());
+  }
+
+  /** Personne désignée dans le jury, si elle l'est. */
+  public Optional<MembreJury> membre(Long utilisateurId) {
+    return jury.stream().filter(m -> m.getUtilisateurId().equals(utilisateurId)).findFirst();
+  }
+
+  /**
+   * PRE_DELIBEREE → EN_SEANCE (décision 0019).
+   *
+   * @throws RegleMetierException {@code DELIBERATION_NON_MODIFIABLE} si elle est clôturée,
+   *     {@code TRANSITION_INTERDITE} hors PRE_DELIBEREE, {@code JURY_INVALIDE} sans jury constitué
+   */
+  public void ouvrirSeance(LocalDateTime date) {
+    exigerModifiable();
+    if (statut != StatutDeliberation.PRE_DELIBEREE) {
+      throw new RegleMetierException(TRANSITION_INTERDITE,
+          "Seule une délibération pré-délibérée peut ouvrir sa séance.");
+    }
+    if (!estJuryConstitue()) {
+      throw new RegleMetierException(JURY_INVALIDE,
+          "Le jury doit être constitué avant l'ouverture de la séance.");
+    }
+    this.statut = StatutDeliberation.EN_SEANCE;
+    this.dateSeance = Objects.requireNonNull(date, "date");
+  }
+
+  private void exigerModifiable() {
+    if (!estModifiable()) {
+      throw new RegleMetierException(DELIBERATION_NON_MODIFIABLE,
+          "La délibération est clôturée : seule une réouverture permet de la modifier.");
+    }
   }
 
   /** Règle figée la plus précise qui couvre un étudiant (A2) ; vide si aucune. */
@@ -154,6 +245,10 @@ public class Deliberation extends EntiteEcole {
 
   public ParametreDeliberation getParametres() {
     return parametres;
+  }
+
+  public List<MembreJury> getJury() {
+    return Collections.unmodifiableList(jury);
   }
 
   public List<ReglePassage> getRegles() {

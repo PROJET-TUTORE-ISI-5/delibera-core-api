@@ -13,6 +13,8 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Objects;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -28,21 +30,32 @@ class ControleAccesServiceImpl implements ControleAccesService {
   private final EcoleService ecoles;
   private final AuditService audit;
   private final SecuriteProprietes proprietes;
+  private static final Logger LOG = LoggerFactory.getLogger(ControleAccesServiceImpl.class);
+
   private final Clock horloge;
+  private final AppartenanceJury jurys;
 
   @Autowired
   ControleAccesServiceImpl(UtilisateurRepository utilisateurs, EcoleService ecoles,
-      AuditService audit, SecuriteProprietes proprietes) {
-    this(utilisateurs, ecoles, audit, proprietes, Clock.systemUTC());
+      AuditService audit, SecuriteProprietes proprietes, AppartenanceJury jurys) {
+    this(utilisateurs, ecoles, audit, proprietes, Clock.systemUTC(), jurys);
+  }
+
+  /** Sans jury (tests des rôles et des périmètres). */
+  ControleAccesServiceImpl(UtilisateurRepository utilisateurs, EcoleService ecoles,
+      AuditService audit, SecuriteProprietes proprietes, Clock horloge) {
+    this(utilisateurs, ecoles, audit, proprietes, horloge, (u, d) -> Optional.empty());
   }
 
   ControleAccesServiceImpl(UtilisateurRepository utilisateurs, EcoleService ecoles,
-      AuditService audit, SecuriteProprietes proprietes, Clock horloge) {
+      AuditService audit, SecuriteProprietes proprietes, Clock horloge,
+      AppartenanceJury jurys) {
     this.utilisateurs = utilisateurs;
     this.ecoles = ecoles;
     this.audit = audit;
     this.proprietes = proprietes;
     this.horloge = horloge;
+    this.jurys = jurys;
   }
 
   @Override
@@ -90,14 +103,23 @@ class ControleAccesServiceImpl implements ControleAccesService {
         return true;
       }
     }
-    // Qualité de membre ou de président du jury (permissionsJury) : avec le module M7.
-    return false;
+    // Qualité de membre ou de président du jury de cette délibération (permissionsJury)
+    return cible.deliberationId() != null
+        && jurys.qualite(utilisateur.getId(), cible.deliberationId())
+            .filter(q -> q.accorde(permission))
+            .isPresent();
   }
 
   private void refuser(Utilisateur utilisateur, String permission, Cible cible) {
-    audit.journaliserHorsTransaction("REFUS_ACCES", "Utilisateur", utilisateur.getId(),
-        cible.deliberationId(), "Permission " + permission + " refusée sur " + decrire(cible),
-        null, null, null);
+    try {
+      audit.journaliserHorsTransaction("REFUS_ACCES", "Utilisateur", utilisateur.getId(),
+          cible.deliberationId(), "Permission " + permission + " refusée sur " + decrire(cible),
+          null, null, null);
+    } catch (RuntimeException panneDuJournal) {
+      // Comme JournalRefusAcces : une panne du journal ne transforme pas un refus en erreur 500
+      LOG.error("Refus d'accès de l'utilisateur {} non journalisé ({} sur {})",
+          utilisateur.getId(), permission, decrire(cible), panneDuJournal);
+    }
     throw new AccesRefuseException(
         "Vous n'avez pas la permission d'effectuer cette action sur cet objet.");
   }

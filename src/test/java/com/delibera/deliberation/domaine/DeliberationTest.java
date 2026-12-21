@@ -2,6 +2,7 @@ package com.delibera.deliberation.domaine;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.delibera.commun.erreur.RegleMetierException;
 import com.delibera.referentiel.domaine.AnneeAcademique;
@@ -19,6 +20,7 @@ import com.delibera.regles.domaine.Reglages;
 import com.delibera.regles.domaine.ReglePassage;
 import com.delibera.regles.domaine.TraitementAbsence;
 import com.delibera.regles.domaine.VariableRegle;
+import com.delibera.securite.domaine.QualiteJury;
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -29,6 +31,7 @@ import org.junit.jupiter.api.Test;
 class DeliberationTest {
 
   private static final LocalDateTime MAINTENANT = LocalDateTime.of(2027, 2, 1, 9, 0);
+  private static final LocalDate JOUR = LocalDate.of(2027, 1, 28);
 
   private final AnneeAcademique annee = new AnneeAcademique("2026-2027",
       LocalDate.of(2026, 10, 1), LocalDate.of(2027, 7, 31));
@@ -77,6 +80,67 @@ class DeliberationTest {
         .isInstanceOf(RegleMetierException.class)
         .hasFieldOrPropertyWithValue("code", Deliberation.DELIBERATION_NON_MODIFIABLE);
     assertThat(cloturee.estModifiable()).isFalse();
+  }
+
+  @Test
+  void leJuryAUnPresidentEtAuMoinsUnMembreDesignesUneSeuleFois() {
+    Deliberation d = new Deliberation(annee, ing1);
+
+    assertThatThrownBy(() -> d.constituerJury(null, List.of(2L), JOUR))
+        .hasFieldOrPropertyWithValue("code", Deliberation.JURY_INVALIDE);
+    assertThatThrownBy(() -> d.constituerJury(1L, List.of(), JOUR))
+        .hasFieldOrPropertyWithValue("code", Deliberation.JURY_INVALIDE);
+    assertThatThrownBy(() -> d.constituerJury(1L, List.of(2L, 2L), JOUR))
+        .hasFieldOrPropertyWithValue("code", Deliberation.JURY_INVALIDE);
+    assertThatThrownBy(() -> d.constituerJury(1L, List.of(1L, 2L), JOUR))
+        .hasFieldOrPropertyWithValue("code", Deliberation.JURY_INVALIDE);
+    assertThat(d.getJury()).isEmpty();
+    assertThat(d.estJuryConstitue()).isFalse();
+  }
+
+  @Test
+  void uneNouvelleCompositionGardeLesDesignationsInchangees() {
+    Deliberation d = new Deliberation(annee, ing1);
+    assertThat(d.constituerJury(1L, List.of(2L, 3L), JOUR))
+        .extracting(MembreJury::getUtilisateurId).containsExactly(1L, 2L, 3L);
+
+    // Quand 3 est retiré, 2 devient président, 1 membre et 4 est ajouté
+    LocalDate plusTard = JOUR.plusDays(3);
+    assertThat(d.constituerJury(2L, List.of(1L, 4L), plusTard))
+        .extracting(MembreJury::getUtilisateurId, MembreJury::getQualite)
+        .containsExactly(tuple(2L, QualiteJury.PRESIDENT), tuple(1L, QualiteJury.MEMBRE),
+            tuple(4L, QualiteJury.MEMBRE));
+    // Puis la même composition : personne à prévenir
+    assertThat(d.constituerJury(2L, List.of(1L, 4L), plusTard.plusDays(1))).isEmpty();
+
+    assertThat(d.getJury()).extracting(MembreJury::getUtilisateurId,
+            MembreJury::getQualite, MembreJury::getDateDesignation)
+        .containsExactlyInAnyOrder(tuple(1L, QualiteJury.MEMBRE, plusTard),
+            tuple(2L, QualiteJury.PRESIDENT, plusTard), tuple(4L, QualiteJury.MEMBRE, plusTard));
+    assertThat(d.estJuryConstitue()).isTrue();
+    assertThat(d.membre(3L)).isEmpty();
+  }
+
+  @Test
+  void laSeanceSOuvreSurUneDeliberationPreDelibereeAvecSonJury() throws Exception {
+    Deliberation d = new Deliberation(annee, ing1);
+    assertThatThrownBy(() -> d.ouvrirSeance(MAINTENANT))
+        .hasFieldOrPropertyWithValue("code", Deliberation.TRANSITION_INTERDITE);
+    d.figer(parametres, List.of(regle("ING1-PASSAGE")));
+    d.marquerPreDeliberee(MAINTENANT);
+    assertThatThrownBy(() -> d.ouvrirSeance(MAINTENANT))
+        .hasFieldOrPropertyWithValue("code", Deliberation.JURY_INVALIDE);
+
+    d.constituerJury(1L, List.of(2L), JOUR);
+    d.ouvrirSeance(MAINTENANT.plusHours(1));
+
+    assertThat(d.getStatut()).isEqualTo(StatutDeliberation.EN_SEANCE);
+    assertThat(d.getDateSeance()).isEqualTo(MAINTENANT.plusHours(1));
+    assertThatThrownBy(() -> d.ouvrirSeance(MAINTENANT))
+        .hasFieldOrPropertyWithValue("code", Deliberation.TRANSITION_INTERDITE);
+    assertThatThrownBy(() -> avecStatut(StatutDeliberation.CLOTUREE)
+            .constituerJury(1L, List.of(2L), JOUR))
+        .hasFieldOrPropertyWithValue("code", Deliberation.DELIBERATION_NON_MODIFIABLE);
   }
 
   private ReglePassage regle(String code) {
