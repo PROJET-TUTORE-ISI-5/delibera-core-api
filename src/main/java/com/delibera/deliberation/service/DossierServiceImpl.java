@@ -16,6 +16,7 @@ import com.delibera.deliberation.domaine.DecisionJury;
 import com.delibera.deliberation.domaine.Deliberation;
 import com.delibera.deliberation.domaine.MembreJury;
 import com.delibera.deliberation.domaine.RelevementNote;
+import com.delibera.deliberation.domaine.StatutDeliberation;
 import com.delibera.deliberation.repository.DecisionJuryRepository;
 import com.delibera.deliberation.repository.DeliberationRepository;
 import com.delibera.deliberation.repository.RelevementNoteRepository;
@@ -190,16 +191,8 @@ class DossierServiceImpl implements DossierService {
     RelevementNote relevement = d.relevements().save(new RelevementNote(deliberation, resultat,
         membre, nouvelleNote, motif, LocalDateTime.now(horloge)));
 
-    // Recalcul avec toutes les notes relevées de l'étudiant (le plus récent par EC)
     InscriptionAnnuelle ia = s.getInscriptionAnnuelle();
-    Map<Long, BigDecimal> relevees = new HashMap<>();
-    d.relevements().deLEtudiant(deliberation.getId(), ia.getId())
-        .forEach(r -> relevees.put(r.getInscriptionPedagogique().getId(), r.getNouvelleValeur()));
-    relevees.put(resultat.getInscriptionPedagogique().getId(), relevement.getNouvelleValeur());
-    SituationCalculee calculee = d.calcul().calculer(d.calcul().dossier(deliberation, ia, relevees),
-        s.getProposition().getRegle(), deliberation.getParametres().getReglages());
-    SituationAcademique nouvelle = d.situations().enregistrer(deliberation.getId(),
-        calculee.situation(), calculee.proposition());
+    SituationAcademique nouvelle = recalculer(deliberation, s);
 
     Map<String, Object> apres = new LinkedHashMap<>();
     apres.put("note", relevement.getNouvelleValeur());
@@ -215,6 +208,54 @@ class DossierServiceImpl implements DossierService {
             + relevement.getNouvelleValeur().toPlainString(),
         relevement.getMotif(), avant, apres);
     return vue(deliberation, nouvelle);
+  }
+
+  @Override
+  @Transactional
+  public DossierVue recalculer(Long situationId, String motif, int verrou) {
+    SituationAcademique s = d.situations().parId(situationId)
+        .orElseThrow(() -> new RessourceIntrouvableException("Situation", situationId));
+    Deliberation deliberation = charger(s.getDeliberationId());
+    Cible cible = cible(deliberation);
+    boolean jury = deliberation.membre(utilisateurConnecte()).isPresent()
+        && d.acces().estAutorise(DOSSIER_STATUER, cible);
+    if (!jury) {
+      d.acces().verifier("PREDELIB_LANCER", cible);
+    }
+    if (deliberation.getStatut() != StatutDeliberation.ROUVERTE) {
+      throw new RegleMetierException(Deliberation.TRANSITION_INTERDITE, "Un dossier se "
+          + "recalcule seulement pendant une réouverture (décision 0023).");
+    }
+    if (motif == null || motif.isBlank()) {
+      throw new RegleMetierException(DecisionJury.MOTIF_OBLIGATOIRE, "Le motif du recalcul "
+          + "est obligatoire.");
+    }
+    exigerAJour(s, verrou);
+    SituationAcademique nouvelle = recalculer(deliberation, s);
+    d.audit().journaliser("RECALCUL_SITUATION", "SituationAcademique", nouvelle.getId(),
+        deliberation.getId(), etudiant(s.getInscriptionAnnuelle()) + " : version "
+            + s.getNumeroVersion() + " → " + nouvelle.getNumeroVersion() + ", "
+            + s.getProposition().getEtatPropose() + " → "
+            + nouvelle.getProposition().getEtatPropose(),
+        motif.strip(), Map.of("version", s.getNumeroVersion(), "creditsAnnuels",
+            s.getCreditsAnnuels()), Map.of("version", nouvelle.getNumeroVersion(),
+            "creditsAnnuels", nouvelle.getCreditsAnnuels()));
+    return vue(deliberation, nouvelle);
+  }
+
+  /**
+   * Nouvelle version de la situation : notes actuelles, toutes les notes relevées de l'étudiant
+   * (la plus récente par EC), règle figée de la proposition.
+   */
+  private SituationAcademique recalculer(Deliberation deliberation, SituationAcademique s) {
+    InscriptionAnnuelle ia = s.getInscriptionAnnuelle();
+    Map<Long, BigDecimal> relevees = new HashMap<>();
+    d.relevements().deLEtudiant(deliberation.getId(), ia.getId())
+        .forEach(r -> relevees.put(r.getInscriptionPedagogique().getId(), r.getNouvelleValeur()));
+    SituationCalculee calculee = d.calcul().calculer(d.calcul().dossier(deliberation, ia, relevees),
+        s.getProposition().getRegle(), deliberation.getParametres().getReglages());
+    return d.situations().enregistrer(deliberation.getId(), calculee.situation(),
+        calculee.proposition());
   }
 
   // --- Contrôles ---

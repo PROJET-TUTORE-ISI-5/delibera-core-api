@@ -144,6 +144,7 @@ stateDiagram-v2
   3. La correction est saisie (nouvelle note importée, ou relèvement). Le système recalcule une nouvelle version de la situation, sur laquelle le jury statue de nouveau.
   4. Le système génère un nouveau PV et de nouvelles listes, puis clôt la réclamation.
 - **Hors délai** : réclamation enregistrée puis close avec le statut `HORS_DELAI`. **Non fondée** : close avec le statut `REJETEE`.
+- **Implémentation** (lot 5, décision 0023) : réouverture toujours liée à une réclamation ; correction par relèvement ou par recalcul après import d'une note corrigée (`POST /situations/{id}/recalcul`) ; la nouvelle clôture réaligne les acquis de la délibération (ajout et retrait) ; M8 générera le nouveau PV à partir des données du PV, la réclamation se clôt sans l'attendre.
 
 ## 6. Modèle de données
 
@@ -323,6 +324,7 @@ public interface ReclamationService {
 | POST | `/api/v1/reclamations/{id}/cloture` | `RECLAMATION_TRAITER` |
 | POST | `/api/v1/reclamations/{id}/demande-reouverture` (motif) | `RECLAMATION_TRAITER` |
 | POST | `/api/v1/deliberations/{id}/reouverture` (réclamation, motif) | `REOUVERTURE_AUTORISER` |
+| POST | `/api/v1/situations/{id}/recalcul` (motif, `verrou`) | Membre du jury ou `PREDELIB_LANCER` (décision 0023) |
 
 **Délibérations précédentes [Proposition]** (Figma, section « Écrans – Délibérations précédentes ») :
 - La liste lit `GET /api/v1/deliberations?statut=CLOTUREE` sur toutes les années. Chaque ligne donne aussi la date de clôture, le président, le nombre de délibérés et d'admis, et la version du PV en vigueur. Le client groupe par année et indique si l'année est ouverte, clôturée ou archivée (M3).
@@ -416,3 +418,7 @@ Nouvelle question (lot 2) :
 
 6. ~~Retirer du jury une personne qui a déjà statué ?~~ Refusé (`JURY_INVALIDE`), décision 0021.
 7. ~~Un inscrit sans situation bloque-t-il la validation ?~~ Oui (`DOSSIERS_EN_ATTENTE`), décision 0022.
+8. ~~Acquis après une nouvelle clôture ?~~ Réalignés sur les situations en vigueur (ajout et retrait), décision 0023.
+9. ~~Note corrigée pendant la réouverture ?~~ Recalcul du dossier (`POST /situations/{id}/recalcul`), décision 0023.
+10. ~~Réouverture sans réclamation ?~~ Non, toujours liée à une réclamation, décision 0023.
+11. ~~Qui enregistre une réclamation ?~~ Le gestionnaire seul, décision 0023.

@@ -91,6 +91,10 @@ public class Deliberation extends EntiteEcole {
   @Column(name = "date_publication")
   private LocalDate datePublication;
 
+  /** Dernière réouverture (CU14) ; nulle si la délibération n'a jamais été rouverte. */
+  @Column(name = "date_reouverture")
+  private LocalDateTime dateReouverture;
+
   /** Réservé à JPA. */
   protected Deliberation() {}
 
@@ -263,6 +267,27 @@ public class Deliberation extends EntiteEcole {
     this.datePublication = Objects.requireNonNull(date, "date");
   }
 
+  /**
+   * CLOTUREE → ROUVERTE (CU14), après publication : le jury peut de nouveau statuer, relever et
+   * recalculer ; une nouvelle validation clôture à nouveau.
+   *
+   * @throws RegleMetierException {@code TRANSITION_INTERDITE} si elle n'est pas clôturée et
+   *     publiée
+   */
+  public void rouvrir(LocalDateTime date) {
+    if (statut != StatutDeliberation.CLOTUREE || datePublication == null) {
+      throw new RegleMetierException(TRANSITION_INTERDITE, "Seule une délibération clôturée "
+          + "et publiée se rouvre.");
+    }
+    this.statut = StatutDeliberation.ROUVERTE;
+    this.dateReouverture = Objects.requireNonNull(date, "date");
+  }
+
+  /** Les réclamations se déposent après la publication, tant qu'elle n'est pas annulée. */
+  public boolean estPubliee() {
+    return datePublication != null;
+  }
+
   private void exigerModifiable() {
     if (!estModifiable()) {
       throw new RegleMetierException(DELIBERATION_NON_MODIFIABLE,
@@ -309,6 +334,10 @@ public class Deliberation extends EntiteEcole {
 
   public LocalDateTime getDateCloture() {
     return dateCloture;
+  }
+
+  public LocalDateTime getDateReouverture() {
+    return dateReouverture;
   }
 
   public LocalDate getDatePublication() {

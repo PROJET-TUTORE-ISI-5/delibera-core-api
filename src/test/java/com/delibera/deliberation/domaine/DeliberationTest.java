@@ -168,6 +168,31 @@ class DeliberationTest {
         .hasFieldOrPropertyWithValue("code", Deliberation.DELIBERATION_NON_MODIFIABLE);
   }
 
+  @Test
+  void seuleUneDeliberationClotureeEtPublieeSeRouvre() throws Exception {
+    Deliberation d = new Deliberation(annee, ing1);
+    d.figer(parametres, List.of(regle("ING1-PASSAGE")));
+    d.marquerPreDeliberee(MAINTENANT);
+    d.constituerJury(1L, List.of(2L), JOUR);
+    d.ouvrirSeance(MAINTENANT);
+    d.cloturer(MAINTENANT.plusHours(1));
+    assertThatThrownBy(() -> d.rouvrir(MAINTENANT.plusDays(1)))
+        .hasFieldOrPropertyWithValue("code", Deliberation.TRANSITION_INTERDITE);
+    d.publier(JOUR.plusDays(1));
+
+    d.rouvrir(MAINTENANT.plusDays(3));
+
+    assertThat(d.getStatut()).isEqualTo(StatutDeliberation.ROUVERTE);
+    assertThat(d.getDateReouverture()).isEqualTo(MAINTENANT.plusDays(3));
+    assertThat(d.estModifiable()).isTrue();
+    d.exigerEnSeance();
+    assertThatThrownBy(() -> d.rouvrir(MAINTENANT.plusDays(4)))
+        .hasFieldOrPropertyWithValue("code", Deliberation.TRANSITION_INTERDITE);
+    // Une nouvelle clôture annule la publication : il faut publier de nouveau
+    d.cloturer(MAINTENANT.plusDays(5));
+    assertThat(d.estPubliee()).isFalse();
+  }
+
   private ReglePassage regle(String code) {
     return new ReglePassage(code, "Passage", ing1, null, null, LocalDate.of(2026, 10, 1),
         OperateurLogique.ET, List.of(new ConditionRegle(1, VariableRegle.CREDITS_ANNUELS,

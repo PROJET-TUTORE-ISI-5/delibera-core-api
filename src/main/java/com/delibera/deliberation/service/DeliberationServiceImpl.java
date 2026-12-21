@@ -197,8 +197,9 @@ class DeliberationServiceImpl implements DeliberationService {
             n -> n.getInscriptionPedagogique().getInscriptionAnnuelle().getId()));
     Map<Long, List<Dette>> dettesPar = d.calcul().dettesAnterieures(deliberation,
         inscrites.stream().map(ia -> ia.getEtudiant().getId()).toList());
-    Map<Long, List<AcquisEC>> acquisPar = d.inscriptions()
-        .acquis(inscrites.stream().map(ia -> ia.getEtudiant().getId()).toList())
+    Map<Long, List<AcquisEC>> acquisPar = CalculSituations.anterieurs(deliberation,
+            d.inscriptions().acquis(inscrites.stream().map(ia -> ia.getEtudiant().getId())
+                .toList()))
         .stream().collect(Collectors.groupingBy(a -> a.getEtudiant().getId()));
 
     Map<EtatDecision, Integer> parEtat = new EnumMap<>(EtatDecision.class);

@@ -53,4 +53,16 @@ public interface DossierService {
    */
   @PreAuthorize("isAuthenticated()")
   DossierVue relever(Long resultatEcId, BigDecimal nouvelleNote, String motif, int verrou);
+
+  /**
+   * Recalcule un dossier pendant une réouverture (CU14, décision 0023), après l'import d'une
+   * note corrigée : nouvelle version avec les notes actuelles et les relèvements. Membre du jury
+   * (DOSSIER_STATUER) ou PREDELIB_LANCER ; motif obligatoire ; journal RECALCUL_SITUATION.
+   *
+   * @throws com.delibera.commun.erreur.RegleMetierException {@code TRANSITION_INTERDITE} hors
+   *     réouverture, {@code MOTIF_OBLIGATOIRE}
+   * @throws com.delibera.commun.erreur.ConflitException {@code MODIFICATION_CONCURRENTE}
+   */
+  @PreAuthorize("isAuthenticated()")
+  DossierVue recalculer(Long situationId, String motif, int verrou);
 }

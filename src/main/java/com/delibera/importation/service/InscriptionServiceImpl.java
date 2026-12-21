@@ -77,4 +77,22 @@ class InscriptionServiceImpl implements InscriptionService {
     }
     acquis.saveAll(nouveaux);
   }
+
+  @Override
+  public List<AcquisEC> acquisDeLaDeliberation(Long deliberationId) {
+    return acquis.findByDeliberationId(deliberationId);
+  }
+
+  @Override
+  @Transactional
+  public void retirerAcquis(List<AcquisEC> retires) {
+    for (AcquisEC a : retires) {
+      if (a.getDeliberationId() == null) {
+        throw new IllegalArgumentException("Seul un acquis accordé par une délibération se "
+            + "retire (acquis " + a.getId() + ").");
+      }
+    }
+    acquis.deleteAll(retires);
+    acquis.flush();
+  }
 }

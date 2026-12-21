@@ -590,6 +590,172 @@ class DeliberationIntegrationTest {
     assertThat(alice.get("dettes")).isEmpty();
   }
 
+  // --- Réclamations et réouverture (lot 5) ---
+
+  @Test
+  void uneReclamationFondeeRouvreLaDeliberationEtLaNouvelleClotureRealigneLesAcquis()
+      throws Exception {
+    Seance seance = clotureeEtPubliee();
+    SessionUtilisateur scolarite = session(avecRole("rec@dlb.test", "RECLAMATION_TRAITER"));
+    JsonNode bruno = situation(seance.id(), "ETU-0002");
+    JsonNode dossierBruno = lireJson(mockMvc.perform(get("/api/v1/situations/"
+        + bruno.get("id").asLong()).with(jeton(gestionnaire))));
+
+    // Bruno conteste sa note d'EC-PROG1
+    JsonNode reclamation = lireJson(reclamer(seance.id(), scolarite,
+            bruno.get("inscriptionAnnuelleId").asLong(), ecDe(dossierBruno, "EC-PROG1"))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.numero").value("REC-2026-2027-0001"))
+        .andExpect(jsonPath("$.statut").value("RECUE"))
+        .andExpect(jsonPath("$.ec").value("EC-PROG1")));
+    Long reclamationId = reclamation.get("id").asLong();
+    rouvrir(seance.id(), seance.president(), reclamationId)
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("RECLAMATION_INVALIDE"));
+    mockMvc.perform(post("/api/v1/reclamations/" + reclamationId + "/demande-reouverture")
+            .with(jeton(scolarite)).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"motif\":\"Copie vérifiée : 12 et non 5\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.statut").value("EN_INSTRUCTION"));
+    rouvrir(seance.id(), seance.membre(), reclamationId).andExpect(status().isForbidden());
+    rouvrir(seance.id(), seance.president(), reclamationId)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.dateReouverture").isNotEmpty());
+    cloturerReclamation(reclamationId, scolarite, "ACCEPTEE")
+        .andExpect(status().isUnprocessableEntity());
+
+    // Corrections importées : Bruno 5 → 12 en EC-PROG1, Alice 11 → 6 en EC-PROG1
+    corrigerNote("ETU-0002", "EC-PROG1", "12");
+    corrigerNote("ETU-0001", "EC-PROG1", "6");
+    recalculer(bruno.get("id").asLong(), seance.membre(), bruno.get("verrou").asInt())
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.situation.version").value(2))
+        .andExpect(jsonPath("$.situation.etatPropose").value("ADMIS"));
+    JsonNode alice = situation(seance.id(), "ETU-0001");
+    recalculer(alice.get("id").asLong(), gestionnaire, alice.get("verrou").asInt())
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.situation.etatPropose").value("A_DELIBERER"));
+    JsonNode alice2 = situation(seance.id(), "ETU-0001");
+    statuer(alice2.get("propositionId").asLong(), seance.membre(), "AJOURNE",
+            "Note corrigée", alice2.get("verrou").asInt())
+        .andExpect(status().isOk());
+
+    // Nouvelle clôture : + EC-PROG1 de Bruno, − EC-PROG1 d'Alice
+    valider(seance.id(), seance.president())
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.acquisEnregistres").value(1))
+        .andExpect(jsonPath("$.acquisRetires").value(1));
+    assertThat(acquisDeLaDeliberation()).isEqualTo(3);
+    cloturerReclamation(reclamationId, scolarite, "ACCEPTEE")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.statut").value("ACCEPTEE"));
+    cloturerReclamation(reclamationId, scolarite, "REJETEE")
+        .andExpect(status().isUnprocessableEntity());
+    SessionUtilisateur pv = session(avecRole("pv2@dlb.test", "PV_GENERER"));
+    mockMvc.perform(get("/api/v1/deliberations/" + seance.id() + "/pv/donnees")
+            .with(jeton(pv)))
+        .andExpect(jsonPath("$.datePublication").doesNotExist())
+        .andExpect(jsonPath("$.reouvertures[0].reclamation").value("REC-2026-2027-0001"))
+        .andExpect(jsonPath("$.resultats[1].resultat").value("ADMIS"));
+    mockMvc.perform(get("/api/v1/deliberations/" + seance.id() + "/reclamations")
+            .with(jeton(seance.president())))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].autoriseePar").isNotEmpty());
+  }
+
+  @Test
+  void uneReclamationHorsDelaiEstCloseAussitot() throws Exception {
+    reglePour("GI");
+    Seance seance = seanceOuverte();
+    JsonNode bruno = situation(seance.id(), "ETU-0002");
+    statuer(bruno.get("propositionId").asLong(), seance.membre(), "AJOURNE", "Insuffisant",
+            bruno.get("verrou").asInt())
+        .andExpect(status().isOk());
+    valider(seance.id(), seance.president()).andExpect(status().isOk());
+    SessionUtilisateur scolarite = session(avecRole("rec@dlb.test", "RECLAMATION_TRAITER",
+        "PV_GENERER"));
+    Long ia = bruno.get("inscriptionAnnuelleId").asLong();
+    reclamer(seance.id(), scolarite, ia, null)
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("RECLAMATION_INVALIDE"));
+    publier(seance.id(), scolarite).andExpect(status().isOk());
+    // Publication datée d'il y a longtemps : le délai est dépassé
+    em.flush();
+    em.createNativeQuery("update deliberation set date_publication = date '2020-01-01' "
+        + "where id = " + seance.id()).executeUpdate();
+    em.clear();
+
+    reclamer(seance.id(), scolarite, ia, null)
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.statut").value("HORS_DELAI"))
+        .andExpect(jsonPath("$.issue").isNotEmpty())
+        .andExpect(jsonPath("$.ec").doesNotExist());
+    reclamer(seance.id(), session(avecRole("x@dlb.test", "DOSSIER_CONSULTER")), ia, null)
+        .andExpect(status().isForbidden());
+  }
+
+  /** Délibération clôturée (Bruno ajourné par le jury) puis publiée. */
+  private Seance clotureeEtPubliee() throws Exception {
+    reglePour("GI");
+    Seance seance = seanceOuverte();
+    JsonNode bruno = situation(seance.id(), "ETU-0002");
+    statuer(bruno.get("propositionId").asLong(), seance.membre(), "AJOURNE", "Insuffisant",
+            bruno.get("verrou").asInt())
+        .andExpect(status().isOk());
+    valider(seance.id(), seance.president())
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.acquisEnregistres").value(3));
+    publier(seance.id(), seance.president()).andExpect(status().isOk());
+    return seance;
+  }
+
+  private ResultActions reclamer(Long id, SessionUtilisateur session, Long inscriptionId,
+      Long resultatEcId) throws Exception {
+    return mockMvc.perform(post("/api/v1/deliberations/" + id + "/reclamations")
+        .with(jeton(session)).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"inscriptionAnnuelleId\":" + inscriptionId + ",\"resultatEcId\":"
+            + resultatEcId + ",\"objet\":\"Note mal reportée\",\"motif\":\"Copie à 12\"}"));
+  }
+
+  private ResultActions rouvrir(Long id, SessionUtilisateur session, Long reclamationId)
+      throws Exception {
+    return mockMvc.perform(post("/api/v1/deliberations/" + id + "/reouverture")
+        .with(jeton(session)).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"reclamationId\":" + reclamationId + ",\"motif\":\"Erreur confirmée\"}"));
+  }
+
+  private ResultActions cloturerReclamation(Long reclamationId, SessionUtilisateur session,
+      String statut) throws Exception {
+    return mockMvc.perform(post("/api/v1/reclamations/" + reclamationId + "/cloture")
+        .with(jeton(session)).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"statut\":\"" + statut + "\",\"issue\":\"Traitée\"}"));
+  }
+
+  private ResultActions recalculer(Long situationId, SessionUtilisateur session, int verrou)
+      throws Exception {
+    return mockMvc.perform(post("/api/v1/situations/" + situationId + "/recalcul")
+        .with(jeton(session)).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"motif\":\"Note corrigée réimportée\",\"verrou\":" + verrou + "}"));
+  }
+
+  /** Import d'une note corrigée : la note active est remplacée (M5). */
+  private void corrigerNote(String matricule, String codeEC, String valeur) {
+    ContexteEcole.definir(ecole);
+    Note ancienne = em.createQuery("""
+        select n from Note n
+        where n.active = true
+          and n.inscriptionPedagogique.inscriptionAnnuelle.etudiant.matricule = :matricule
+          and n.inscriptionPedagogique.enseignement.ec.codeEC = :code""", Note.class)
+        .setParameter("matricule", matricule).setParameter("code", codeEC).getSingleResult();
+    Note nouvelle = new Note(ancienne.getInscriptionPedagogique(), ancienne.getEvaluation(),
+        new BigDecimal(valeur), StatutNote.PRESENT, OrigineNote.IMPORT,
+        LocalDateTime.of(2027, 3, 1, 10, 0), null);
+    ancienne.remplacerPar(nouvelle);
+    em.flush();
+    persister(nouvelle);
+    em.flush();
+  }
+
   private ResultActions valider(Long id, SessionUtilisateur session) throws Exception {
     return mockMvc.perform(post("/api/v1/deliberations/" + id + "/validation")
         .with(jeton(session)));

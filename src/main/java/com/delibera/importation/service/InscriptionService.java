@@ -41,4 +41,15 @@ public interface InscriptionService {
    *     crédité à l'étudiant (T10)
    */
   void enregistrerAcquis(List<AcquisEC> acquis);
+
+  /** Acquis accordés par une délibération (M7), avec l'étudiant et l'EC. */
+  List<AcquisEC> acquisDeLaDeliberation(Long deliberationId);
+
+  /**
+   * Retire des acquis accordés par une délibération, quand une nouvelle clôture après
+   * réouverture ne les confirme plus (M7, décision 0023).
+   *
+   * @throws IllegalArgumentException si un acquis n'a pas été accordé par une délibération
+   */
+  void retirerAcquis(List<AcquisEC> acquis);
 }
