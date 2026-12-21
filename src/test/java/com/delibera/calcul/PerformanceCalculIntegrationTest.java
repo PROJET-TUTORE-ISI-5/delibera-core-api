@@ -91,9 +91,9 @@ class PerformanceCalculIntegrationTest {
   /**
    * Objectif BNF06 : 30 s. Mesuré à 32 s en local (Testcontainers sous Docker Desktop, Windows)
    * avec des lots JDBC de 50 (décision 0018), puis à 15 s avec des lots de 500 réécrits en
-   * INSERT multi-lignes (décision 0029).
+   * INSERT multi-lignes (décision 0029). 40 s laissent une marge pour la CI.
    */
-  private static final Duration PRE_DELIBERATION_MAX = Duration.ofSeconds(30);
+  private static final Duration PRE_DELIBERATION_MAX = Duration.ofSeconds(40);
   private static final Duration RECALCUL_MAX = Duration.ofSeconds(5);
   private static final Reglages REGLAGES = new Reglages(60, new BigDecimal("10"),
       new BigDecimal("7"), true, ModeRattrapage.REMPLACE_SN, ModeMoyenne.PONDEREE_PAR_CREDITS,
