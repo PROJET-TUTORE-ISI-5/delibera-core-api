@@ -143,6 +143,31 @@ class DeliberationTest {
         .hasFieldOrPropertyWithValue("code", Deliberation.DELIBERATION_NON_MODIFIABLE);
   }
 
+  @Test
+  void laClotureSuitLaSeanceEtLaPublicationSuitLaCloture() throws Exception {
+    Deliberation d = new Deliberation(annee, ing1);
+    d.figer(parametres, List.of(regle("ING1-PASSAGE")));
+    d.marquerPreDeliberee(MAINTENANT);
+    d.constituerJury(1L, List.of(2L), JOUR);
+    assertThatThrownBy(() -> d.cloturer(MAINTENANT))
+        .hasFieldOrPropertyWithValue("code", Deliberation.TRANSITION_INTERDITE);
+    assertThatThrownBy(() -> d.publier(JOUR))
+        .hasFieldOrPropertyWithValue("code", Deliberation.TRANSITION_INTERDITE);
+    d.ouvrirSeance(MAINTENANT);
+
+    d.cloturer(MAINTENANT.plusHours(3));
+    d.publier(JOUR.plusDays(1));
+
+    assertThat(d.getStatut()).isEqualTo(StatutDeliberation.CLOTUREE);
+    assertThat(d.getDateCloture()).isEqualTo(MAINTENANT.plusHours(3));
+    assertThat(d.getDatePublication()).isEqualTo(JOUR.plusDays(1));
+    assertThat(d.estModifiable()).isFalse();
+    assertThatThrownBy(() -> d.publier(JOUR.plusDays(2)))
+        .hasFieldOrPropertyWithValue("code", Deliberation.TRANSITION_INTERDITE);
+    assertThatThrownBy(() -> d.cloturer(MAINTENANT))
+        .hasFieldOrPropertyWithValue("code", Deliberation.DELIBERATION_NON_MODIFIABLE);
+  }
+
   private ReglePassage regle(String code) {
     return new ReglePassage(code, "Passage", ing1, null, null, LocalDate.of(2026, 10, 1),
         OperateurLogique.ET, List.of(new ConditionRegle(1, VariableRegle.CREDITS_ANNUELS,

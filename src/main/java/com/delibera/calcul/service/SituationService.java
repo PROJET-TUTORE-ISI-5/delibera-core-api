@@ -1,7 +1,9 @@
 package com.delibera.calcul.service;
 
+import com.delibera.calcul.domaine.Dette;
 import com.delibera.calcul.domaine.PropositionDecision;
 import com.delibera.calcul.domaine.SituationAcademique;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -47,4 +49,10 @@ public interface SituationService {
 
   /** Situation d'un résultat d'EC (M7, relèvement). */
   Optional<SituationAcademique> duResultatEC(Long resultatEcId);
+
+  /**
+   * Dettes des situations en vigueur de ces étudiants dans ces délibérations (M7 : dettes
+   * antérieures, lues dans les délibérations clôturées des années précédentes).
+   */
+  List<Dette> dettesEnVigueur(Collection<Long> deliberationIds, Collection<Long> etudiantIds);
 }

@@ -1,6 +1,7 @@
 package com.delibera.deliberation.service;
 
 import com.delibera.audit.service.AuditService;
+import com.delibera.calcul.domaine.Dette;
 import com.delibera.calcul.domaine.EtatDecision;
 import com.delibera.calcul.domaine.SituationAcademique;
 import com.delibera.calcul.service.DossierEtudiant;
@@ -194,6 +195,8 @@ class DeliberationServiceImpl implements DeliberationService {
         .notesActives(pedagogiques.stream().map(InscriptionPedagogique::getId).toList())
         .stream().collect(Collectors.groupingBy(
             n -> n.getInscriptionPedagogique().getInscriptionAnnuelle().getId()));
+    Map<Long, List<Dette>> dettesPar = d.calcul().dettesAnterieures(deliberation,
+        inscrites.stream().map(ia -> ia.getEtudiant().getId()).toList());
     Map<Long, List<AcquisEC>> acquisPar = d.inscriptions()
         .acquis(inscrites.stream().map(ia -> ia.getEtudiant().getId()).toList())
         .stream().collect(Collectors.groupingBy(a -> a.getEtudiant().getId()));
@@ -211,11 +214,11 @@ class DeliberationServiceImpl implements DeliberationService {
             ia.getEtudiant().getNom(), ia.getEtudiant().getPrenom()));
         continue;
       }
-      // Dettes antérieures : lues dans la dernière délibération clôturée (lot 4 de M7)
       DossierEtudiant dossier = new DossierEtudiant(ia,
           pedagogiquesPar.getOrDefault(ia.getId(), List.of()),
           notesPar.getOrDefault(ia.getId(), List.of()),
-          acquisPar.getOrDefault(ia.getEtudiant().getId(), List.of()), List.of(), Map.of());
+          acquisPar.getOrDefault(ia.getEtudiant().getId(), List.of()),
+          dettesPar.getOrDefault(ia.getEtudiant().getId(), List.of()), Map.of());
       SituationCalculee calculee = d.calcul().calculer(dossier, regle.get(), reglages);
       parEtat.merge(calculee.proposition().getEtatPropose(), 1, Integer::sum);
       if (calculee.situation().estIncomplete()) {
