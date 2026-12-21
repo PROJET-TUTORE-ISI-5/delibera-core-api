@@ -14,7 +14,16 @@ public record RapportPreDeliberation(
     @Schema(description = "Étudiants qu'aucune règle figée ne couvre : dossiers bloqués, sans "
         + "situation") List<EtudiantSansRegle> sansRegle,
     @Schema(description = "Paramètres et règles figés par ce lancement (le premier)")
-        boolean figee) {
+        boolean figee,
+    @Schema(description = "Reprises (motif DETTE) rattachées à leur dette par ce lancement")
+        int reprisesRattachees,
+    @Schema(description = "Reprises sans dette connue (dette d'avant Delibera, ou délibération "
+        + "antérieure pas encore clôturée) : calculées, sans lien à une dette")
+        List<RepriseSansDette> reprisesSansDette) {
+
+  /** Reprise d'un EC sans dette connue. */
+  public record RepriseSansDette(Long inscriptionAnnuelleId, String matricule, String nom,
+      String prenom, String ec) {}
 
   /** Étudiant sans règle applicable. */
   public record EtudiantSansRegle(Long inscriptionAnnuelleId, String matricule, String nom,

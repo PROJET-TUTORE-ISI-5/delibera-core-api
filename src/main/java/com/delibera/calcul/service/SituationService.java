@@ -5,7 +5,9 @@ import com.delibera.calcul.domaine.PropositionDecision;
 import com.delibera.calcul.domaine.SituationAcademique;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Enregistrement et lecture des situations calculées (décision 0014). Appelé par M7 seul, qui
@@ -55,4 +57,11 @@ public interface SituationService {
    * antérieures, lues dans les délibérations clôturées des années précédentes).
    */
   List<Dette> dettesEnVigueur(Collection<Long> deliberationIds, Collection<Long> etudiantIds);
+
+  /**
+   * Délibérations, parmi celles-ci, où chacun de ces étudiants a une situation en vigueur
+   * (étudiant → délibérations).
+   */
+  Map<Long, Set<Long>> deliberationsDesEtudiants(Collection<Long> deliberationIds,
+      Collection<Long> etudiantIds);
 }

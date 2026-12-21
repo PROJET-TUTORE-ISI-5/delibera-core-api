@@ -55,6 +55,7 @@ class TraitementInscriptionsPedagogiquesTest {
   private final List<MaquetteUE> maquettes = new ArrayList<>(List.of(ref.maquetteInfo));
   private InscriptionPedagogiqueRepository inscriptions;
   private ControleAccesService acces;
+  private DettesOuvertes dettes;
   private TraitementInscriptionsPedagogiques traitement;
 
   @BeforeEach
@@ -63,12 +64,13 @@ class TraitementInscriptionsPedagogiquesTest {
     InscriptionAnnuelleRepository annuelles = mock(InscriptionAnnuelleRepository.class);
     inscriptions = mock(InscriptionPedagogiqueRepository.class);
     acces = mock(ControleAccesService.class);
+    dettes = mock(DettesOuvertes.class);
     when(referentiel.maquettes(ANNEE)).thenReturn(maquettes);
     when(annuelles.deMatricules(eq(ANNEE), anyCollection()))
         .thenReturn(List.of(alice, bruno, chloe));
     when(inscriptions.couples(anyCollection())).thenReturn(List.of());
     traitement = new TraitementInscriptionsPedagogiques(referentiel, annuelles, inscriptions,
-        acces);
+        acces, dettes);
   }
 
   @Test
@@ -94,6 +96,31 @@ class TraitementInscriptionsPedagogiquesTest {
             tuple(101L, 92L, MotifInscriptionEC.NORMAL, 7L),
             tuple(102L, 91L, MotifInscriptionEC.DETTE, 7L),
             tuple(103L, 92L, MotifInscriptionEC.DETTE, 7L));
+    // Sans historique dans Delibera : reprises acceptées sans lien (décision 0017)
+    assertThat(enregistrees.getValue()).extracting(InscriptionPedagogique::getDetteId)
+        .containsOnlyNulls();
+  }
+
+  @Test
+  void uneRepriseEstRattacheeASaDetteEtRefuseeSiLHistoriqueNeLaConnaitPas() {
+    // Bruno doit EC-ALGO1 (dette 900) ; Chloé a un historique sans dette sur EC-PROG1
+    when(dettes.ouvertes(eq(ref.annee.getDateDebut()), anyCollection())).thenReturn(Map.of(
+        202L, new DettesOuvertes.DettesEtudiant(Map.of(ref.ecAlgo.getId(), 900L)),
+        203L, new DettesOuvertes.DettesEtudiant(Map.of())));
+
+    assertThat(traitement.controler(ANNEE, List.of(
+            ligne(2, "ETU-0002", "EC-ALGO1", "DETTE"),
+            ligne(3, "ETU-0003", "EC-PROG1", "DETTE"))))
+        .extracting(AnomalieVue::ligne, AnomalieVue::colonne, AnomalieVue::code)
+        .containsExactly(tuple(3, "code_ec", CodesAnomalie.DETTE_INCONNUE));
+
+    traitement.enregistrer(7L, ANNEE, List.of(ligne(2, "ETU-0002", "EC-ALGO1", "DETTE")));
+    @SuppressWarnings("unchecked")
+    ArgumentCaptor<List<InscriptionPedagogique>> enregistrees =
+        ArgumentCaptor.forClass(List.class);
+    verify(inscriptions).saveAll(enregistrees.capture());
+    assertThat(enregistrees.getValue()).extracting(InscriptionPedagogique::getDetteId)
+        .containsExactly(900L);
   }
 
   @Test
@@ -165,7 +192,7 @@ class TraitementInscriptionsPedagogiquesTest {
 
   private InscriptionAnnuelle inscription(Long id, String matricule, Niveau niveau,
       Filiere filiere) {
-    Etudiant etudiant = new Etudiant(matricule, "Test", "Fictif", null);
+    Etudiant etudiant = avecId(new Etudiant(matricule, "Test", "Fictif", null), id + 100);
     return avecId(new InscriptionAnnuelle(etudiant, ref.annee,
         new Placement(niveau, filiere, null, null), StatutInscription.NOUVEAU, null, null), id);
   }
