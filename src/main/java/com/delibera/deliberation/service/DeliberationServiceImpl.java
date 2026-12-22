@@ -18,6 +18,7 @@ import com.delibera.deliberation.domaine.MembreJury;
 import com.delibera.deliberation.domaine.StatutDeliberation;
 import com.delibera.deliberation.repository.DecisionJuryRepository;
 import com.delibera.deliberation.repository.DeliberationRepository;
+import com.delibera.deliberation.repository.ReclamationRepository;
 import com.delibera.deliberation.repository.RelevementNoteRepository;
 import com.delibera.deliberation.service.RapportPreDeliberation.EtudiantSansRegle;
 import com.delibera.deliberation.service.RapportPreDeliberation.RepriseSansDette;
@@ -72,7 +73,7 @@ class DeliberationServiceImpl implements DeliberationService {
       ResolutionService resolution, InscriptionService inscriptions, CalculSituations calcul,
       SituationService situations, ControleAccesService acces, AuditService audit,
       ComptesJury comptes, DesignationsJury designations, DecisionJuryRepository decisions,
-      RelevementNoteRepository relevements) {}
+      RelevementNoteRepository relevements, ReclamationRepository reclamations) {}
 
   private final Dependances d;
   private final Clock horloge;
@@ -82,9 +83,9 @@ class DeliberationServiceImpl implements DeliberationService {
       ResolutionService resolution, InscriptionService inscriptions, CalculSituations calcul,
       SituationService situations, ControleAccesService acces, AuditService audit,
       ComptesJury comptes, DesignationsJury designations, DecisionJuryRepository decisions,
-      RelevementNoteRepository relevements) {
+      RelevementNoteRepository relevements, ReclamationRepository reclamations) {
     this(new Dependances(deliberations, referentiel, resolution, inscriptions, calcul,
-        situations, acces, audit, comptes, designations, decisions, relevements),
+        situations, acces, audit, comptes, designations, decisions, relevements, reclamations),
         Clock.systemUTC());
   }
 
@@ -288,7 +289,7 @@ class DeliberationServiceImpl implements DeliberationService {
         .toList();
     Map<Long, CompteJury> comptes = comptesDuJury(visibles.stream()
         .flatMap(x -> x.getJury().stream()).map(MembreJury::getUtilisateurId).toList());
-    return visibles.stream().map(x -> DeliberationVue.de(x, false, comptes)).toList();
+    return visibles.stream().map(x -> DeliberationVue.de(x, false, comptes, null)).toList();
   }
 
   @Override
@@ -344,7 +345,11 @@ class DeliberationServiceImpl implements DeliberationService {
 
   private DeliberationVue vue(Deliberation deliberation, boolean avecRegles) {
     return DeliberationVue.de(deliberation, avecRegles, comptesDuJury(deliberation.getJury()
-        .stream().map(MembreJury::getUtilisateurId).toList()));
+        .stream().map(MembreJury::getUtilisateurId).toList()),
+        deliberation.getDateReouverture() == null ? null : d.reclamations()
+            .findFirstByDeliberationIdAndDateReouvertureIsNotNullOrderByDateReouvertureDescIdDesc(
+                deliberation.getId())
+            .orElse(null));
   }
 
   private Map<Long, CompteJury> comptesDuJury(List<Long> utilisateurIds) {

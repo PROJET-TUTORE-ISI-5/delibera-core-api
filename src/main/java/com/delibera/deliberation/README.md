@@ -20,7 +20,7 @@ Spécification : [`SPEC.md`](SPEC.md). Décisions : [`0017`](../../../../../../d
 | --- | --- | --- |
 | GET | `/api/v1/deliberations?anneeId=&niveauId=&statut=` | Compte d'école (403 pour la plateforme) ; seules celles où l'utilisateur a `DOSSIER_CONSULTER` (rôle sur le niveau, ou membre du jury) sont listées |
 | POST | `/api/v1/deliberations` (année, niveau) | `PREDELIB_LANCER` sur le niveau |
-| GET | `/api/v1/deliberations/{id}` (avec le jury) | `DOSSIER_CONSULTER` sur le niveau, ou membre du jury |
+| GET | `/api/v1/deliberations/{id}` (avec le jury ; conditions des règles figées, délai et fin du délai de réclamation, dernière réouverture : décision 0033) | `DOSSIER_CONSULTER` sur le niveau, ou membre du jury |
 | PUT | `/api/v1/deliberations/{id}/jury` (président, membres) | `JURY_CONSTITUER` sur le niveau |
 | POST | `/api/v1/deliberations/{id}/seance` | Président du jury (`DELIB_VALIDER`) ou `PREDELIB_LANCER` sur le niveau |
 | POST | `/api/v1/deliberations/{id}/pre-deliberation` | `PREDELIB_LANCER` sur le niveau |
@@ -89,6 +89,7 @@ Migrations `V21__creer_table_deliberation.sql`, `V22__creer_table_membre_jury.sq
 - `DeliberationIntegrationTest` (lot 5) : réclamation sur un EC, réouverture refusée sans demande et au membre, autorisée par le président ; acceptation refusée avant la nouvelle clôture ; notes corrigées puis recalcul (Bruno `ADMIS`, Alice à délibérer puis ajournée) ; nouvelle clôture (1 acquis ajouté, 1 retiré) ; réclamation acceptée, PV avec la réouverture ; réclamation refusée avant publication, close `HORS_DELAI` après le délai, 403 sans `RECLAMATION_TRAITER`.
 - `DeliberationIntegrationTest` (dettes, décision 0024) : la dette remboursée l'an dernier ne revient pas de l'année d'avant ; la pré-délibération rattache une reprise à sa dette (validée, la dette n'est plus reportée) et signale une reprise sans historique.
 - `DeliberationIntegrationTest` (`/moi`) : le président et le membre voient leur jury (qualité, année, niveau, statut), le gestionnaire aucun.
+- `DeliberationIntegrationTest` (repères, décision 0033) : conditions de la règle figée (seuil 7, seuil limite 4) et délai de 15 jours après la pré-délibération ; fin du délai à la publication + 15 jours ; délibération rouverte avec le numéro, le matricule et le motif de sa réclamation.
 - `DeliberationIntegrationTest` (rattrapage, décision 0032) : rien d'attendu avant la pré-délibération ; puis la seule note attendue (EC non acquis en session normale) ; 403 sans permission et en saisie pour le consultant ; note hors 0 à 20 refusée sans rien enregistrer ; note sur un EC acquis signalée, confirmée puis exclue (journal) ; confirmation refusée pour une note non signalée ; la pré-délibération relancée retient la note (`ADMIS_APRES_RATTRAPAGE`) ; saisie refusée une fois la séance ouverte (`RATTRAPAGE_CLOS`).
 - `ControleAccesServiceImplTest` (M1) : droits de jury limités à la délibération, panne du journal.
 
