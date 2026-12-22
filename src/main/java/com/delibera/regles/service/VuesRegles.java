@@ -80,7 +80,7 @@ public final class VuesRegles {
       @Schema(description = "Niveau visé par DETTE_NIVEAU") Reference niveau,
       @Schema(description = "UE visée par UE_VALIDEE") Reference ue) {
 
-    static ConditionVue de(ConditionRegle c) {
+    public static ConditionVue de(ConditionRegle c) {
       return new ConditionVue(c.getId(), c.getOrdre(), c.getVariable(), c.getOperateur(),
           c.getValeur(), c.isDerogeable(), c.getSeuilLimite(), Reference.de(c.getNiveau()),
           Reference.de(c.getUe()));

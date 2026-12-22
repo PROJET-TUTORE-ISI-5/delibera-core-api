@@ -314,6 +314,12 @@ class DeliberationIntegrationTest {
         .andExpect(jsonPath("$.statut").value("PRE_DELIBEREE"))
         .andExpect(jsonPath("$.parametres.version").value(1))
         .andExpect(jsonPath("$.regles[*].code", contains("ING1-TC")))
+        .andExpect(jsonPath("$.regles[0].conditions[0].variable").value("CREDITS_ANNUELS"))
+        .andExpect(jsonPath("$.regles[0].conditions[0].valeur").value(7))
+        .andExpect(jsonPath("$.regles[0].conditions[0].seuilLimite").value(4))
+        .andExpect(jsonPath("$.delaiReclamationJours").value(15))
+        .andExpect(jsonPath("$.finDelaiReclamation").doesNotExist())
+        .andExpect(jsonPath("$.reouverture").doesNotExist())
         .andExpect(jsonPath("$.datePreDeliberation").isNotEmpty());
     mockMvc.perform(get("/api/v1/deliberations/" + id + "/situations").with(jeton(consultant))
             .param("etat", "A_DELIBERER"))
@@ -699,9 +705,13 @@ class DeliberationIntegrationTest {
         .andExpect(jsonPath("$.decisions[0].motif").value("Résultats insuffisants"))
         .andExpect(jsonPath("$.datePublication").doesNotExist());
 
-    publier(seance.id(), scolarite)
+    JsonNode publiee = lireJson(publier(seance.id(), scolarite)
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.datePublication").isNotEmpty());
+        .andExpect(jsonPath("$.datePublication").isNotEmpty()));
+    // Fin du délai : publication + 15 jours (décision 0033)
+    mockMvc.perform(get("/api/v1/deliberations/" + seance.id()).with(jeton(consultant)))
+        .andExpect(jsonPath("$.finDelaiReclamation").value(LocalDate
+            .parse(publiee.get("datePublication").asText()).plusDays(15).toString()));
     publier(seance.id(), scolarite)
         .andExpect(status().isUnprocessableEntity())
         .andExpect(jsonPath("$.code").value("TRANSITION_INTERDITE"));
@@ -879,6 +889,13 @@ class DeliberationIntegrationTest {
     rouvrir(seance.id(), seance.president(), reclamationId)
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.dateReouverture").isNotEmpty());
+    // La délibération rouverte nomme sa réclamation (décision 0033)
+    mockMvc.perform(get("/api/v1/deliberations/" + seance.id()).with(jeton(consultant)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.statut").value("ROUVERTE"))
+        .andExpect(jsonPath("$.reouverture.numero").value("REC-2026-2027-0001"))
+        .andExpect(jsonPath("$.reouverture.matricule").value("ETU-0002"))
+        .andExpect(jsonPath("$.reouverture.motif").isNotEmpty());
     cloturerReclamation(reclamationId, scolarite, "ACCEPTEE")
         .andExpect(status().isUnprocessableEntity());
 
