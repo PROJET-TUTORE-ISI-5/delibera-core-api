@@ -114,11 +114,11 @@ public interface DocumentService {
 }
 ```
 
-Implémenté (`DocumentService`) : `genererPV`, `procesVerbaux`, `fichierPV`, `signerPV`, `listes(deliberationId, etat, format)`, `releve(situationId, version)`, `statistiques(anneeId, niveauId, filiereId)`, `exporterStatistiques(anneeId, niveauId, filiereId)`. Les PV et les listes sont des fichiers (`FichierDocument`), non des entités `Document`.
+Implémenté (`DocumentService`) : `genererPV`, `procesVerbaux`, `fichierPV`, `signerPV`, `listes(deliberationId, etat, format)`, `releve(situationId, version)`, `statistiques(anneeId, niveauId, filiereId)`, `statistiquesRattrapage(…)` et `statistiquesJury(…)` (décision 0031), `exporterStatistiques(anneeId, niveauId, filiereId)`. Les PV et les listes sont des fichiers (`FichierDocument`), non des entités `Document`.
 
 ## 8. API REST
 
-Routes validées avec les décisions 0025 (PV), 0026 (listes), 0027 (relevé) et 0028 (statistiques).
+Routes validées avec les décisions 0025 (PV), 0026 (listes), 0027 (relevé), 0028 (statistiques) et 0031 (onglets « UE et rattrapage » et « Décisions du jury »).
 
 | Verbe | Route | Permission |
 | --- | --- | --- |
@@ -129,6 +129,8 @@ Routes validées avec les décisions 0025 (PV), 0026 (listes), 0027 (relevé) et
 | GET | `/api/v1/deliberations/{id}/listes?etat=&format=pdf\|xlsx` | `PV_GENERER` |
 | GET | `/api/v1/situations/{id}/releve?version=` (PDF ; sans `version`, celle en vigueur) | `DOSSIER_CONSULTER` (ou membre du jury) |
 | GET | `/api/v1/statistiques?anneeId=&niveauId=&filiereId=` | `STATS_CONSULTER` |
+| GET | `/api/v1/statistiques/rattrapage?anneeId=&niveauId=&filiereId=` | `STATS_CONSULTER` (décision 0031) |
+| GET | `/api/v1/statistiques/jury?anneeId=&niveauId=&filiereId=` | `STATS_CONSULTER` (décision 0031) |
 | GET | `/api/v1/statistiques/export?anneeId=&niveauId=&filiereId=` (XLSX) | `STATS_CONSULTER` ; feuille « Décisions du jury » seulement avec `DOSSIER_CONSULTER` |
 
 ## 9. Dépendances

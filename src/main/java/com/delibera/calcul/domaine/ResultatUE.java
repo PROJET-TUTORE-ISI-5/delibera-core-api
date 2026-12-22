@@ -54,6 +54,14 @@ public class ResultatUE extends EntiteEcole {
   @Column(name = "credits_acquis", nullable = false, updatable = false)
   private int creditsAcquis;
 
+  /** UE validée sans les notes de rattrapage (décision 0031) ; nul avant V26. */
+  @Column(name = "valide_session_normale", updatable = false)
+  private Boolean valideSessionNormale;
+
+  /** Un EC de l'UE a une note de rattrapage retenue (décision 0031) ; nul avant V26. */
+  @Column(name = "presentee_rattrapage", updatable = false)
+  private Boolean presenteeRattrapage;
+
   /** Réservé à JPA. */
   protected ResultatUE() {}
 
@@ -92,6 +100,11 @@ public class ResultatUE extends EntiteEcole {
       poids = poids.add(coefficient);
     }
     return poids.signum() == 0 ? null : Arrondi.final2(Arrondi.diviser(somme, poids));
+  }
+
+  void retenirSessionNormale(boolean valideSessionNormale, boolean presenteeRattrapage) {
+    this.valideSessionNormale = valideSessionNormale;
+    this.presenteeRattrapage = presenteeRattrapage;
   }
 
   void rattacherA(SituationAcademique situation) {
@@ -133,5 +146,13 @@ public class ResultatUE extends EntiteEcole {
 
   public int getCreditsAcquis() {
     return creditsAcquis;
+  }
+
+  public Boolean getValideSessionNormale() {
+    return valideSessionNormale;
+  }
+
+  public Boolean getPresenteeRattrapage() {
+    return presenteeRattrapage;
   }
 }

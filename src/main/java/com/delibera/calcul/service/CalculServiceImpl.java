@@ -93,6 +93,23 @@ class CalculServiceImpl implements CalculService {
   }
 
   @Override
+  public void completerSessionNormale(SituationAcademique s, DossierEtudiant dossier,
+      Reglages p) {
+    Set<Long> auRattrapage = new HashSet<>();
+    for (InscriptionPedagogique ip : dossier.pedagogiques()) {
+      boolean rattrapage = dossier.notesDe(ip).stream()
+          .anyMatch(n -> nature(n) == NatureEvaluation.RAT
+              && !valeurPourCalcul(n, p).estDispense());
+      if (rattrapage) {
+        auRattrapage.add(ip.getEnseignement().getMaquetteUE().getId());
+      }
+    }
+    // Sans note de rattrapage retenue, la session normale donne la même situation
+    s.retenirSessionNormale(auRattrapage.isEmpty() ? s : calculerSituation(dossier, p, false),
+        auRattrapage);
+  }
+
+  @Override
   public ResultatEC calculerNoteEC(InscriptionPedagogique ip, List<Note> notes,
       BigDecimal noteRelevee, Reglages p, boolean avecRattrapage) {
     Optional<Valeur> rat = Optional.empty();

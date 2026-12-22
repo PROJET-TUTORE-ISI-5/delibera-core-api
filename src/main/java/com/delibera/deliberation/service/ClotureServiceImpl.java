@@ -23,6 +23,7 @@ import com.delibera.importation.domaine.InscriptionAnnuelle;
 import com.delibera.importation.service.InscriptionService;
 import com.delibera.regles.domaine.ConditionRegle;
 import com.delibera.regles.domaine.ReglePassage;
+import com.delibera.regles.domaine.VariableRegle;
 import com.delibera.securite.domaine.Cible;
 import com.delibera.securite.service.ComptesJury;
 import com.delibera.securite.service.ControleAccesService;
@@ -152,17 +153,28 @@ class ClotureServiceImpl implements ClotureService {
 
   @Override
   public List<ResultatsDeliberation> resultats(Long anneeId, Long niveauId) {
+    List<Deliberation> figees = d.deliberations().filtrer(anneeId, niveauId, null).stream()
+        .filter(Deliberation::estFigee).toList();
+    Map<Long, String> presidents = new HashMap<>();
+    List<Long> presidentIds = figees.stream().flatMap(x -> x.getJury().stream())
+        .filter(MembreJury::estPresident).map(MembreJury::getUtilisateurId).distinct().toList();
+    if (!presidentIds.isEmpty()) {
+      d.comptes().comptes(presidentIds).forEach((id, c) -> presidents.put(id, c.nomComplet()));
+    }
     List<ResultatsDeliberation> resultats = new ArrayList<>();
-    for (Deliberation deliberation : d.deliberations().filtrer(anneeId, niveauId, null)) {
-      if (!deliberation.estFigee()) {
-        continue;
-      }
+    for (Deliberation deliberation : figees) {
       List<SituationAcademique> situations = d.situations().enVigueur(deliberation.getId());
       Map<Long, DecisionJury> decisions = decisions(situations);
+      Map<Long, Long> relevements = d.relevements().deLaDeliberation(deliberation.getId())
+          .stream().collect(Collectors.groupingBy(r -> r.getInscriptionPedagogique()
+              .getInscriptionAnnuelle().getId(), Collectors.counting()));
+      String president = deliberation.getJury().stream().filter(MembreJury::estPresident)
+          .findFirst().map(m -> presidents.get(m.getUtilisateurId())).orElse(null);
       resultats.add(new ResultatsDeliberation(deliberation.getId(),
           deliberation.getNiveau().getCycle().getId(), deliberation.getNiveau().getId(),
           deliberation.getAnnee().getCode(), deliberation.getNiveau().getCode(),
-          deliberation.getNiveau().getLibelle(), deliberation.getStatut(),
+          deliberation.getNiveau().getLibelle(), deliberation.getStatut(), president,
+          deliberation.getDateCloture(), seuils(deliberation),
           situations.stream().map(s -> {
             InscriptionAnnuelle ia = s.getInscriptionAnnuelle();
             PropositionDecision p = s.getProposition();
@@ -172,10 +184,25 @@ class ClotureServiceImpl implements ClotureService {
                 ia.getFiliere() == null ? null : ia.getFiliere().getId(),
                 ia.getFiliere() == null ? null : ia.getFiliere().getCode(),
                 p.getEtatPropose(), decision == null ? p.getEtatPropose() : decision.getEtat(),
-                decision != null, decision == null ? null : decision.getMotif());
+                decision != null, decision == null ? null : decision.getMotif(),
+                s.getCreditsAnnuels(), s.getCreditsAnnuelsSessionNormale(),
+                relevements.getOrDefault(ia.getId(), 0L).intValue(),
+                s.getResultatsUE().stream().map(r -> new ResultatsDeliberation.Ue(
+                    r.getMaquetteUE().getId(), r.getMaquetteUE().getUe().getCodeUE(),
+                    r.getMaquetteUE().getUe().getLibelle(),
+                    r.getMaquetteUE().getNiveau().getCode(), r.getCredits(), r.isValide(),
+                    r.getValideSessionNormale(), r.getPresenteeRattrapage())).toList());
           }).toList()));
     }
     return resultats;
+  }
+
+  /** Seuils des conditions sur les crédits annuels des règles figées, sans doublon (0031). */
+  private static List<ResultatsDeliberation.Seuil> seuils(Deliberation deliberation) {
+    return deliberation.getRegles().stream().flatMap(r -> r.getConditions().stream())
+        .filter(c -> c.getVariable() == VariableRegle.CREDITS_ANNUELS)
+        .map(c -> new ResultatsDeliberation.Seuil(c.getValeur(), c.getSeuilLimite()))
+        .distinct().toList();
   }
 
   // --- Lecture ---

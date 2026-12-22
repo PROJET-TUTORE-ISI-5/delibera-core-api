@@ -289,6 +289,17 @@ class DocumentServiceImpl implements DocumentService {
   }
 
   @Override
+  public StatistiquesRattrapage statistiquesRattrapage(Long anneeId, Long niveauId,
+      Long filiereId) {
+    return CalculStatistiquesRattrapage.calculer(accessibles(anneeId, niveauId), filiereId);
+  }
+
+  @Override
+  public StatistiquesJury statistiquesJury(Long anneeId, Long niveauId, Long filiereId) {
+    return CalculStatistiquesJury.calculer(accessibles(anneeId, niveauId), filiereId);
+  }
+
+  @Override
   @Transactional
   public FichierDocument exporterStatistiques(Long anneeId, Long niveauId, Long filiereId) {
     List<ResultatsDeliberation> deliberations = accessibles(anneeId, niveauId);

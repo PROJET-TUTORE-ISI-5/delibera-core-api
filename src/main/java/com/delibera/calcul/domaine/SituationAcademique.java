@@ -81,6 +81,10 @@ public class SituationAcademique extends EntiteEcole {
   @Column(name = "date_calcul", updatable = false)
   private LocalDateTime dateCalcul;
 
+  /** Crédits annuels sans les notes de rattrapage (décision 0031) ; nuls avant V26. */
+  @Column(name = "credits_annuels_session_normale", updatable = false)
+  private Integer creditsAnnuelsSessionNormale;
+
   /** Réservé à JPA. */
   protected SituationAcademique() {}
 
@@ -126,6 +130,27 @@ public class SituationAcademique extends EntiteEcole {
     if (precedente != null) {
       precedente.enVigueur = false;
     }
+  }
+
+  /**
+   * Retient ce que la situation aurait été sans les notes de rattrapage, pour les statistiques
+   * (décision 0031) : crédits annuels et UE validées en session normale.
+   *
+   * @param sessionNormale la même situation calculée sans les notes de rattrapage
+   * @param maquettesAuRattrapage UE (maquettes) dont un EC a une note de rattrapage retenue
+   */
+  public void retenirSessionNormale(SituationAcademique sessionNormale,
+      Set<Long> maquettesAuRattrapage) {
+    if (deliberationId != null) {
+      throw new IllegalStateException("Situation déjà enregistrée.");
+    }
+    Map<Long, Boolean> validees = new HashMap<>();
+    sessionNormale.resultatsUE.forEach(r -> validees.put(r.getMaquetteUE().getId(),
+        r.isValide()));
+    this.creditsAnnuelsSessionNormale = sessionNormale.creditsAnnuels;
+    resultatsUE.forEach(r -> r.retenirSessionNormale(
+        validees.getOrDefault(r.getMaquetteUE().getId(), false),
+        maquettesAuRattrapage.contains(r.getMaquetteUE().getId())));
   }
 
   /** Valeurs auxquelles s'applique une règle de passage (M4). */
@@ -201,5 +226,10 @@ public class SituationAcademique extends EntiteEcole {
 
   public BigDecimal getMoyenne() {
     return moyenne;
+  }
+
+  /** Crédits annuels sans les notes de rattrapage ; nuls si calculée avant la décision 0031. */
+  public Integer getCreditsAnnuelsSessionNormale() {
+    return creditsAnnuelsSessionNormale;
   }
 }

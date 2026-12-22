@@ -251,6 +251,41 @@ class CalculServiceImplTest {
     assertThat(s.getMoyenne()).isNull();
   }
 
+  @Test
+  void laSituationRetientCeQuElleAuraitEteSansLeRattrapage() {
+    // EC-ALGO1 à 12 ; EC-PROG1 à 6 en SN puis 14 au rattrapage
+    InscriptionAnnuelle ia = inscription(ref.ing1);
+    InscriptionPedagogique ipAlgo = ip(ia, algo, MotifInscriptionEC.NORMAL);
+    InscriptionPedagogique ipProg = ip(ia, prog, MotifInscriptionEC.NORMAL);
+    DossierEtudiant dossier = new DossierEtudiant(ia, List.of(ipAlgo, ipProg),
+        List.of(note(ipAlgo, "CC", "12"), note(ipAlgo, "SN", "12"), note(ipProg, "SN", "6"),
+            note(ipProg, "Rattrapage", "14")), List.of(), List.of(), Map.of());
+    SituationAcademique s = calcul.calculerSituation(dossier, reglages(), true);
+
+    calcul.completerSessionNormale(s, dossier, reglages());
+
+    // Avec le rattrapage : UE validée (12,86), 7 crédits ; sans : 9,43, EC-ALGO1 capitalisé
+    assertThat(s.getCreditsAnnuels()).isEqualTo(7);
+    assertThat(s.getCreditsAnnuelsSessionNormale()).isEqualTo(4);
+    ResultatUE ue = s.getResultatsUE().getFirst();
+    assertThat(ue.isValide()).isTrue();
+    assertThat(ue.getValideSessionNormale()).isFalse();
+    assertThat(ue.getPresenteeRattrapage()).isTrue();
+  }
+
+  @Test
+  void sansNoteDeRattrapageLaSessionNormaleDonneLaMemeSituation() {
+    SituationAcademique s = situation(inscription(ref.ing1), "12", "11");
+    InscriptionAnnuelle ia = s.getInscriptionAnnuelle();
+
+    calcul.completerSessionNormale(s, new DossierEtudiant(ia, List.of(), List.of(), List.of(),
+        List.of(), Map.of()), reglages());
+
+    assertThat(s.getCreditsAnnuelsSessionNormale()).isEqualTo(s.getCreditsAnnuels());
+    assertThat(s.getResultatsUE().getFirst().getValideSessionNormale()).isTrue();
+    assertThat(s.getResultatsUE().getFirst().getPresenteeRattrapage()).isFalse();
+  }
+
   // --- Données fictives ---
 
   private SituationAcademique situation(InscriptionAnnuelle ia, String noteAlgo,
