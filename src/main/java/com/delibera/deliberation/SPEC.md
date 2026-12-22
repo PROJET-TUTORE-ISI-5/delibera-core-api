@@ -304,8 +304,9 @@ public interface ReclamationService {
 
 | Verbe | Route | Permission |
 | --- | --- | --- |
-| GET, POST | `/api/v1/deliberations?statut=&anneeId=&anneeStatut=&cycleId=&niveauId=&presidentId=` | Lecture : `DOSSIER_CONSULTER` ; création : `PREDELIB_LANCER` |
-| GET | `/api/v1/deliberations/{id}` | `DOSSIER_CONSULTER` |
+| GET, POST | `/api/v1/deliberations?statut=&anneeId=&anneeStatut=&cycleId=&niveauId=&presidentId=` | Lecture : `DOSSIER_CONSULTER` ou `JURY_CONSTITUER` (décision 0030) ; création : `PREDELIB_LANCER` |
+| GET | `/api/v1/deliberations/{id}` (jury avec `compteActif`) | `DOSSIER_CONSULTER` ou `JURY_CONSTITUER` (décision 0030) |
+| GET | `/api/v1/deliberations/{id}/comptes-designables` (comptes actifs de l'école) | `JURY_CONSTITUER` (décision 0030) |
 | PUT | `/api/v1/deliberations/{id}/jury` | `JURY_CONSTITUER` |
 | POST | `/api/v1/deliberations/{id}/pre-deliberation` | `PREDELIB_LANCER` |
 | POST | `/api/v1/deliberations/{id}/seance` | Président du jury (`DELIB_VALIDER`) ou `PREDELIB_LANCER` (décision 0019) |

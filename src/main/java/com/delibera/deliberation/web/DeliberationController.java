@@ -6,6 +6,7 @@ import static com.delibera.deliberation.web.DocumentationDeliberation.TAG_DESCRI
 
 import com.delibera.calcul.domaine.EtatDecision;
 import com.delibera.deliberation.domaine.StatutDeliberation;
+import com.delibera.deliberation.service.CompteDesignable;
 import com.delibera.deliberation.service.DeliberationService;
 import com.delibera.deliberation.service.DeliberationVue;
 import com.delibera.deliberation.service.RapportPreDeliberation;
@@ -47,7 +48,8 @@ class DeliberationController {
   @Operation(
       summary = "Lister les délibérations",
       description = "Délibérations de l'école que l'utilisateur peut consulter "
-          + "(DOSSIER_CONSULTER sur leur niveau, par un rôle ou comme membre de leur jury), "
+          + "(DOSSIER_CONSULTER sur leur niveau, par un rôle ou comme membre de leur jury, ou "
+          + "JURY_CONSTITUER sur leur niveau, décision 0030), "
           + "l'année la plus récente d'abord, puis par niveau. Filtres facultatifs.")
   @ApiResponse(responseCode = "200", description = "Délibérations")
   @ApiResponse(responseCode = "401", description = "Jeton absent, invalide ou expiré",
@@ -102,8 +104,9 @@ class DeliberationController {
 
   @Operation(
       summary = "Lire une délibération",
-      description = "Statut, dates et versions figées des paramètres et des règles. "
-          + "Permission : DOSSIER_CONSULTER sur le niveau (A8).")
+      description = "Statut, dates, jury et versions figées des paramètres et des règles. "
+          + "Permission : DOSSIER_CONSULTER ou JURY_CONSTITUER sur le niveau (A8, décision "
+          + "0030).")
   @ApiResponse(responseCode = "200", description = "Délibération",
       content = @Content(schema = @Schema(implementation = DeliberationVue.class)))
   @ApiResponse(responseCode = "401", description = "Jeton absent, invalide ou expiré",
@@ -121,6 +124,29 @@ class DeliberationController {
       @Parameter(description = "Identifiant de la délibération", example = "7")
           @PathVariable Long deliberationId) {
     return service.lire(deliberationId);
+  }
+
+  @Operation(
+      summary = "Comptes désignables dans le jury",
+      description = "CU17. Comptes actifs de l'école, par nom puis prénom, pour composer le "
+          + "jury de cette délibération : identifiant, nom complet, adresse. Permission : "
+          + "JURY_CONSTITUER sur le niveau (A8), sans UTILISATEUR_GERER (décision 0030).")
+  @ApiResponse(responseCode = "200", description = "Comptes actifs de l'école")
+  @ApiResponse(responseCode = "401", description = "Jeton absent, invalide ou expiré",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "403", description = "Permission absente, ou niveau hors du "
+          + "périmètre",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "404", description = "RESSOURCE_INTROUVABLE",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @GetMapping("/{deliberationId}/comptes-designables")
+  List<CompteDesignable> comptesDesignables(
+      @Parameter(description = "Identifiant de la délibération", example = "7")
+          @PathVariable Long deliberationId) {
+    return service.comptesDesignables(deliberationId);
   }
 
   @Operation(

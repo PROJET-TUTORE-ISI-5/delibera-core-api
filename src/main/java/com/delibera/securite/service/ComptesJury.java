@@ -1,6 +1,7 @@
 package com.delibera.securite.service;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -20,6 +21,9 @@ public interface ComptesJury {
 
   /** Comptes de l'école courante parmi ces identifiants ; un compte inconnu est absent. */
   Map<Long, CompteJury> comptes(Collection<Long> utilisateurIds);
+
+  /** Comptes actifs de l'école courante, par nom puis prénom (décision 0030). */
+  List<CompteJury> actifs();
 
   /** Adresse d'une page du client, par exemple {@code /deliberations/7}. */
   String lienClient(String chemin);
