@@ -6,6 +6,8 @@ import static com.delibera.documents.web.ProcesVerbalController.XLSX;
 import com.delibera.documents.service.DocumentService;
 import com.delibera.documents.service.FichierDocument;
 import com.delibera.documents.service.Statistiques;
+import com.delibera.documents.service.StatistiquesJury;
+import com.delibera.documents.service.StatistiquesRattrapage;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -23,7 +25,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Statistiques des délibérations (CU10, décision 0028). */
+/** Statistiques des délibérations (CU10, décisions 0028 et 0031). */
 @RestController
 @RequestMapping("/api/v1/statistiques")
 @Tag(name = ProcesVerbalController.TAG, description = ProcesVerbalController.TAG_DESCRIPTION)
@@ -60,6 +62,59 @@ class StatistiquesController {
       @Parameter(description = "Filière", example = "2")
           @RequestParam(required = false) Long filiereId) {
     return service.statistiques(anneeId, niveauId, filiereId);
+  }
+
+  @Operation(
+      summary = "Statistiques UE et rattrapage",
+      description = "CU10, décision 0031. Mêmes délibérations, filtres et "
+          + "permission que GET /statistiques : étudiants au rattrapage, UE présentées et "
+          + "validées, admis grâce au rattrapage, crédits avant et après rattrapage par "
+          + "délibération, taux de validation par UE en session normale et après rattrapage. "
+          + "Les situations calculées avant la décision 0031 n'ont pas d'avant/après.")
+  @ApiResponse(responseCode = "200", description = "Statistiques UE et rattrapage",
+      content = @Content(schema = @Schema(implementation = StatistiquesRattrapage.class)))
+  @ApiResponse(responseCode = "401", description = "Jeton absent, invalide ou expiré",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "403", description = "Aucune délibération du filtre accessible "
+          + "avec STATS_CONSULTER",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @GetMapping("/rattrapage")
+  StatistiquesRattrapage statistiquesRattrapage(
+      @Parameter(description = "Année académique", example = "3")
+          @RequestParam(required = false) Long anneeId,
+      @Parameter(description = "Niveau", example = "5")
+          @RequestParam(required = false) Long niveauId,
+      @Parameter(description = "Filière", example = "2")
+          @RequestParam(required = false) Long filiereId) {
+    return service.statistiquesRattrapage(anneeId, niveauId, filiereId);
+  }
+
+  @Operation(
+      summary = "Statistiques des décisions du jury",
+      description = "CU10, décision 0031. Mêmes délibérations, filtres et "
+          + "permission que GET /statistiques : cas à délibérer et leur issue par "
+          + "délibération, propositions confirmées ou modifiées par le jury, relèvements de "
+          + "note, seuils et cas examinés par délibération. Aucune donnée nominative.")
+  @ApiResponse(responseCode = "200", description = "Statistiques des décisions du jury",
+      content = @Content(schema = @Schema(implementation = StatistiquesJury.class)))
+  @ApiResponse(responseCode = "401", description = "Jeton absent, invalide ou expiré",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "403", description = "Aucune délibération du filtre accessible "
+          + "avec STATS_CONSULTER",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @GetMapping("/jury")
+  StatistiquesJury statistiquesJury(
+      @Parameter(description = "Année académique", example = "3")
+          @RequestParam(required = false) Long anneeId,
+      @Parameter(description = "Niveau", example = "5")
+          @RequestParam(required = false) Long niveauId,
+      @Parameter(description = "Filière", example = "2")
+          @RequestParam(required = false) Long filiereId) {
+    return service.statistiquesJury(anneeId, niveauId, filiereId);
   }
 
   @Operation(

@@ -265,7 +265,7 @@ FONCTION proposer(s, r, d) : PropositionDecision
 FIN
 ```
 
-Le seuil limite est celui de la condition, dans la version de la règle figée par la délibération. Le second calcul, sans les notes de rattrapage, sert seulement à distinguer `ADMIS` de `ADMIS_APRES_RATTRAPAGE` : il n'est pas enregistré.
+Le seuil limite est celui de la condition, dans la version de la règle figée par la délibération. Le second calcul, sans les notes de rattrapage, distingue `ADMIS` de `ADMIS_APRES_RATTRAPAGE`. Depuis la décision 0031, `completerSessionNormale` retient aussi dans la situation enregistrée ses crédits annuels et ses UE validées sans le rattrapage, et les UE présentées au rattrapage, pour les statistiques.
 
 ### A6 – Options de relèvement (`CasCritiquesService.optionsRelevement`)
 
