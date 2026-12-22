@@ -54,7 +54,7 @@ public interface DeliberationService {
 
   /**
    * Délibérations que l'utilisateur peut consulter : DOSSIER_CONSULTER sur leur niveau, par un
-   * rôle ou comme membre de leur jury.
+   * rôle ou comme membre de leur jury, ou JURY_CONSTITUER sur leur niveau (décision 0030).
    *
    * @throws com.delibera.commun.erreur.AccesRefuseException pour un compte de la plateforme
    *     (BNF13)
@@ -71,9 +71,19 @@ public interface DeliberationService {
   @PreAuthorize("isAuthenticated()")
   PorteeDeliberation portee(Long deliberationId);
 
-  /** Une délibération, avec ses versions figées (DOSSIER_CONSULTER). */
+  /**
+   * Une délibération, avec ses versions figées : DOSSIER_CONSULTER, ou JURY_CONSTITUER pour
+   * composer son jury (décision 0030).
+   */
   @PreAuthorize("isAuthenticated()")
   DeliberationVue lire(Long deliberationId);
+
+  /**
+   * Comptes actifs de l'école, désignables dans le jury de cette délibération (JURY_CONSTITUER
+   * sur son niveau, décision 0030) : sans UTILISATEUR_GERER.
+   */
+  @PreAuthorize("hasAuthority('JURY_CONSTITUER')")
+  List<CompteDesignable> comptesDesignables(Long deliberationId);
 
   /** Situations en vigueur, filtrées par état proposé (DOSSIER_CONSULTER). */
   @PreAuthorize("isAuthenticated()")

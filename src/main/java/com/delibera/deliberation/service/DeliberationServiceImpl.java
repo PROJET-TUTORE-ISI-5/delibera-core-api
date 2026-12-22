@@ -284,11 +284,11 @@ class DeliberationServiceImpl implements DeliberationService {
           + "la plateforme ne les voit pas.");
     }
     List<Deliberation> visibles = d.deliberations().filtrer(anneeId, niveauId, statut).stream()
-        .filter(x -> d.acces().estAutorise(DOSSIER_CONSULTER, cible(x.getNiveau(), x.getId())))
+        .filter(x -> peutLire(cible(x.getNiveau(), x.getId())))
         .toList();
-    Map<Long, String> noms = noms(visibles.stream()
+    Map<Long, CompteJury> comptes = comptesDuJury(visibles.stream()
         .flatMap(x -> x.getJury().stream()).map(MembreJury::getUtilisateurId).toList());
-    return visibles.stream().map(x -> DeliberationVue.de(x, false, noms)).toList();
+    return visibles.stream().map(x -> DeliberationVue.de(x, false, comptes)).toList();
   }
 
   @Override
@@ -305,8 +305,26 @@ class DeliberationServiceImpl implements DeliberationService {
   @Override
   public DeliberationVue lire(Long deliberationId) {
     Deliberation deliberation = charger(deliberationId);
-    d.acces().verifier(DOSSIER_CONSULTER, cible(deliberation.getNiveau(), deliberationId));
+    Cible cible = cible(deliberation.getNiveau(), deliberationId);
+    if (!d.acces().estAutorise(JURY_CONSTITUER, cible)) {
+      d.acces().verifier(DOSSIER_CONSULTER, cible);
+    }
     return vue(deliberation, true);
+  }
+
+  @Override
+  public List<CompteDesignable> comptesDesignables(Long deliberationId) {
+    Deliberation deliberation = charger(deliberationId);
+    d.acces().verifier(JURY_CONSTITUER, cible(deliberation.getNiveau(), deliberationId));
+    return d.comptes().actifs().stream()
+        .map(c -> new CompteDesignable(c.id(), c.nomComplet(), c.email()))
+        .toList();
+  }
+
+  /** Lecture d'une délibération : DOSSIER_CONSULTER, ou JURY_CONSTITUER (décision 0030). */
+  private boolean peutLire(Cible cible) {
+    return d.acces().estAutorise(DOSSIER_CONSULTER, cible)
+        || d.acces().estAutorise(JURY_CONSTITUER, cible);
   }
 
   @Override
@@ -325,17 +343,12 @@ class DeliberationServiceImpl implements DeliberationService {
   }
 
   private DeliberationVue vue(Deliberation deliberation, boolean avecRegles) {
-    return DeliberationVue.de(deliberation, avecRegles, noms(deliberation.getJury().stream()
-        .map(MembreJury::getUtilisateurId).toList()));
+    return DeliberationVue.de(deliberation, avecRegles, comptesDuJury(deliberation.getJury()
+        .stream().map(MembreJury::getUtilisateurId).toList()));
   }
 
-  private Map<Long, String> noms(List<Long> utilisateurIds) {
-    if (utilisateurIds.isEmpty()) {
-      return Map.of();
-    }
-    Map<Long, String> noms = new HashMap<>();
-    d.comptes().comptes(utilisateurIds).forEach((id, c) -> noms.put(id, c.nomComplet()));
-    return noms;
+  private Map<Long, CompteJury> comptesDuJury(List<Long> utilisateurIds) {
+    return utilisateurIds.isEmpty() ? Map.of() : d.comptes().comptes(utilisateurIds);
   }
 
   /** Composition lisible du jury, pour le journal. */

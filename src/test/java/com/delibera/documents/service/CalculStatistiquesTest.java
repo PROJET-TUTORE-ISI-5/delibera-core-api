@@ -19,13 +19,15 @@ import org.junit.jupiter.api.Test;
 class CalculStatistiquesTest {
 
   private static final ResultatsDeliberation ING1 = new ResultatsDeliberation(1L, 10L, 20L,
-      "2026-2027", "ING1", "Ingénieur 1", StatutDeliberation.CLOTUREE, List.of(
+      "2026-2027", "ING1", "Ingénieur 1", StatutDeliberation.CLOTUREE, null, null, List.of(),
+      List.of(
           resultat("ETU-0001", 1L, "GI", EtatDecision.ADMIS, false),
           resultat("ETU-0002", 1L, "GI", EtatDecision.ADMIS_APRES_RATTRAPAGE, true),
           resultat("ETU-0003", 2L, "GC", EtatDecision.AJOURNE, true),
           resultat("ETU-0004", 2L, "GC", EtatDecision.SOUS_CONDITION, false)));
   private static final ResultatsDeliberation ING2 = new ResultatsDeliberation(2L, 10L, 21L,
-      "2026-2027", "ING2", "Ingénieur 2", StatutDeliberation.EN_SEANCE, List.of(
+      "2026-2027", "ING2", "Ingénieur 2", StatutDeliberation.EN_SEANCE, null, null, List.of(),
+      List.of(
           resultat("ETU-0005", 1L, "GI", EtatDecision.ADMIS, false),
           resultat("ETU-0006", 1L, "GI", EtatDecision.A_DELIBERER, false)));
 
@@ -104,6 +106,7 @@ class CalculStatistiquesTest {
   private static ResultatsDeliberation.Resultat resultat(String matricule, Long filiereId,
       String filiere, EtatDecision retenu, boolean jury) {
     return new ResultatsDeliberation.Resultat(matricule, "Exemple", matricule, filiereId,
-        filiere, EtatDecision.ADMIS, retenu, jury, jury ? "Motif " + matricule : null);
+        filiere, EtatDecision.ADMIS, retenu, jury, jury ? "Motif " + matricule : null, 60, 60, 0,
+        List.of());
   }
 }

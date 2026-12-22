@@ -79,6 +79,20 @@ public interface DocumentService {
   Statistiques statistiques(Long anneeId, Long niveauId, Long filiereId);
 
   /**
+   * Statistiques « UE et rattrapage » (décision 0031), sur les mêmes délibérations et avec les
+   * mêmes filtres et le même contrôle d'accès que {@link #statistiques}.
+   */
+  @PreAuthorize("isAuthenticated()")
+  StatistiquesRattrapage statistiquesRattrapage(Long anneeId, Long niveauId, Long filiereId);
+
+  /**
+   * Statistiques « Décisions du jury » (décision 0031), sur les mêmes délibérations et avec les
+   * mêmes filtres et le même contrôle d'accès que {@link #statistiques}.
+   */
+  @PreAuthorize("isAuthenticated()")
+  StatistiquesJury statistiquesJury(Long anneeId, Long niveauId, Long filiereId);
+
+  /**
    * Export XLSX des statistiques (STATS_CONSULTER) ; la feuille nominative « Décisions du jury »
    * ne porte que sur les délibérations où l'utilisateur a aussi DOSSIER_CONSULTER, et n'existe
    * pas s'il n'en a aucune. Journal : STATISTIQUES_EXPORTEES.

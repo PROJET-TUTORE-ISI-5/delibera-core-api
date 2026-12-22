@@ -5,6 +5,7 @@ import com.delibera.securite.config.SecuriteProprietes;
 import com.delibera.securite.domaine.Utilisateur;
 import com.delibera.securite.repository.UtilisateurRepository;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -31,6 +32,17 @@ class ComptesJuryImpl implements ComptesJury {
         .filter(u -> ecole.equals(u.getEcoleId()))
         .map(ComptesJuryImpl::vers)
         .collect(Collectors.toMap(CompteJury::id, Function.identity()));
+  }
+
+  @Override
+  public List<CompteJury> actifs() {
+    return ContexteEcole.ecoleCourante()
+        .filter(e -> e != ContexteEcole.AUCUNE_ECOLE)
+        .map(e -> utilisateurs.findByEcoleIdOrderByNomAscPrenomAsc(e).stream()
+            .filter(Utilisateur::isActif)
+            .map(ComptesJuryImpl::vers)
+            .toList())
+        .orElse(List.of());
   }
 
   @Override

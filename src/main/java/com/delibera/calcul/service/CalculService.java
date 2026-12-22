@@ -26,6 +26,14 @@ public interface CalculService {
       boolean avecRattrapage);
 
   /**
+   * Retient dans la situation, avant son enregistrement, ce qu'elle aurait été sans les notes de
+   * rattrapage (décision 0031) : un second calcul, seulement si une note de rattrapage compte.
+   *
+   * @param s situation calculée avec le rattrapage, pour ce dossier et ces paramètres
+   */
+  void completerSessionNormale(SituationAcademique s, DossierEtudiant dossier, Reglages p);
+
+  /**
    * Note d'un EC (A3).
    *
    * @param notes notes actives de l'inscription pédagogique

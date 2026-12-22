@@ -57,6 +57,7 @@ class CalculSituations {
   /** Situation (A3, A4), proposition (A5) et, pour un dossier à délibérer, A6 et A7. */
   SituationCalculee calculer(DossierEtudiant dossier, ReglePassage regle, Reglages reglages) {
     SituationAcademique s = calcul.calculerSituation(dossier, reglages, true);
+    calcul.completerSessionNormale(s, dossier, reglages);
     PropositionDecision p = moteur.proposer(s, regle, dossier, reglages);
     p.conditionDerogee().ifPresent(c -> p.completer(
         casCritiques.optionsRelevement(s, c, dossier, reglages),
