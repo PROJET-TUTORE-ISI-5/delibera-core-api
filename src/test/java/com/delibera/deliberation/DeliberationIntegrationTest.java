@@ -3,7 +3,10 @@ package com.delibera.deliberation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -322,6 +325,61 @@ class DeliberationIntegrationTest {
     lancer(id, gestionnaire)
         .andExpect(status().isUnprocessableEntity())
         .andExpect(jsonPath("$.code").value("TRANSITION_INTERDITE"));
+  }
+
+  @Test
+  void leConstituteurDuJuryLitLaDeliberationEtLesComptesActifsMaisPasLesDossiers()
+      throws Exception {
+    // Étant donné une délibération pré-délibérée et trois comptes sans rôle, dont un désactivé
+    Long id = lireId(creer(gestionnaire).andReturn().getResponse().getContentAsString());
+    lancer(id, gestionnaire).andExpect(status().isOk());
+    ContexteEcole.definir(ecole); // effacé par le filtre après chaque requête
+    SessionUtilisateur president = session(sansRole("president@dlb.test", "Paule"));
+    Utilisateur membre = utilisateurs.save(sansRole("membre@dlb.test", "Marc"));
+    Utilisateur inactif = sansRole("inactif@dlb.test", "Ines");
+    inactif.desactiver();
+    utilisateurs.save(inactif);
+    // et un administrateur qui n'a que JURY_CONSTITUER (décision 0030)
+    SessionUtilisateur administrateur = session(avecRole("admin@dlb.test", "JURY_CONSTITUER"));
+    em.flush();
+
+    // Alors il lit la liste et la délibération, mais pas les dossiers
+    mockMvc.perform(get("/api/v1/deliberations").with(jeton(administrateur)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[*].id", contains(id.intValue())));
+    mockMvc.perform(get("/api/v1/deliberations/" + id).with(jeton(administrateur)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.id").value(id));
+    mockMvc.perform(get("/api/v1/deliberations/" + id + "/situations")
+            .with(jeton(administrateur)))
+        .andExpect(status().isForbidden());
+    // Les comptes désignables sont les comptes actifs de l'école, sans UTILISATEUR_GERER
+    mockMvc.perform(get("/api/v1/deliberations/" + id + "/comptes-designables")
+            .with(jeton(administrateur)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[*].email", hasItems("president@dlb.test", "membre@dlb.test",
+            "admin@dlb.test")))
+        .andExpect(jsonPath("$[*].email", not(hasItem("inactif@dlb.test"))))
+        .andExpect(jsonPath("$[?(@.email == 'membre@dlb.test')].nomComplet",
+            contains("Marc Exemple")));
+    mockMvc.perform(get("/api/v1/deliberations/" + id + "/comptes-designables")
+            .with(jeton(president)))
+        .andExpect(status().isForbidden());
+
+    // Quand il constitue le jury, puis que le membre est désactivé
+    constituer(id, administrateur, idDe(president), membre.getId())
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.jury[*].compteActif", contains(true, true)));
+    ContexteEcole.definir(ecole);
+    Utilisateur aDesactiver = utilisateurs.findById(membre.getId()).orElseThrow();
+    aDesactiver.desactiver();
+    utilisateurs.save(aDesactiver);
+    em.flush();
+
+    // Alors la délibération signale le compte inactif
+    mockMvc.perform(get("/api/v1/deliberations/" + id).with(jeton(administrateur)))
+        .andExpect(jsonPath("$.jury[*].nomComplet", contains("Paule Exemple", "Marc Exemple")))
+        .andExpect(jsonPath("$.jury[*].compteActif", contains(true, false)));
   }
 
   @Test
