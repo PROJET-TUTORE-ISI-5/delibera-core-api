@@ -107,7 +107,7 @@ Les noms `PRE_DELIBERATION` et `REFUS_ACCES` viennent du cahier de conception. L
 | M2 | `ECOLE_CREEE`, `ECOLE_MODIFIEE`, `ECOLE_SUSPENDUE`, `ECOLE_REACTIVEE` |
 | M3 | `REFERENTIEL_<ENTITE>_<ACTION>` |
 | M4 | `REGLE_*`, `PARAMETRES_*` |
-| M5 | `IMPORT_VALIDE`, `NOTE_REMPLACEE` |
+| M5 | `IMPORT_VALIDE`, `NOTE_SAISIE`, `NOTE_REMPLACEE`, `NOTE_RAT_CONFIRMEE`, `NOTE_RAT_EXCLUE` (décision 0032) |
 | M7 | `PRE_DELIBERATION`, `DECISION_JURY`, `RELEVEMENT_NOTE`, `DELIBERATION_CLOTUREE`, `REOUVERTURE_DEMANDEE`, `REOUVERTURE`, `RECLAMATION_*` |
 | M8 | `PV_GENERE`, `PV_SIGNE` |
 | M9 | `JOURNAL_EXPORTE` |
@@ -128,7 +128,8 @@ L'API fournit le libellé et la catégorie de chaque action (`libelleAction` et 
 | `REFERENTIEL_<ENTITE>_<ACTION>` | « Entité action », par exemple Classe créée | `AUTRE` |
 | `REGLE_*`, `PARAMETRES_*` | Règle créée, Paramètres activés… | `AUTRE` |
 | `IMPORT_VALIDE`, `IMPORT_REFUSE` | Import validé, Import refusé | `NOTE` |
-| `NOTE_REMPLACEE`, `RELEVEMENT_NOTE` | Note remplacée, Relèvement de note | `NOTE` |
+| `NOTE_SAISIE`, `NOTE_REMPLACEE`, `RELEVEMENT_NOTE` | Note saisie, Note remplacée, Relèvement de note | `NOTE` |
+| `NOTE_RAT_CONFIRMEE`, `NOTE_RAT_EXCLUE` | Note de rattrapage confirmée, exclue (décision 0032) | `NOTE` |
 | `PRE_DELIBERATION`, `DECISION_JURY`, `DELIBERATION_CLOTUREE` | Pré-délibération lancée, Décision du jury, Délibération clôturée | `DELIBERATION` |
 | `REOUVERTURE_DEMANDEE`, `REOUVERTURE` | Réouverture demandée, Réouverture autorisée | `DELIBERATION` |
 | `RECLAMATION_ENREGISTREE`, `RECLAMATION_CLOTUREE` | Réclamation enregistrée, Réclamation close | `AUTRE` |

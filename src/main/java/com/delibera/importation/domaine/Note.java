@@ -60,6 +60,13 @@ public class Note extends EntiteEcole {
   @JoinColumn(name = "note_remplacee_id", updatable = false)
   private Note noteRemplacee;
 
+  /**
+   * Note de rattrapage sur un EC acquis en session normale, gardée par le gestionnaire
+   * (décision 0032).
+   */
+  @Column(name = "rattrapage_confirme", nullable = false)
+  private boolean rattrapageConfirme;
+
   /** Import qui a créé la note ; nul pour une saisie manuelle. */
   @Column(name = "import_fichier_id", updatable = false)
   private Long importId;
@@ -147,6 +154,34 @@ public class Note extends EntiteEcole {
     }
     this.active = false;
     nouvelle.noteRemplacee = this;
+  }
+
+  /**
+   * Garde une note de rattrapage signalée (décision 0032).
+   *
+   * @throws IllegalStateException note inactive
+   */
+  public void confirmerRattrapage() {
+    if (!active) {
+      throw new IllegalStateException("Note inactive : rien à confirmer.");
+    }
+    this.rattrapageConfirme = true;
+  }
+
+  /**
+   * Écarte une note active sans la remplacer : elle ne compte plus au calcul (décision 0032).
+   *
+   * @throws IllegalStateException note déjà inactive
+   */
+  public void exclure() {
+    if (!active) {
+      throw new IllegalStateException("Note déjà inactive.");
+    }
+    this.active = false;
+  }
+
+  public boolean isRattrapageConfirme() {
+    return rattrapageConfirme;
   }
 
   public InscriptionPedagogique getInscriptionPedagogique() {

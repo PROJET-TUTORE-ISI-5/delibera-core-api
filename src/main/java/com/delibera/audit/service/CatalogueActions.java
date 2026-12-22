@@ -71,7 +71,10 @@ final class CatalogueActions {
     note("IMPORT_ANALYSE", "Fichier analysé (aperçu)");
     note("IMPORT_VALIDE", "Import validé");
     note("IMPORT_REFUSE", "Import refusé");
+    note("NOTE_SAISIE", "Note saisie");
     note("NOTE_REMPLACEE", "Note remplacée");
+    note("NOTE_RAT_CONFIRMEE", "Note de rattrapage confirmée");
+    note("NOTE_RAT_EXCLUE", "Note de rattrapage exclue");
     // M7 – Délibération et jury
     note("RELEVEMENT_NOTE", "Relèvement de note");
     deliberation("DELIBERATION_CREEE", "Délibération créée");

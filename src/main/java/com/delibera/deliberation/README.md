@@ -13,6 +13,7 @@ Spécification : [`SPEC.md`](SPEC.md). Décisions : [`0017`](../../../../../../d
 | Lot 3 : dossier d'un étudiant, décisions du jury, confirmation en lot, relèvements et recalcul | CU05, CU06 | Terminée | feature/deliberation-decisions |
 | Lot 4 : synthèse, validation, clôture, acquis, données du PV, publication, dettes antérieures | CU08 | Terminée | feature/deliberation-cloture |
 | Lot 5 : réclamations, réouverture, recalcul, nouvelle clôture | CU14 | Terminée | feature/deliberation-reclamations |
+| Résultats de rattrapage : notes attendues, saisie au tableau, notes signalées confirmées ou exclues (décision 0032) | CU07 | Terminée | feature/rattrapage-notes |
 
 ## Routes de l'API
 | Verbe | Route | Permission |
@@ -38,6 +39,9 @@ Spécification : [`SPEC.md`](SPEC.md). Décisions : [`0017`](../../../../../../d
 | POST | `/api/v1/deliberations/{id}/reouverture` (réclamation, motif) | `REOUVERTURE_AUTORISER` (président du jury) |
 | POST | `/api/v1/reclamations/{id}/cloture` (ACCEPTEE ou REJETEE, issue) | `RECLAMATION_TRAITER` |
 | POST | `/api/v1/situations/{id}/recalcul` (motif, `verrou`) | Membre du jury (`DOSSIER_STATUER`) ou `PREDELIB_LANCER` |
+| GET | `/api/v1/deliberations/{id}/rattrapage` | `RATTRAPAGE_SAISIR` ou `DOSSIER_CONSULTER` (jury compris) |
+| POST | `/api/v1/deliberations/{id}/rattrapage/notes` (`notes` : inscription pédagogique, valeur, statut ; 500 au plus) | `RATTRAPAGE_SAISIR`, avant la séance |
+| POST | `/api/v1/deliberations/{id}/rattrapage/notes/{noteId}/confirmation`, `.../exclusion` | `RATTRAPAGE_SAISIR`, avant la séance |
 
 ## Modèle
 Migrations `V21__creer_table_deliberation.sql`, `V22__creer_table_membre_jury.sql`, `V23__creer_tables_decisions.sql` et `V24__creer_table_reclamation.sql`.
@@ -85,6 +89,7 @@ Migrations `V21__creer_table_deliberation.sql`, `V22__creer_table_membre_jury.sq
 - `DeliberationIntegrationTest` (lot 5) : réclamation sur un EC, réouverture refusée sans demande et au membre, autorisée par le président ; acceptation refusée avant la nouvelle clôture ; notes corrigées puis recalcul (Bruno `ADMIS`, Alice à délibérer puis ajournée) ; nouvelle clôture (1 acquis ajouté, 1 retiré) ; réclamation acceptée, PV avec la réouverture ; réclamation refusée avant publication, close `HORS_DELAI` après le délai, 403 sans `RECLAMATION_TRAITER`.
 - `DeliberationIntegrationTest` (dettes, décision 0024) : la dette remboursée l'an dernier ne revient pas de l'année d'avant ; la pré-délibération rattache une reprise à sa dette (validée, la dette n'est plus reportée) et signale une reprise sans historique.
 - `DeliberationIntegrationTest` (`/moi`) : le président et le membre voient leur jury (qualité, année, niveau, statut), le gestionnaire aucun.
+- `DeliberationIntegrationTest` (rattrapage, décision 0032) : rien d'attendu avant la pré-délibération ; puis la seule note attendue (EC non acquis en session normale) ; 403 sans permission et en saisie pour le consultant ; note hors 0 à 20 refusée sans rien enregistrer ; note sur un EC acquis signalée, confirmée puis exclue (journal) ; confirmation refusée pour une note non signalée ; la pré-délibération relancée retient la note (`ADMIS_APRES_RATTRAPAGE`) ; saisie refusée une fois la séance ouverte (`RATTRAPAGE_CLOS`).
 - `ControleAccesServiceImplTest` (M1) : droits de jury limités à la délibération, panne du journal.
 
 ## Reste à faire

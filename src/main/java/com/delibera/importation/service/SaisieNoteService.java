@@ -31,6 +31,40 @@ public interface SaisieNoteService {
   NoteSaisie saisir(Long inscriptionPedagogiqueId, Long evaluationId, BigDecimal valeur,
       StatutNote statut);
 
+  /**
+   * Saisit ou corrige la note de rattrapage d'une inscription pédagogique : l'évaluation est
+   * celle du type « rattrapage » de l'enseignement, dans la session de rattrapage de l'année,
+   * créée au besoin avec le libellé du type (comme l'import, décision 0010). Mêmes règles que
+   * {@link #saisir}.
+   *
+   * @throws com.delibera.commun.erreur.RegleMetierException en plus de celles de
+   *     {@link #saisir} : {@code RATTRAPAGE_NON_PREVU} (aucun type de rattrapage dans la
+   *     maquette), {@code SESSION_ABSENTE} (session de rattrapage non définie)
+   */
+  @PreAuthorize("hasAuthority('RATTRAPAGE_SAISIR')")
+  NoteSaisie saisirRattrapage(Long inscriptionPedagogiqueId, BigDecimal valeur,
+      StatutNote statut);
+
+  /**
+   * Garde une note de rattrapage active (décision 0032). Journal : {@code NOTE_RAT_CONFIRMEE}.
+   *
+   * @param deliberationId délibération concernée, pour le journal
+   * @throws com.delibera.commun.erreur.RegleMetierException {@code NOTE_NON_RATTRAPAGE} (note
+   *     inactive ou d'une autre session), {@code ANNEE_NON_OUVERTE}
+   */
+  @PreAuthorize("hasAuthority('RATTRAPAGE_SAISIR')")
+  void confirmerRattrapage(Long noteId, Long deliberationId);
+
+  /**
+   * Exclut une note de rattrapage active : elle est désactivée sans remplaçante et le calcul
+   * reprend la session normale (décision 0032). Journal : {@code NOTE_RAT_EXCLUE}.
+   *
+   * @param deliberationId délibération concernée, pour le journal
+   * @throws com.delibera.commun.erreur.RegleMetierException comme {@link #confirmerRattrapage}
+   */
+  @PreAuthorize("hasAuthority('RATTRAPAGE_SAISIR')")
+  void exclureRattrapage(Long noteId, Long deliberationId);
+
   /** Note saisie, ou note active inchangée. */
   @Schema(description = "Note saisie ou note active inchangée")
   record NoteSaisie(
