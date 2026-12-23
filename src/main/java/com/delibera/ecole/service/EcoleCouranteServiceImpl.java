@@ -24,11 +24,37 @@ class EcoleCouranteServiceImpl implements EcoleCouranteService {
   private final EcoleRepository ecoles;
   private final ComptesEcoles comptes;
   private final AuditService audit;
+  private final LogosEcole logos;
 
-  EcoleCouranteServiceImpl(EcoleRepository ecoles, ComptesEcoles comptes, AuditService audit) {
+  EcoleCouranteServiceImpl(EcoleRepository ecoles, ComptesEcoles comptes, AuditService audit,
+      LogosEcole logos) {
     this.ecoles = ecoles;
     this.comptes = comptes;
     this.audit = audit;
+    this.logos = logos;
+  }
+
+  @Override
+  @Transactional
+  public EcoleCourante changerLogo(byte[] contenu, String nomFichier) {
+    Ecole ecole = ecole();
+    logos.deposer(ecole, contenu, nomFichier, "logo de l'école");
+    return vue(ecole);
+  }
+
+  @Override
+  @Transactional
+  public EcoleCourante retirerLogo() {
+    Ecole ecole = ecole();
+    logos.retirer(ecole, "logo de l'école");
+    return vue(ecole);
+  }
+
+  @Override
+  public Logo logo() {
+    Ecole ecole = ecole();
+    return logos.lire(ecole.getId())
+        .orElseThrow(() -> new RessourceIntrouvableException("Logo de l'école", ecole.getId()));
   }
 
   @Override
@@ -65,7 +91,8 @@ class EcoleCouranteServiceImpl implements EcoleCouranteService {
   private EcoleCourante vue(Ecole ecole) {
     Long actifs = aLaPermission(PARAM_GERER) ? comptes.nombreComptesActifsEcoleCourante() : null;
     return new EcoleCourante(ecole.getCode(), ecole.getNom(), ecole.getSigle(),
-        ecole.getFuseauHoraire(), ecole.isDoubleAuthentification(), false, actifs);
+        ecole.getFuseauHoraire(), ecole.isDoubleAuthentification(), logos.existe(ecole.getId()),
+        actifs);
   }
 
   private static boolean aLaPermission(String permission) {

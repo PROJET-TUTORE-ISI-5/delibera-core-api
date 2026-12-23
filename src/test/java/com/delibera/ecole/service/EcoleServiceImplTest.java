@@ -22,7 +22,7 @@ class EcoleServiceImplTest {
   @BeforeEach
   void preparer() {
     ecoles = mock(EcoleRepository.class);
-    service = new EcoleServiceImpl(ecoles);
+    service = new EcoleServiceImpl(ecoles, mock(LogosEcole.class));
   }
 
   private static Ecole ecole(boolean doubleAuthentification) {

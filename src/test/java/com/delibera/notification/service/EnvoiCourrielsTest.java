@@ -16,6 +16,7 @@ import com.delibera.audit.service.AuditService;
 import com.delibera.commun.chiffrement.ChiffrementAes;
 import com.delibera.commun.chiffrement.ChiffrementProprietes;
 import com.delibera.commun.isolation.ContexteEcole;
+import com.delibera.ecole.service.EcoleService;
 import com.delibera.notification.config.NotificationProprietes;
 import com.delibera.notification.domaine.Courriel;
 import com.delibera.notification.domaine.StatutCourriel;
@@ -49,6 +50,7 @@ class EnvoiCourrielsTest {
   private final JsonMapper json = JsonMapper.builder().build();
   private JavaMailSender serveurSmtp;
   private AuditService audit;
+  private EcoleService ecoles;
   private EnvoiCourriels envoi;
 
   @BeforeEach
@@ -57,11 +59,12 @@ class EnvoiCourrielsTest {
     when(serveurSmtp.createMimeMessage())
         .thenAnswer(invocation -> new MimeMessage(Session.getInstance(new Properties())));
     audit = mock(AuditService.class);
+    ecoles = mock(EcoleService.class);
     NotificationProprietes proprietes = new NotificationProprietes("no-reply@delibera.test",
         Duration.ofSeconds(30),
         List.of(Duration.ofMinutes(1), Duration.ofMinutes(5), Duration.ofMinutes(15)), 20, false);
     envoi = new EnvoiCourriels(mock(CourrielRepository.class), chiffrement, json,
-        new RenduCourriel(), serveurSmtp, audit, proprietes, null,
+        new RenduCourriel(), serveurSmtp, audit, ecoles, proprietes, null,
         Clock.fixed(MAINTENANT.toInstant(ZoneOffset.UTC), ZoneOffset.UTC));
   }
 
@@ -94,6 +97,33 @@ class EnvoiCourrielsTest {
     assertThat(courriel.getEnvoyeLe()).isEqualTo(MAINTENANT);
     assertThat(courriel.getVariablesChiffrees()).isNull();
     verifyNoInteractions(audit);
+  }
+
+  @Test
+  void leLogoDeLEcoleEstJointEnImageEtRemplaceLeSigle() throws Exception {
+    byte[] png = {(byte) 0x89, 'P', 'N', 'G'};
+    when(ecoles.logoPng(7L, 72)).thenReturn(java.util.Optional.of(png));
+
+    envoi.traiter(courriel(7L));
+
+    ArgumentCaptor<MimeMessage> capture = ArgumentCaptor.forClass(MimeMessage.class);
+    verify(serveurSmtp).send(capture.capture());
+    MimeMessage message = capture.getValue();
+    message.saveChanges();
+    java.io.ByteArrayOutputStream brut = new java.io.ByteArrayOutputStream();
+    message.writeTo(brut);
+    String contenu = brut.toString(java.nio.charset.StandardCharsets.UTF_8);
+    assertThat(contenu).contains("Content-ID: <logo-ecole>").contains("cid:logo-ecole");
+  }
+
+  @Test
+  void unLogoIllisibleNEmpechePasLEnvoi() {
+    when(ecoles.logoPng(7L, 72)).thenThrow(new IllegalStateException("illisible"));
+    Courriel courriel = courriel(7L);
+
+    envoi.traiter(courriel);
+
+    assertThat(courriel.getStatut()).isEqualTo(StatutCourriel.ENVOYE);
   }
 
   @Test

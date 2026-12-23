@@ -63,7 +63,8 @@ Paquetage : `com.delibera.importation`. Le nom n'est pas `import`, mot réservé
   - la délibération du niveau n'est **pas encore en séance**.
 - **Scénario principal** : le gestionnaire choisit l'année, le niveau et la session de rattrapage, puis téléverse le fichier des notes RAT (type `NOTES_RATTRAPAGE`). Le système contrôle chaque ligne comme pour CU03, enregistre les notes dans la session de rattrapage et affiche le rapport.
 - **Scénarios alternatifs** :
-  - Note RAT sur un EC déjà validé en session normale : ligne signalée ; le gestionnaire la confirme ou l'exclut. **Non codé** : question 21.
+  - Note RAT sur un EC déjà acquis en session normale : la note est enregistrée et **signalée** sur l'écran « Résultats de rattrapage » de la délibération (M7), sans bloquer l'import. Le gestionnaire la confirme (elle compte, journal `NOTE_RAT_CONFIRMEE`) ou l'exclut (désactivée sans remplaçante, le calcul reprend la session normale, journal `NOTE_RAT_EXCLUE`). Sans action, elle remplace la SN comme toute note RAT (décision 0032).
+  - Saisie au tableau : le gestionnaire saisit aussi les notes RAT attendues sur cet écran, plusieurs à la fois (décision 0032).
   - Pré-délibération déjà lancée : elle doit être relancée (M7) pour intégrer ces notes.
   - Délibération en séance ou clôturée : **import refusé**. Une correction passe par une réclamation (CU14).
 - **Effet au calcul** : à la pré-délibération, chaque note RAT remplace la SN de son EC (mode `REMPLACE_SN`, algorithme A3).
@@ -346,4 +347,4 @@ Découverte pendant le lot 5b (18/12/2026), à trancher (choix provisoire dans l
 
 Découverte pendant le client web de l'import (21/12/2026), reportée :
 
-21. CU07 veut qu'une note RAT sur un EC déjà validé en session normale soit signalée, pour que le gestionnaire la confirme ou l'exclue. L'API n'a ni code d'anomalie ni avertissement pour ce cas (et une anomalie bloque sa ligne, sans confirmation possible). Reporté le 21/12/2026 : il faudrait un avertissement non bloquant dans l'aperçu, puis le reprendre dans le client.
+21. ~~CU07 veut qu'une note RAT sur un EC déjà validé en session normale soit signalée, pour que le gestionnaire la confirme ou l'exclue. L'API n'a ni code d'anomalie ni avertissement pour ce cas (et une anomalie bloque sa ligne, sans confirmation possible).~~ Décidé le 22/12/2026 (décision 0032) : l'import enregistre la note ; l'écran « Résultats de rattrapage » de la délibération la signale, et le gestionnaire la confirme ou l'exclut avant la séance.

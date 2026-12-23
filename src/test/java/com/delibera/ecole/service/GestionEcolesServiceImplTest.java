@@ -68,7 +68,7 @@ class GestionEcolesServiceImplTest {
     audit = mock(AuditService.class);
     statistiques = mock(StatistiquesAudit.class);
     service = new GestionEcolesServiceImpl(ecoles, comptes, audit, statistiques,
-        Clock.fixed(MAINTENANT, ZoneOffset.UTC));
+        mock(LogosEcole.class), Clock.fixed(MAINTENANT, ZoneOffset.UTC));
   }
 
   @Test

@@ -305,7 +305,7 @@ public interface ReclamationService {
 | Verbe | Route | Permission |
 | --- | --- | --- |
 | GET, POST | `/api/v1/deliberations?statut=&anneeId=&anneeStatut=&cycleId=&niveauId=&presidentId=` | Lecture : `DOSSIER_CONSULTER` ou `JURY_CONSTITUER` (décision 0030) ; création : `PREDELIB_LANCER` |
-| GET | `/api/v1/deliberations/{id}` (jury avec `compteActif`) | `DOSSIER_CONSULTER` ou `JURY_CONSTITUER` (décision 0030) |
+| GET | `/api/v1/deliberations/{id}` (jury avec `compteActif` ; conditions des règles figées, `delaiReclamationJours`, `finDelaiReclamation`, `reouverture` : décision 0033) | `DOSSIER_CONSULTER` ou `JURY_CONSTITUER` (décision 0030) |
 | GET | `/api/v1/deliberations/{id}/comptes-designables` (comptes actifs de l'école) | `JURY_CONSTITUER` (décision 0030) |
 | PUT | `/api/v1/deliberations/{id}/jury` | `JURY_CONSTITUER` |
 | POST | `/api/v1/deliberations/{id}/pre-deliberation` | `PREDELIB_LANCER` |
@@ -326,6 +326,9 @@ public interface ReclamationService {
 | POST | `/api/v1/reclamations/{id}/demande-reouverture` (motif) | `RECLAMATION_TRAITER` |
 | POST | `/api/v1/deliberations/{id}/reouverture` (réclamation, motif) | `REOUVERTURE_AUTORISER` |
 | POST | `/api/v1/situations/{id}/recalcul` (motif, `verrou`) | Membre du jury ou `PREDELIB_LANCER` (décision 0023) |
+| GET | `/api/v1/deliberations/{id}/rattrapage` (notes attendues et saisies) | `RATTRAPAGE_SAISIR` ou `DOSSIER_CONSULTER`, jury compris (décision 0032) |
+| POST | `/api/v1/deliberations/{id}/rattrapage/notes` (plusieurs notes, toutes ou aucune) | `RATTRAPAGE_SAISIR`, avant la séance (décision 0032) |
+| POST | `/api/v1/deliberations/{id}/rattrapage/notes/{noteId}/confirmation`, `.../exclusion` | `RATTRAPAGE_SAISIR`, avant la séance (décision 0032) |
 
 **Délibérations précédentes [Proposition]** (Figma, section « Écrans – Délibérations précédentes ») :
 - La liste lit `GET /api/v1/deliberations?statut=CLOTUREE` sur toutes les années. Chaque ligne donne aussi la date de clôture, le président, le nombre de délibérés et d'admis, et la version du PV en vigueur. Le client groupe par année et indique si l'année est ouverte, clôturée ou archivée (M3).
@@ -352,6 +355,7 @@ Codes d'erreur à prévoir :
 | `AUCUN_PARAMETRE_ACTIF` | 422 |
 | `RECLAMATION_HORS_DELAI` | 422 |
 | `MODIFICATION_CONCURRENTE` | 409 |
+| `RATTRAPAGE_CLOS`, `NOTE_NON_SIGNALEE` | 422 (décision 0032) |
 
 ## 11. Dépendances
 

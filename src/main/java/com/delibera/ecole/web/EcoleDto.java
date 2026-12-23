@@ -31,11 +31,14 @@ final class EcoleDto {
       @Schema(description = "Code TOTP exigé à la connexion", example = "true")
           boolean doubleAuthentification,
       @Schema(description = "Comptes de l'école par état : des nombres seulement (BNF13)")
-          VuesEcole.Comptes comptes) {
+          VuesEcole.Comptes comptes,
+      @Schema(description = "Un logo est déposé (décision 0034)", example = "true")
+          boolean logo) {
 
     static EcoleReponse de(VuesEcole.EcoleVue e) {
       return new EcoleReponse(e.id(), e.code(), e.nom(), e.sigle(), e.statut(),
-          e.dateAdhesion(), e.fuseauHoraire(), e.doubleAuthentification(), e.comptes());
+          e.dateAdhesion(), e.fuseauHoraire(), e.doubleAuthentification(), e.comptes(),
+          e.logo());
     }
   }
 

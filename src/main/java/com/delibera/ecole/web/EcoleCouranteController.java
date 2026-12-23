@@ -33,7 +33,7 @@ class EcoleCouranteController {
   }
 
   @Schema(description = "École du jeton, pour l'en-tête du client et l'onglet « École »")
-  record EcoleCouranteReponse(
+  public record EcoleCouranteReponse(
       @Schema(description = "Code (non modifiable par l'école)", example = "SJI") String code,
       @Schema(description = "Nom", example = "Institut Saint-Jean Ingénieur") String nom,
       @Schema(description = "Sigle", example = "SJI") String sigle,
@@ -41,13 +41,13 @@ class EcoleCouranteController {
           String fuseauHoraire,
       @Schema(description = "Code TOTP exigé à la connexion", example = "true")
           boolean doubleAuthentification,
-      @Schema(description = "Un logo est déposé ; toujours faux tant que le dépôt du logo "
-          + "(M8) n'existe pas", example = "false") boolean logo,
+      @Schema(description = "Un logo est déposé (GET /api/v1/ecoles/courante/logo)",
+          example = "true") boolean logo,
       @Schema(description = "Comptes non désactivés de l'école, pour confirmer l'activation "
           + "de la double authentification ; présent seulement avec PARAM_GERER",
           nullable = true, example = "42") Long nombreComptesActifs) {
 
-    static EcoleCouranteReponse de(EcoleCourante e) {
+    public static EcoleCouranteReponse de(EcoleCourante e) {
       return new EcoleCouranteReponse(e.code(), e.nom(), e.sigle(), e.fuseauHoraire(),
           e.doubleAuthentification(), e.logo(), e.nombreComptesActifs());
     }

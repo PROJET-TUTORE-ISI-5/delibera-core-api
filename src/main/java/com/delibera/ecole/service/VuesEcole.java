@@ -26,10 +26,11 @@ public final class VuesEcole {
    * École cliente.
    *
    * @param comptes comptes de l'école par état (colonne « Comptes » de la console)
+   * @param logo un logo est déposé (décision 0034)
    */
   public record EcoleVue(Long id, String code, String nom, String sigle, StatutEcole statut,
       LocalDate dateAdhesion, String fuseauHoraire, boolean doubleAuthentification,
-      Comptes comptes) {}
+      Comptes comptes, boolean logo) {}
 
   /**
    * École à créer.

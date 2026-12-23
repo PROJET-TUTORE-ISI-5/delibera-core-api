@@ -29,6 +29,12 @@ public interface ReclamationRepository extends JpaRepository<Reclamation, Long> 
   @Query("select r from Reclamation r where r.id = :id")
   Optional<Reclamation> trouver(@Param("id") Long id);
 
+  /** Dernière réclamation qui a rouvert la délibération (décision 0033), avec l'étudiant. */
+  @EntityGraph(attributePaths = {"inscriptionAnnuelle", "inscriptionAnnuelle.etudiant"})
+  Optional<Reclamation>
+      findFirstByDeliberationIdAndDateReouvertureIsNotNullOrderByDateReouvertureDescIdDesc(
+          Long deliberationId);
+
   /** Nombre de réclamations de l'école dont le numéro commence ainsi (numérotation). */
   long countByNumeroStartingWith(String prefixe);
 }

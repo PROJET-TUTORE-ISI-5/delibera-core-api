@@ -164,12 +164,14 @@ class DeliberationIntegrationTest {
     Semestre s1 = persister(new Semestre(annee, "S1", 1));
     SessionEvaluation normale = persister(new SessionEvaluation(annee, TypeSession.NORMALE,
         LocalDate.of(2027, 1, 10), LocalDate.of(2027, 1, 25)));
+    persister(new SessionEvaluation(annee, TypeSession.RATTRAPAGE, LocalDate.of(2027, 6, 1),
+        LocalDate.of(2027, 6, 15)));
     EC algo = persister(new EC("EC-ALGO1", "Algorithmique"));
     EC prog = persister(new EC("EC-PROG1", "Programmation"));
     MaquetteUE maquette = persister(new MaquetteUE(persister(new UE("UE-INF1",
         "Informatique 1")), ing1, s1, true, List.of(tc), List.of(), List.of(
-            new DefinitionEnseignement(algo, 4, List.of(sn())),
-            new DefinitionEnseignement(prog, 3, List.of(sn())))));
+            new DefinitionEnseignement(algo, 4, List.of(sn(), rat())),
+            new DefinitionEnseignement(prog, 3, List.of(sn(), rat())))));
     // Alice valide tout (7 crédits) ; Bruno n'a que EC-ALGO1 (4 crédits, seuil limite 4) ;
     // Chloé est en GI, filière qu'aucune règle ne couvre
     inscrire("ETU-0001", "Alice", tc, maquette, normale, "12", "11");
@@ -186,7 +188,7 @@ class DeliberationIntegrationTest {
     regle.activer(LocalDateTime.of(2026, 10, 1, 8, 0));
     persister(regle);
     gestionnaire = session(avecRole("gestion@dlb.test", "PREDELIB_LANCER",
-        "DOSSIER_CONSULTER"));
+        "DOSSIER_CONSULTER", "RATTRAPAGE_SAISIR"));
     consultant = session(avecRole("consult@dlb.test", "DOSSIER_CONSULTER"));
     em.flush();
   }
@@ -214,6 +216,84 @@ class DeliberationIntegrationTest {
   }
 
   @Test
+  void leGestionnaireSaisitLeRattrapageEtTraiteLesNotesSignalees() throws Exception {
+    Long id = lireId(creer(gestionnaire).andReturn().getResponse().getContentAsString());
+    String rattrapage = "/api/v1/deliberations/" + id + "/rattrapage";
+
+    // Avant la pré-délibération : rien n'est attendu
+    mockMvc.perform(get(rattrapage).with(jeton(gestionnaire)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.calculDisponible").value(false))
+        .andExpect(jsonPath("$.modifiable").value(true))
+        .andExpect(jsonPath("$.lignes", hasSize(0)));
+    lancer(id, gestionnaire).andExpect(status().isOk());
+
+    // Bruno n'a pas EC-PROG1 (5) ; EC-ALGO1 est capitalisé : une seule note attendue
+    mockMvc.perform(get(rattrapage).with(jeton(consultant)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.calculDisponible").value(true))
+        .andExpect(jsonPath("$.modifiable").value(false))
+        .andExpect(jsonPath("$.lignes[*].matricule", contains("ETU-0002")))
+        .andExpect(jsonPath("$.lignes[0].codeEC").value("EC-PROG1"))
+        .andExpect(jsonPath("$.lignes[0].noteSessionNormale").value(5.0))
+        .andExpect(jsonPath("$.lignes[0].etat").value("A_SAISIR"));
+    SessionUtilisateur intrus = session(sansRole("intrus@dlb.test", "Ivan"));
+    mockMvc.perform(get(rattrapage).with(jeton(intrus))).andExpect(status().isForbidden());
+
+    // Quand le gestionnaire saisit Bruno, et Alice sur un EC qu'elle a déjà
+    Long brunoProg = inscriptionPedagogique("ETU-0002", "EC-PROG1");
+    Long aliceAlgo = inscriptionPedagogique("ETU-0001", "EC-ALGO1");
+    saisirRattrapage(id, consultant, noteRat(brunoProg, "11.5"))
+        .andExpect(status().isForbidden());
+    saisirRattrapage(id, gestionnaire, noteRat(brunoProg, "21"))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("NOTE_INVALIDE"));
+    JsonNode vue = lireJson(saisirRattrapage(id, gestionnaire,
+            noteRat(brunoProg, "11.5") + "," + noteRat(aliceAlgo, "14"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.notesApresCalcul").value(2))
+        .andExpect(jsonPath("$.lignes[*].etat", contains("SIGNALEE", "SAISIE"))));
+    Long noteAlice = vue.get("lignes").get(0).get("noteId").asLong();
+    Long noteBruno = vue.get("lignes").get(1).get("noteId").asLong();
+
+    // Alors la note d'Alice est signalée : confirmée, puis exclue ; celle de Bruno ne l'est pas
+    mockMvc.perform(post(rattrapage + "/notes/" + noteBruno + "/confirmation")
+            .with(jeton(gestionnaire)))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("NOTE_NON_SIGNALEE"));
+    mockMvc.perform(post(rattrapage + "/notes/" + noteAlice + "/confirmation")
+            .with(jeton(gestionnaire)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.lignes[0].etat").value("CONFIRMEE"));
+    mockMvc.perform(post(rattrapage + "/notes/" + noteAlice + "/exclusion")
+            .with(jeton(gestionnaire)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.lignes[*].matricule", contains("ETU-0002")));
+    assertThat(journal.findByEntiteAndEntiteIdAndActionStartingWithOrderByDateActionDescIdDesc(
+            "Note", noteAlice, "NOTE_RAT_"))
+        .extracting(JournalAudit::getAction)
+        .containsExactly("NOTE_RAT_EXCLUE", "NOTE_RAT_CONFIRMEE");
+
+    // La pré-délibération relancée retient la note de rattrapage de Bruno
+    lancer(id, gestionnaire).andExpect(status().isOk());
+    assertThat(situation(id, "ETU-0002").get("etatPropose").asText())
+        .isEqualTo("ADMIS_APRES_RATTRAPAGE");
+  }
+
+  @Test
+  void leRattrapageNeChangePlusUneFoisLaSeanceOuverte() throws Exception {
+    Seance seance = seanceOuverte();
+    String rattrapage = "/api/v1/deliberations/" + seance.id() + "/rattrapage";
+    mockMvc.perform(get(rattrapage).with(jeton(seance.president())))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.modifiable").value(false));
+    saisirRattrapage(seance.id(), gestionnaire,
+            noteRat(inscriptionPedagogique("ETU-0002", "EC-PROG1"), "12"))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("RATTRAPAGE_CLOS"));
+  }
+
+  @Test
   void laPreDeliberationFigeLesReglesEtEnregistreLesSituations() throws Exception {
     Long id = lireId(creer(gestionnaire).andReturn().getResponse().getContentAsString());
 
@@ -234,6 +314,12 @@ class DeliberationIntegrationTest {
         .andExpect(jsonPath("$.statut").value("PRE_DELIBEREE"))
         .andExpect(jsonPath("$.parametres.version").value(1))
         .andExpect(jsonPath("$.regles[*].code", contains("ING1-TC")))
+        .andExpect(jsonPath("$.regles[0].conditions[0].variable").value("CREDITS_ANNUELS"))
+        .andExpect(jsonPath("$.regles[0].conditions[0].valeur").value(7))
+        .andExpect(jsonPath("$.regles[0].conditions[0].seuilLimite").value(4))
+        .andExpect(jsonPath("$.delaiReclamationJours").value(15))
+        .andExpect(jsonPath("$.finDelaiReclamation").doesNotExist())
+        .andExpect(jsonPath("$.reouverture").doesNotExist())
         .andExpect(jsonPath("$.datePreDeliberation").isNotEmpty());
     mockMvc.perform(get("/api/v1/deliberations/" + id + "/situations").with(jeton(consultant))
             .param("etat", "A_DELIBERER"))
@@ -619,9 +705,13 @@ class DeliberationIntegrationTest {
         .andExpect(jsonPath("$.decisions[0].motif").value("Résultats insuffisants"))
         .andExpect(jsonPath("$.datePublication").doesNotExist());
 
-    publier(seance.id(), scolarite)
+    JsonNode publiee = lireJson(publier(seance.id(), scolarite)
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.datePublication").isNotEmpty());
+        .andExpect(jsonPath("$.datePublication").isNotEmpty()));
+    // Fin du délai : publication + 15 jours (décision 0033)
+    mockMvc.perform(get("/api/v1/deliberations/" + seance.id()).with(jeton(consultant)))
+        .andExpect(jsonPath("$.finDelaiReclamation").value(LocalDate
+            .parse(publiee.get("datePublication").asText()).plusDays(15).toString()));
     publier(seance.id(), scolarite)
         .andExpect(status().isUnprocessableEntity())
         .andExpect(jsonPath("$.code").value("TRANSITION_INTERDITE"));
@@ -758,8 +848,9 @@ class DeliberationIntegrationTest {
         Enseignement.class).setParameter("c", codeEC).getSingleResult();
     InscriptionPedagogique ip = persister(new InscriptionPedagogique(ia, e,
         MotifInscriptionEC.DETTE, null));
-    SessionEvaluation normale = em.createQuery("select s from SessionEvaluation s",
-        SessionEvaluation.class).getSingleResult();
+    SessionEvaluation normale = em.createQuery(
+        "select s from SessionEvaluation s where s.type = :t", SessionEvaluation.class)
+        .setParameter("t", TypeSession.NORMALE).getSingleResult();
     Evaluation ev = persister(new Evaluation(e.getTypesEvaluation().getFirst(), normale,
         "SN " + codeEC + " " + etudiant.getMatricule(), null));
     persister(new Note(ip, ev, new BigDecimal(note), StatutNote.PRESENT, OrigineNote.IMPORT,
@@ -798,6 +889,13 @@ class DeliberationIntegrationTest {
     rouvrir(seance.id(), seance.president(), reclamationId)
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.dateReouverture").isNotEmpty());
+    // La délibération rouverte nomme sa réclamation (décision 0033)
+    mockMvc.perform(get("/api/v1/deliberations/" + seance.id()).with(jeton(consultant)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.statut").value("ROUVERTE"))
+        .andExpect(jsonPath("$.reouverture.numero").value("REC-2026-2027-0001"))
+        .andExpect(jsonPath("$.reouverture.matricule").value("ETU-0002"))
+        .andExpect(jsonPath("$.reouverture.motif").isNotEmpty());
     cloturerReclamation(reclamationId, scolarite, "ACCEPTEE")
         .andExpect(status().isUnprocessableEntity());
 
@@ -1260,6 +1358,27 @@ class DeliberationIntegrationTest {
     em.flush();
   }
 
+  private Long inscriptionPedagogique(String matricule, String codeEC) {
+    ContexteEcole.definir(ecole);
+    return em.createQuery("""
+        select ip.id from InscriptionPedagogique ip
+        where ip.inscriptionAnnuelle.etudiant.matricule = :matricule
+          and ip.enseignement.ec.codeEC = :code""", Long.class)
+        .setParameter("matricule", matricule).setParameter("code", codeEC).getSingleResult();
+  }
+
+  private ResultActions saisirRattrapage(Long id, SessionUtilisateur session, String corps)
+      throws Exception {
+    return mockMvc.perform(post("/api/v1/deliberations/" + id + "/rattrapage/notes")
+        .with(jeton(session)).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"notes\":[" + corps + "]}"));
+  }
+
+  private static String noteRat(Long inscriptionPedagogiqueId, String valeur) {
+    return "{\"inscriptionPedagogiqueId\":" + inscriptionPedagogiqueId + ",\"valeur\":"
+        + valeur + ",\"statut\":\"PRESENT\"}";
+  }
+
   private ResultActions valider(Long id, SessionUtilisateur session) throws Exception {
     return mockMvc.perform(post("/api/v1/deliberations/" + id + "/validation")
         .with(jeton(session)));
@@ -1404,6 +1523,11 @@ class DeliberationIntegrationTest {
 
   private static DefinitionTypeEvaluation sn() {
     return new DefinitionTypeEvaluation(NatureEvaluation.SN, "SN", new BigDecimal("100"));
+  }
+
+  private static DefinitionTypeEvaluation rat() {
+    return new DefinitionTypeEvaluation(NatureEvaluation.RAT, "Rattrapage",
+        new BigDecimal("100"));
   }
 
   private void inscrire(String matricule, String prenom, Filiere filiere, MaquetteUE maquette,
