@@ -57,4 +57,4 @@ Spécification : [`SPEC.md`](SPEC.md). Décision : [`0025`](../../../../../../do
 
 ## Points en suspens
 - Modèles officiels des PV de SJI et SJM (question 1 du SPEC) : à placer dans `modeles-documents/<SIGLE>/pv.html`.
-- Dépôt du logo de l'école : en attendant, le sigle sur fond de couleur.
+- Logo de l'école en tête des PV, des listes et des relevés, à la place du sigle (SVG dessiné par Batik) ; un document généré garde le logo de sa génération (décision 0034).

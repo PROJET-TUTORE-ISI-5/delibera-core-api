@@ -106,6 +106,12 @@
             <artifactId>openhtmltopdf-pdfbox</artifactId>
             <version>${openhtmltopdf.version}</version>
         </dependency>
+        <!-- Logo SVG de l'école (décision 0034) : rendu dans les PDF, converti en PNG pour les e-mails -->
+        <dependency>
+            <groupId>io.github.openhtmltopdf</groupId>
+            <artifactId>openhtmltopdf-svg-support</artifactId>
+            <version>${openhtmltopdf.version}</version>
+        </dependency>
 
         <!-- Lecture des fichiers importés (M5, décision 0010) : XLSX en flux, CSV UTF-8 -->
         <dependency>

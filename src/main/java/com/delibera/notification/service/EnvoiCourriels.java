@@ -3,6 +3,7 @@ package com.delibera.notification.service;
 import com.delibera.audit.service.AuditService;
 import com.delibera.commun.chiffrement.ChiffrementAes;
 import com.delibera.commun.isolation.ContexteEcole;
+import com.delibera.ecole.service.EcoleService;
 import com.delibera.notification.config.NotificationProprietes;
 import com.delibera.notification.domaine.Courriel;
 import com.delibera.notification.repository.CourrielRepository;
@@ -12,9 +13,11 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -34,6 +37,8 @@ import tools.jackson.databind.json.JsonMapper;
 class EnvoiCourriels {
 
   private static final Logger LOG = LoggerFactory.getLogger(EnvoiCourriels.class);
+  /** 36 px affichés, rendus en double densité. */
+  private static final int TAILLE_LOGO = 72;
 
   private final CourrielRepository courriels;
   private final ChiffrementAes chiffrement;
@@ -41,20 +46,21 @@ class EnvoiCourriels {
   private final RenduCourriel rendu;
   private final JavaMailSender serveurSmtp;
   private final AuditService audit;
+  private final EcoleService ecoles;
   private final NotificationProprietes proprietes;
   private final TransactionTemplate transactions;
   private final Clock horloge;
 
   @Autowired
   EnvoiCourriels(CourrielRepository courriels, ChiffrementAes chiffrement, JsonMapper json,
-      RenduCourriel rendu, JavaMailSender serveurSmtp, AuditService audit,
+      RenduCourriel rendu, JavaMailSender serveurSmtp, AuditService audit, EcoleService ecoles,
       NotificationProprietes proprietes, PlatformTransactionManager gestionnaireTransactions) {
-    this(courriels, chiffrement, json, rendu, serveurSmtp, audit, proprietes,
+    this(courriels, chiffrement, json, rendu, serveurSmtp, audit, ecoles, proprietes,
         new TransactionTemplate(gestionnaireTransactions), Clock.systemUTC());
   }
 
   EnvoiCourriels(CourrielRepository courriels, ChiffrementAes chiffrement, JsonMapper json,
-      RenduCourriel rendu, JavaMailSender serveurSmtp, AuditService audit,
+      RenduCourriel rendu, JavaMailSender serveurSmtp, AuditService audit, EcoleService ecoles,
       NotificationProprietes proprietes, TransactionTemplate transactions, Clock horloge) {
     this.courriels = courriels;
     this.chiffrement = chiffrement;
@@ -62,6 +68,7 @@ class EnvoiCourriels {
     this.rendu = rendu;
     this.serveurSmtp = serveurSmtp;
     this.audit = audit;
+    this.ecoles = ecoles;
     this.proprietes = proprietes;
     this.transactions = transactions;
     this.horloge = horloge;
@@ -92,6 +99,10 @@ class EnvoiCourriels {
       @SuppressWarnings("unchecked")
       Map<String, Object> variables = json.readValue(
           chiffrement.dechiffrer(courriel.getVariablesChiffrees()), Map.class);
+      Optional<byte[]> logo = logo(courriel.getEcoleId());
+      if (logo.isPresent()) {
+        variables.put("logoEcole", true);
+      }
       RenduCourriel.Corps corps = rendu.rendre(courriel.getType(), variables);
       MimeMessage message = serveurSmtp.createMimeMessage();
       MimeMessageHelper aide = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
@@ -99,11 +110,31 @@ class EnvoiCourriels {
       aide.setTo(courriel.getDestinataire());
       aide.setSubject(corps.objet());
       aide.setText(corps.texte(), corps.html());
+      if (logo.isPresent()) {
+        aide.addInline("logo-ecole", new ByteArrayResource(logo.get()), "image/png");
+      }
       serveurSmtp.send(message);
       courriel.marquerEnvoye(LocalDateTime.now(horloge));
       LOG.info("Courriel {} n° {} envoyé", courriel.getType(), courriel.getId());
     } catch (Exception e) {
       enregistrerEchec(courriel, e);
+    }
+  }
+
+  /**
+   * Logo de l'école en PNG, joint au message (décision 0034) ; sans logo ou s'il ne se lit pas,
+   * l'en-tête garde le sigle : le courriel part quand même.
+   */
+  private Optional<byte[]> logo(Long ecoleId) {
+    if (ecoleId == null) {
+      return Optional.empty();
+    }
+    try {
+      return ecoles.logoPng(ecoleId, TAILLE_LOGO);
+    } catch (RuntimeException e) {
+      LOG.warn("Logo de l'école {} illisible ({}) : courriel sans logo", ecoleId,
+          e.getClass().getSimpleName());
+      return Optional.empty();
     }
   }
 

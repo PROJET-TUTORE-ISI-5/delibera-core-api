@@ -74,6 +74,6 @@ Aucun : pas de route.
 ## Écarts avec le SPEC.md
 - **Nombre de tentatives** : le SPEC dit « 3 essais espacés de 1, 5 puis 15 minutes », et un test d'acceptation parle d'abandon au « troisième échec ». Retenu : le premier envoi plus une nouvelle tentative après chacun des trois délais (4 essais au plus). Pour abandonner au troisième échec, configurer deux délais (`1m, 5m`).
 - **Clé absente au démarrage** : l'API démarre avec un avertissement, pour ne pas casser le déploiement tant que l'instance n'a pas `DELIBERA_CLE_CHIFFREMENT`. Une clé de mauvaise taille bloque le démarrage.
-- **Logo de l'école** : pas encore d'image (le logo, `cheminLogo` de M2, n'est pas codé) ; l'en-tête affiche toujours le sigle, comme la variante « Repli » de la maquette.
+- **Logo de l'école** : joint en PNG de 72 px (`cid:logo-ecole`) quand l'école en a un (décision 0034) ; sinon, ou s'il est illisible, l'en-tête affiche le sigle, comme la variante « Repli » de la maquette.
 - **Courriel sans école** (administrateur de la plateforme) : non maquetté ; l'en-tête et le pied disent « Délibéra », sans renvoi vers l'administrateur d'une école.
 - **Désignation dans un jury** (`designation-jury`) : qualité, délibération (niveau, année), droits du président, lien vers la délibération. Envoyé par M7 aux personnes nouvellement désignées ou dont la qualité change (décision 0020). Texte proposé, à comparer à la maquette.

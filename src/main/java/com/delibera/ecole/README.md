@@ -9,8 +9,9 @@ Spécification : [`SPEC.md`](SPEC.md).
 | Fonctionnalité | Cas d'utilisation | État | Branche |
 | --- | --- | --- | --- |
 | Modèle de l'école et lecture de son état (active, double authentification) pour M1 | CU15, CU00 | Terminée | feature/ecole-modele |
-| Créer, suspendre, réactiver une école ; console de la plateforme | CU15 | Terminée (logo reporté ; délibérations et documents à 0 en attendant M7 et M8) | feature/ecole-gestion |
-| Paramétrer son école (sans logo) | — | Terminée (logo reporté à M8) | feature/ecole-parametres |
+| Créer, suspendre, réactiver une école ; console de la plateforme | CU15 | Terminée (délibérations et documents à 0 en attendant M7 et M8) | feature/ecole-gestion |
+| Paramétrer son école | — | Terminée | feature/ecole-parametres |
+| Logo de l'école : dépôt, lecture, retrait (école et console) ; PDF et e-mails | CU15 | Terminée (décision 0034) | feature/ecole-logo |
 
 ## Routes de l'API
 Console : réservée à l'administrateur de la plateforme (`ECOLE_GERER`) ; un compte d'école reçoit 403.
@@ -23,8 +24,10 @@ Console : réservée à l'administrateur de la plateforme (`ECOLE_GERER`) ; un c
 | POST | `/api/v1/ecoles/{id}/suspension` | `{ motif }` ; 422 `MOTIF_OBLIGATOIRE` ; sessions de l'école fermées |
 | POST | `/api/v1/ecoles/{id}/reactivation` | école active |
 | GET | `/api/v1/ecoles/{id}/fiche` | `FicheEcole` : informations, administrateur initial, utilisation, historique `ECOLE_*` |
-| GET | `/api/v1/ecoles/courante` | tout compte d'école (403 pour la plateforme) : code, nom, sigle, fuseau, double authentification, `logo` (toujours faux jusqu'à M8) ; avec `PARAM_GERER`, `nombreComptesActifs` |
+| GET | `/api/v1/ecoles/courante` | tout compte d'école (403 pour la plateforme) : code, nom, sigle, fuseau, double authentification, `logo` (un logo est déposé, décision 0034) ; avec `PARAM_GERER`, `nombreComptesActifs` |
 | PATCH | `/api/v1/ecoles/courante` | `PARAM_GERER` : nom, sigle, fuseau, double authentification de l'école du jeton (champ absent : inchangé) ; 422 `NOM_OBLIGATOIRE`, `SIGLE_INVALIDE`, `FUSEAU_HORAIRE_INVALIDE` |
+| GET, PUT, DELETE | `/api/v1/ecoles/courante/logo` | GET : tout compte de l'école, logo avec son type (404 sans logo) ; PUT (multipart `fichier`) et DELETE : `PARAM_GERER` ; 422 `LOGO_FORMAT_INVALIDE`, `LOGO_TROP_VOLUMINEUX`, `LOGO_NON_CARRE` (décision 0034) |
+| GET, PUT, DELETE | `/api/v1/ecoles/{id}/logo` | `ECOLE_GERER` : même chose depuis la console |
 | GET | `/api/v1/plateforme/utilisation?mois=6` | `UtilisationPlateforme` : écoles par statut, comptes et connexions par mois (1 à 24 mois, sinon 422 `NOMBRE_DE_MOIS_INVALIDE`) |
 
 ## Modèle
@@ -32,7 +35,7 @@ Console : réservée à l'administrateur de la plateforme (`ECOLE_GERER`) ; un c
   - `code` (unique, non modifiable), `nom`, `sigle` (2 à 12 caractères), `statut`, `dateAdhesion`, `doubleAuthentification`, `fuseauHoraire` (identifiant IANA, vérifié à la création).
   - `activer()`, `suspendre(motif)`, `estActive()`.
   - `modifier(nom, fuseau, doubleAuthentification)` (console) et `parametrer(nom, sigle, fuseau, doubleAuthentification)` (administrateur de l'école) ; nom obligatoire (`NOM_OBLIGATOIRE`), sigle de 2 à 12 caractères (`SIGLE_INVALIDE`), fuseau IANA (`FUSEAU_HORAIRE_INVALIDE`).
-  - `cheminLogo` et `changerLogo(...)` : reportés jusqu'au stockage des documents (M8), décision du 08/12/2026.
+  - Logo : en base (`LogoEcole`, table `logo_ecole`) et non dans le stockage des documents, qui dépend de M2 (décision 0034).
 - **`StatutEcole`** : `ACTIVE`, `SUSPENDUE`.
 - **Table `ecole`** (migration `V1__creer_table_ecole.sql`, première migration métier) : séquence `ecole_seq` (pas de 50) ; contraintes `uk_ecole_code`, `ck_ecole_statut`, `ck_ecole_sigle`.
 - **`EcoleRepository`** (`repository`) : réservé au module ; `existsByCode`, `countByStatut`.
@@ -82,12 +85,15 @@ Toute `EcoleReponse` (liste, lecture, création, modification, suspension, réac
 | `EcoleTest` | École créée active ; suspension avec motif ; motif absent ou vide refusé ; réactivation ; fuseau horaire inconnu refusé |
 | `EcoleServiceImplTest` | `estActive` (active, suspendue, inconnue, `null`) ; `exigeDoubleAuthentification` (réglage, école inconnue) |
 | `GestionEcolesServiceImplTest` | Création avec administrateur, fuseau par défaut, date dans le fuseau de l'école, code ou adresse déjà pris (rien n'est créé), fuseau inconnu, modification journalisée seulement si elle change quelque chose, suspension (motif, sessions), réactivation, comptes de chaque école dans la liste (une seule lecture) et dans une école seule, tableau de bord par mois |
+| `ControleLogoTest` | PNG carré accepté tel quel ; non carré, trop gros, tronqué, autre format refusés ; PNG immense refusé sans décodage ; SVG nettoyé (scripts, `on*`, styles, images, liens, `foreignObject`, `url()` et `<use>` externes) et rendu ; SVG non carré ou avec DTD (XXE) refusé ; rendu PNG pour les e-mails ; nom de fichier sans chemin |
+| `LogoEcoleIntegrationTest` (Testcontainers) | Dépôt, lecture par tout compte, en-têtes (type, `nosniff`, cache privé, politique stricte pour le SVG), retrait ; journal sans contenu ; refus qui garde l'ancien logo ; 401, 403 sans `PARAM_GERER` ou pour la plateforme ; console : dépôt, lecture, `logo` dans la liste et la fiche, retrait, 404 |
 | `EcoleIntegrationTest` (Testcontainers) | CU15 de bout en bout : 401, 403 pour un compte d'école, création (administrateur, lien d'activation, fiche, comptes de l'école et de la liste), code et adresse déjà pris, sigle manquant (400), fuseau inconnu, suspension qui coupe la session et garde les données, réactivation, historique, modification journalisée, tableau de bord sans identité ni donnée académique ; paramétrage : lecture par tout compte de l'école, nombre de comptes réservé à `PARAM_GERER`, 403 pour la plateforme et sans `PARAM_GERER`, sigle et double authentification modifiés sans fermer la session, `ECOLE_MODIFIEE`, code et statut hors d'atteinte, réglages invalides |
 
 ## Écarts avec le SPEC.md
 - [Proposition] de M2 validées telles qu'écrites par l'utilisateur le 08/12/2026.
+- Logo (décision 0034) : en base et non dans le stockage des documents ; retrait par `DELETE` (le SPEC ne prévoyait que le remplacement) ; e-mails avec le logo en PNG.
 - Les méthodes de CU15 sont dans `GestionEcolesService`, pas dans `EcoleService` (cycle entre beans, voir plus haut). Elles renvoient des vues (`VuesEcole`), pas l'entité `Ecole`.
-- Logo reporté jusqu'à M8 (routes `/logo` absentes, `logo` toujours faux) ; délibérations et documents à 0 dans la console jusqu'à M7 et M8 (décisions du 08/12/2026).
+- Délibérations et documents à 0 dans la console jusqu'à M7 et M8 (décisions du 08/12/2026). Le logo est fait (décision 0034).
 - Fiche : « connexions réussies sur 30 jours ou depuis la suspension » est réduit à « sur 30 jours ».
 - `FUSEAU_HORAIRE_INVALIDE`, `SIGLE_INVALIDE`, `NOM_OBLIGATOIRE` et `NOMBRE_DE_MOIS_INVALIDE` sont ajoutés (le SPEC ne nomme pas ces refus).
 - `EcoleService` ne contient que la lecture de l'état. `estActive` reprend la signature proposée ; `exigeDoubleAuthentification` est ajoutée pour répondre au besoin de M1 (« double authentification exigée », `securite/SPEC.md`, Dépendances). L'interface du SPEC est une **[Proposition]** de M2, non encore validée.

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.delibera.calcul.domaine.EtatDecision;
 import com.delibera.deliberation.service.DonneesPV;
 import com.delibera.ecole.service.InfosEcole;
+import com.delibera.ecole.service.Logo;
 import com.delibera.securite.domaine.QualiteJury;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -69,6 +70,42 @@ class RenduPdfTest {
 
     assertThat(pdf.length).isPositive();
     assertThat(millis).as("BNF06 : génération en moins de 5 s").isLessThan(5000);
+  }
+
+  @Test
+  void leLogoDeLEcoleRemplaceLeSigleEnTete() throws Exception {
+    DonneesPV donnees = donnees(2);
+    Map<String, Object> sansLogo = variables(donnees, Empreintes.contenu(donnees), false);
+    Map<String, Object> avecPng = new HashMap<>(sansLogo);
+    java.io.ByteArrayOutputStream png = new java.io.ByteArrayOutputStream();
+    javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(32, 32,
+        java.awt.image.BufferedImage.TYPE_INT_RGB), "png", png);
+    avecPng.put("logoEcole", new Logo(png.toByteArray(), Logo.PNG).adresseData());
+    Map<String, Object> avecSvg = new HashMap<>(sansLogo);
+    avecSvg.put("logoEcole", new Logo(("<svg xmlns=\"http://www.w3.org/2000/svg\" "
+        + "viewBox=\"0 0 10 10\"><rect width=\"10\" height=\"10\" fill=\"#2f5ae5\"/></svg>")
+        .getBytes(java.nio.charset.StandardCharsets.UTF_8), Logo.SVG).adresseData());
+
+    assertThat(images(rendu.pdf("pv", sansLogo))).isZero();
+    assertThat(images(rendu.pdf("pv", avecPng))).isPositive();
+    // Le SVG est dessiné en vectoriel par Batik : le document se génère et diffère
+    byte[] svg = rendu.pdf("pv", avecSvg);
+    assertThat(texte(svg)).contains("Procès-verbal de délibération");
+    assertThat(rendu.html("pv", avecSvg)).contains("data:image/svg+xml;base64,")
+        .doesNotContain("class=\"sigle\"");
+  }
+
+  private static int images(byte[] pdf) throws Exception {
+    try (PDDocument document = Loader.loadPDF(pdf)) {
+      int n = 0;
+      for (var nom : document.getPage(0).getResources().getXObjectNames()) {
+        if (document.getPage(0).getResources().getXObject(nom)
+            instanceof org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject) {
+          n++;
+        }
+      }
+      return n;
+    }
   }
 
   @Test

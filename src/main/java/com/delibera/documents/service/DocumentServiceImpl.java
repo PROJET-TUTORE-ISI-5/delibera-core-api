@@ -18,6 +18,7 @@ import com.delibera.deliberation.service.ResultatsDeliberation;
 import com.delibera.documents.domaine.ProcesVerbal;
 import com.delibera.documents.repository.ProcesVerbalRepository;
 import com.delibera.ecole.service.EcoleService;
+import com.delibera.ecole.service.Logo;
 import com.delibera.ecole.service.InfosEcole;
 import com.delibera.securite.domaine.Cible;
 import com.delibera.securite.service.ComptesJury;
@@ -117,6 +118,7 @@ class DocumentServiceImpl implements DocumentService {
     Map<String, Object> variables = new HashMap<>();
     variables.put("d", donnees);
     variables.put("ecole", ecole.orElse(null));
+    variables.put("logoEcole", logo(ecole));
     variables.put("numero", numero);
     variables.put("version", version);
     variables.put("projet", projet);
@@ -239,6 +241,7 @@ class DocumentServiceImpl implements DocumentService {
       Map<String, Object> variables = new HashMap<>();
       variables.put("d", donnees);
       variables.put("ecole", ecole.orElse(null));
+      variables.put("logoEcole", logo(ecole));
       variables.put("listes", listes);
       variables.put("arretee", arretee);
       variables.put("dateGeneration", LocalDateTime.now(horloge));
@@ -267,6 +270,7 @@ class DocumentServiceImpl implements DocumentService {
     Map<String, Object> variables = new HashMap<>();
     variables.put("r", donnees);
     variables.put("ecole", ecole.orElse(null));
+    variables.put("logoEcole", logo(ecole));
     variables.put("pv", pv.map(p -> "PV n° " + p.getNumero() + ", version " + p.getVersion()
         + ", signé le " + formats.jour(p.getDateSignature())).orElse("PV non signé"));
     variables.put("provisoire", donnees.statut() != StatutDeliberation.CLOTUREE);
@@ -434,5 +438,13 @@ class DocumentServiceImpl implements DocumentService {
     } catch (RuntimeException sansCompte) {
       throw new AccesRefuseException("Aucun utilisateur connecté.");
     }
+  }
+
+  /**
+   * Logo de l'école en adresse {@code data:}, incorporé au PDF (décision 0034) : un document
+   * généré garde le logo du moment ; nul sans logo (le sigle le remplace).
+   */
+  private String logo(Optional<InfosEcole> ecole) {
+    return ecole.flatMap(e -> d.ecoles().logo(e.id())).map(Logo::adresseData).orElse(null);
   }
 }

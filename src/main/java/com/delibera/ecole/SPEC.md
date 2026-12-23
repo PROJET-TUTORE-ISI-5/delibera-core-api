@@ -76,16 +76,16 @@ Hérite de `EntiteBase`, **et non** de `EntiteEcole` : c'est la racine de l'isol
 | `doubleAuthentification` | `boolean` | Exige le code TOTP à la connexion de ses utilisateurs |
 | `fuseauHoraire` | `String` | Identifiant IANA, par exemple `Africa/Douala` ; sert à afficher les dates |
 | `sigle` | `String` | Obligatoire, 2 à 12 caractères, saisi à la création. Affiché à côté du nom et en tête des PV **[Proposition]** |
-| `cheminLogo` | `String` | Facultatif. Déposé à la création ou plus tard, par l'administrateur de la plateforme ou celui de l'école. Emplacement du logo dans le stockage des documents (M8), comme les PV **[Proposition]** |
+| `cheminLogo` | `String` | Remplacé par l'entité `LogoEcole` (table `logo_ecole`, une ligne par école) : contenu, type, nom, taille, empreinte. Déposé à la création ou plus tard, par l'administrateur de la plateforme ou celui de l'école (décidé, décision 0034 : en base, et non dans le stockage des documents, qui dépend de M2) |
 
 Méthodes :
 - `activer() : void`
 - `suspendre(String motif) : void`
 - `estActive() : boolean`
 - `parametrer(String nom, String sigle, String fuseauHoraire, boolean doubleAuthentification) : void` **[Proposition]**
-- `changerLogo(String cheminLogo) : void` **[Proposition]**
+- `changerLogo(...)` : porté par le service, qui enregistre `LogoEcole` (décidé, décision 0034)
 
-Règles du logo **[Proposition]** :
+Règles du logo (décidé, décision 0034 ; un PNG fait aussi 4 096 px de côté au plus, et un logo peut être retiré par `DELETE`) :
 - PNG ou SVG, 1 Mo au plus, carré : largeur égale à la hauteur pour un PNG, `viewBox` carrée pour un SVG. Le type est vérifié sur le contenu du fichier, pas sur son extension.
 - Un SVG est nettoyé avant d'être stocké : scripts, attributs `on*`, liens et images externes sont retirés.
 - Le logo est servi avec son type (`image/png` ou `image/svg+xml`). Les PV déjà générés gardent le logo de leur génération, incorporé au PDF.
@@ -170,12 +170,12 @@ Le tableau de bord et la fiche d'une école (Figma, section « Écrans – Conso
 | GET, PATCH | `/api/v1/ecoles/{id}` | `ECOLE_GERER` |
 | POST | `/api/v1/ecoles/{id}/suspension` | `ECOLE_GERER` |
 | POST | `/api/v1/ecoles/{id}/reactivation` | `ECOLE_GERER` |
-| PUT, GET | `/api/v1/ecoles/{id}/logo` (multipart pour le dépôt) | `ECOLE_GERER` |
+| PUT, GET, DELETE | `/api/v1/ecoles/{id}/logo` (multipart pour le dépôt) | `ECOLE_GERER` |
 | GET | `/api/v1/ecoles/{id}/fiche` | `ECOLE_GERER` : `FicheEcole` (voir « Console de la plateforme » ci-dessus) |
 | GET | `/api/v1/plateforme/utilisation?mois=6` | `ECOLE_GERER` : `UtilisationPlateforme` (voir « Console de la plateforme » ci-dessus) |
 | GET | `/api/v1/ecoles/courante` | Authentifié (utilisateur d'une école) : code, nom, sigle, fuseau, double authentification, présence d'un logo, pour l'en-tête du client. Avec `PARAM_GERER`, aussi `nombreComptesActifs` |
 | PATCH | `/api/v1/ecoles/courante` | `PARAM_GERER` : nom, sigle, fuseau, double authentification de l'école du jeton |
-| PUT | `/api/v1/ecoles/courante/logo` (multipart) | `PARAM_GERER` |
+| PUT, DELETE | `/api/v1/ecoles/courante/logo` (multipart pour le dépôt) | `PARAM_GERER` |
 | GET | `/api/v1/ecoles/courante/logo` | Authentifié (utilisateur de l'école) |
 
 ## 9. Dépendances
