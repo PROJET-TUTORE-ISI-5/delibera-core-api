@@ -1,6 +1,7 @@
 package com.delibera.documents.service;
 
 import com.openhtmltopdf.pdfboxout.PdfRendererBuilder;
+import com.openhtmltopdf.svgsupport.BatikSVGDrawer;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -57,6 +58,8 @@ class RenduPdf {
     try (ByteArrayOutputStream sortie = new ByteArrayOutputStream()) {
       PdfRendererBuilder constructeur = new PdfRendererBuilder();
       constructeur.useFastMode();
+      // Logo SVG de l'école (décision 0034), déjà nettoyé ; aucune ressource externe.
+      constructeur.useSVGDrawer(new BatikSVGDrawer());
       constructeur.withHtmlContent(html, null);
       constructeur.toStream(sortie);
       constructeur.run();

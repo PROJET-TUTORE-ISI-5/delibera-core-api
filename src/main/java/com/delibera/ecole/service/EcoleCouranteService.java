@@ -2,6 +2,7 @@ package com.delibera.ecole.service;
 
 import org.springframework.security.access.prepost.PreAuthorize;
 
+
 /**
  * École de l'utilisateur connecté (« Paramétrer son école », [Proposition] du SPEC validée le
  * 08/12/2026). L'école est toujours celle du jeton ; un compte sans école (plateforme) reçoit
@@ -29,9 +30,30 @@ public interface EcoleCouranteService {
       Boolean doubleAuthentification);
 
   /**
+   * Dépose ou remplace le logo (décision 0034) ; journalisé ({@code ECOLE_MODIFIEE}).
+   *
+   * @throws com.delibera.commun.erreur.RegleMetierException {@code LOGO_FORMAT_INVALIDE},
+   *     {@code LOGO_TROP_VOLUMINEUX}, {@code LOGO_NON_CARRE} : le logo actuel reste en place
+   */
+  @PreAuthorize("hasAuthority('PARAM_GERER')")
+  EcoleCourante changerLogo(byte[] contenu, String nomFichier);
+
+  /** Retire le logo : l'en-tête revient au sigle. Sans effet sans logo. */
+  @PreAuthorize("hasAuthority('PARAM_GERER')")
+  EcoleCourante retirerLogo();
+
+  /**
+   * Logo de l'école du jeton.
+   *
+   * @throws com.delibera.commun.erreur.RessourceIntrouvableException si aucun logo n'est déposé
+   */
+  @PreAuthorize("isAuthenticated()")
+  Logo logo();
+
+  /**
    * École du jeton.
    *
-   * @param logo toujours faux tant que le dépôt du logo (M8) n'existe pas
+   * @param logo un logo est déposé
    * @param nombreComptesActifs comptes non désactivés ; nul sans {@code PARAM_GERER}
    */
   record EcoleCourante(String code, String nom, String sigle, String fuseauHoraire,

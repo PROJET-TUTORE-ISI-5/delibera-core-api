@@ -32,6 +32,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -54,21 +55,46 @@ class GestionEcolesServiceImpl implements GestionEcolesService {
   private final ComptesEcoles comptes;
   private final AuditService audit;
   private final StatistiquesAudit statistiques;
+  private final LogosEcole logos;
   private final Clock horloge;
 
   @Autowired
   GestionEcolesServiceImpl(EcoleRepository ecoles, ComptesEcoles comptes, AuditService audit,
-      StatistiquesAudit statistiques) {
-    this(ecoles, comptes, audit, statistiques, Clock.systemUTC());
+      StatistiquesAudit statistiques, LogosEcole logos) {
+    this(ecoles, comptes, audit, statistiques, logos, Clock.systemUTC());
   }
 
   GestionEcolesServiceImpl(EcoleRepository ecoles, ComptesEcoles comptes, AuditService audit,
-      StatistiquesAudit statistiques, Clock horloge) {
+      StatistiquesAudit statistiques, LogosEcole logos, Clock horloge) {
     this.ecoles = ecoles;
     this.comptes = comptes;
     this.audit = audit;
     this.statistiques = statistiques;
+    this.logos = logos;
     this.horloge = horloge;
+  }
+
+  @Override
+  @Transactional
+  public EcoleVue changerLogo(Long ecoleId, byte[] contenu, String nomFichier) {
+    Ecole ecole = ecole(ecoleId);
+    logos.deposer(ecole, contenu, nomFichier, "logo, console de la plateforme");
+    return vue(ecole, compter(ecole), true);
+  }
+
+  @Override
+  @Transactional
+  public EcoleVue retirerLogo(Long ecoleId) {
+    Ecole ecole = ecole(ecoleId);
+    logos.retirer(ecole, "logo, console de la plateforme");
+    return vue(ecole, compter(ecole), false);
+  }
+
+  @Override
+  public Logo logo(Long ecoleId) {
+    Ecole ecole = ecole(ecoleId);
+    return logos.lire(ecole.getId())
+        .orElseThrow(() -> new RessourceIntrouvableException("Logo de l'école", ecoleId));
   }
 
   @Override
@@ -88,7 +114,7 @@ class GestionEcolesServiceImpl implements GestionEcolesService {
         etat(ecole));
     comptes.creerAdministrateurInitial(ecole.getId(), administrateur.email(),
         administrateur.prenom(), administrateur.nom());
-    return vue(ecole, compter(ecole));
+    return vue(ecole, compter(ecole), logos.existe(ecole.getId()));
   }
 
   @Override
@@ -96,14 +122,17 @@ class GestionEcolesServiceImpl implements GestionEcolesService {
     Pageable triee = page.getSort().isSorted() ? page
         : PageRequest.of(page.getPageNumber(), page.getPageSize(), Sort.by("code"));
     Map<Long, NombreComptes> parEcole = comptes.comptesParEcole();
-    return ecoles.findAll(triee).map(e ->
-        vue(e, comptes(parEcole.getOrDefault(e.getId(), NombreComptes.AUCUN))));
+    Page<Ecole> trouvees = ecoles.findAll(triee);
+    Set<Long> avecLogo = logos.ecolesAvecLogo(trouvees.map(Ecole::getId).toList());
+    return trouvees.map(e -> vue(e,
+        comptes(parEcole.getOrDefault(e.getId(), NombreComptes.AUCUN)),
+        avecLogo.contains(e.getId())));
   }
 
   @Override
   public EcoleVue lire(Long ecoleId) {
     Ecole ecole = ecole(ecoleId);
-    return vue(ecole, compter(ecole));
+    return vue(ecole, compter(ecole), logos.existe(ecole.getId()));
   }
 
   @Override
@@ -121,7 +150,7 @@ class GestionEcolesServiceImpl implements GestionEcolesService {
       audit.journaliser("ECOLE_MODIFIEE", ENTITE, ecole.getId(), null, ecole.getCode(), null,
           avant, apres);
     }
-    return vue(ecole, compter(ecole));
+    return vue(ecole, compter(ecole), logos.existe(ecole.getId()));
   }
 
   @Override
@@ -136,7 +165,7 @@ class GestionEcolesServiceImpl implements GestionEcolesService {
           ecole.getCode() + " ; " + sessions + " session(s) fermée(s)", motif.strip(), null,
           null);
     }
-    return vue(ecole, compter(ecole));
+    return vue(ecole, compter(ecole), logos.existe(ecole.getId()));
   }
 
   @Override
@@ -148,7 +177,7 @@ class GestionEcolesServiceImpl implements GestionEcolesService {
       audit.journaliser("ECOLE_REACTIVEE", ENTITE, ecole.getId(), null, ecole.getCode(), null,
           null, null);
     }
-    return vue(ecole, compter(ecole));
+    return vue(ecole, compter(ecole), logos.existe(ecole.getId()));
   }
 
   @Override
@@ -166,7 +195,8 @@ class GestionEcolesServiceImpl implements GestionEcolesService {
         .stream()
         .map(e -> new Historique(e.action(), e.date(), e.auteurId(), e.resume(), e.motif()))
         .toList();
-    return new FicheEcole(vue(ecole, nombres), administrateur, utilisation, historique);
+    return new FicheEcole(vue(ecole, nombres, logos.existe(ecole.getId())), administrateur,
+        utilisation, historique);
   }
 
   @Override
@@ -219,9 +249,9 @@ class GestionEcolesServiceImpl implements GestionEcolesService {
     return new Comptes(n.actifs(), n.enAttenteActivation(), n.desactives(), n.total());
   }
 
-  static EcoleVue vue(Ecole e, Comptes comptes) {
+  static EcoleVue vue(Ecole e, Comptes comptes, boolean logo) {
     return new EcoleVue(e.getId(), e.getCode(), e.getNom(), e.getSigle(), e.getStatut(),
-        e.getDateAdhesion(), e.getFuseauHoraire(), e.isDoubleAuthentification(), comptes);
+        e.getDateAdhesion(), e.getFuseauHoraire(), e.isDoubleAuthentification(), comptes, logo);
   }
 
   private static Map<String, Object> etat(Ecole e) {

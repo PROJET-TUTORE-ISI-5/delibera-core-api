@@ -14,9 +14,21 @@ import org.springframework.transaction.annotation.Transactional;
 class EcoleServiceImpl implements EcoleService {
 
   private final EcoleRepository ecoles;
+  private final LogosEcole logos;
 
-  EcoleServiceImpl(EcoleRepository ecoles) {
+  EcoleServiceImpl(EcoleRepository ecoles, LogosEcole logos) {
     this.ecoles = ecoles;
+    this.logos = logos;
+  }
+
+  @Override
+  public Optional<Logo> logo(Long ecoleId) {
+    return logos.lire(ecoleId);
+  }
+
+  @Override
+  public Optional<byte[]> logoPng(Long ecoleId, int cote) {
+    return logos.lire(ecoleId).map(l -> ControleLogo.enPng(l, cote));
   }
 
   @Override

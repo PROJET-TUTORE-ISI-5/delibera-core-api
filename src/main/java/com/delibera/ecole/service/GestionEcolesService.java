@@ -52,6 +52,27 @@ public interface GestionEcolesService {
   @PreAuthorize("hasAuthority('ECOLE_GERER')")
   EcoleVue reactiver(Long ecoleId);
 
+  /**
+   * Dépose ou remplace le logo de l'école (décision 0034), à la création ou plus tard.
+   *
+   * @throws com.delibera.commun.erreur.RegleMetierException {@code LOGO_FORMAT_INVALIDE},
+   *     {@code LOGO_TROP_VOLUMINEUX}, {@code LOGO_NON_CARRE} : le logo actuel reste en place
+   */
+  @PreAuthorize("hasAuthority('ECOLE_GERER')")
+  EcoleVue changerLogo(Long ecoleId, byte[] contenu, String nomFichier);
+
+  /** Retire le logo de l'école ; sans effet sans logo. */
+  @PreAuthorize("hasAuthority('ECOLE_GERER')")
+  EcoleVue retirerLogo(Long ecoleId);
+
+  /**
+   * Logo de l'école.
+   *
+   * @throws com.delibera.commun.erreur.RessourceIntrouvableException école ou logo absent
+   */
+  @PreAuthorize("hasAuthority('ECOLE_GERER')")
+  Logo logo(Long ecoleId);
+
   /** Informations, administrateur initial, utilisation et historique {@code ECOLE_*}. */
   @PreAuthorize("hasAuthority('ECOLE_GERER')")
   FicheEcole fiche(Long ecoleId);
