@@ -38,7 +38,7 @@ L'appelant fournit les dates **déjà mises en forme** dans le fuseau de l'écol
 
 ## Règles métier appliquées
 - **Variables chiffrées** en AES-256-GCM (`commun.chiffrement.ChiffrementAes`, clé `DELIBERA_CLE_CHIFFREMENT`), puis **effacées** dès l'envoi réussi ou l'abandon. La ligne reste comme trace, sans contenu.
-- **Tâche planifiée** `EnvoiCourriels` : toutes les 30 s, lot de 20. Désactivable par `delibera.notification.envoi-actif: false` (tests).
+- **Tâche planifiée** `EnvoiCourriels` : toutes les 10 s, lot de 20 ; délais maximaux SMTP de 10 s (connexion, lecture, écriture), un délai dépassé est un échec renvoyé plus tard. Désactivable par `delibera.notification.envoi-actif: false` (tests).
 - **Nouvelles tentatives** : après le 1er, 2e et 3e échec, nouvel essai après 1, 5 puis 15 min. Au 4e échec, le courriel est abandonné et journalisé (`COURRIEL_ECHEC` : type, nombre de tentatives, type d'erreur ; ni adresse ni contenu), dans le contexte de l'école du courriel.
 - Des variables indéchiffrables (clé changée) comptent comme un échec.
 - **Modèles Thymeleaf** dans `src/main/resources/modeles-courriel/`, repris des maquettes Figma « Modèles des e-mails (HTML et texte brut) » : pour chaque type, `<type>.objet.txt` (objet), `<type>.html` (bloc de 600 px) et `<type>.txt`, envoyés ensemble. `commun.html` porte le gabarit commun : en-tête de l'école (sigle sur fond bleu, variante « Repli » de `LogoEcole`), bouton et lien de secours, pied. Variables échappées. Moteur propre au module (`SpringTemplateEngine`).
@@ -49,7 +49,7 @@ L'appelant fournit les dates **déjà mises en forme** dans le fuseau de l'écol
 | --- | --- | --- |
 | `delibera.chiffrement.cle` | `DELIBERA_CLE_CHIFFREMENT` | Aucun : sans clé, l'API démarre, mais `envoyer` échoue |
 | `delibera.notification.expediteur` | `DELIBERA_MAIL_EXPEDITEUR` | `no-reply@localhost` |
-| `delibera.notification.intervalle` | — | `30s` |
+| `delibera.notification.intervalle` | — | `10s` |
 | `delibera.notification.delais-nouvelle-tentative` | — | `1m, 5m, 15m` |
 | `delibera.notification.taille-lot` | — | `20` |
 | `delibera.notification.envoi-actif` | — | `true` (`false` dans le profil `test`) |
