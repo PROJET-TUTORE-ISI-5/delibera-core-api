@@ -47,6 +47,24 @@ final class AuthDto {
     }
   }
 
+  /** {@code POST /auth/reinitialisation/contexte} : jeton du lien. */
+  record ContexteReinitialisationRequete(String jeton) {
+
+    @Override
+    public String toString() {
+      return "ContexteReinitialisationRequete[…]";
+    }
+  }
+
+  /** Réponse de {@code POST /auth/reinitialisation/contexte} : adresse du compte du lien. */
+  record ContexteReinitialisationReponse(String email) {
+
+    @Override
+    public String toString() {
+      return "ContexteReinitialisationReponse[…]";
+    }
+  }
+
   /** {@code POST /auth/code} et {@code /auth/enrolement/confirmation}. */
   record CodeRequete(String jetonEtape, String code) {
 

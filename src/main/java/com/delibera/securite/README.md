@@ -26,6 +26,7 @@ Spécification : [`SPEC.md`](SPEC.md). Décisions : `docs/decisions/0001` à `00
 | POST | `/api/v1/auth/activation` | jeton du lien d'activation | comme `/connexion` (en général `ENROLEMENT_TOTP` si l'école exige la double authentification) |
 | POST | `/api/v1/auth/mot-de-passe-oublie` | publique, `{ email }` | 202 pour toute adresse, même inconnue (CU18) |
 | POST | `/api/v1/auth/reinitialisation` | jeton du lien de réinitialisation, `{ jeton, nouveauMotDePasse }` | 204 ; sessions ouvertes fermées |
+| POST | `/api/v1/auth/reinitialisation/contexte` | jeton du lien de réinitialisation, `{ jeton }` | `{ email }`, ou `LIEN_INVALIDE` ; lecture seule *(décision 0037)* |
 | POST | `/api/v1/auth/code` | jeton d'étape `CODE_TOTP` | idem |
 | POST | `/api/v1/auth/mot-de-passe-initial` | jeton d'étape `CHANGEMENT_MOT_DE_PASSE` | idem |
 | POST | `/api/v1/auth/enrolement` | jeton d'étape `ENROLEMENT_TOTP` | `{ secret, uri }` (le client dessine le QR code) |
