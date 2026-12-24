@@ -5,6 +5,7 @@ import static com.delibera.securite.web.DocumentationSecurite.TAG;
 import static com.delibera.securite.web.DocumentationSecurite.TAG_DESCRIPTION;
 
 import com.delibera.securite.service.CompteVue;
+import com.delibera.securite.service.StatutCompte;
 import com.delibera.securite.service.UtilisateurService;
 import com.delibera.securite.web.UtilisateurDto.AffectationReponse;
 import com.delibera.securite.web.UtilisateurDto.AffectationRequete;
@@ -69,8 +70,11 @@ class UtilisateurController {
   Page<UtilisateurResumeReponse> lister(
       @Parameter(description = "Texte cherché dans le nom, le prénom et l'e-mail",
           example = "ndongo") @RequestParam(required = false) String recherche,
+      @Parameter(description = "État du compte (décision 0036) ; absent : tous les états. Le "
+          + "total de la page donne le nombre de comptes dans cet état.", example = "VERROUILLE")
+          @RequestParam(required = false) StatutCompte statut,
       @ParameterObject @PageableDefault(size = 20, sort = {"nom", "prenom"}) Pageable page) {
-    return utilisateurs.lister(recherche, page).map(UtilisateurResumeReponse::de);
+    return utilisateurs.lister(recherche, statut, page).map(UtilisateurResumeReponse::de);
   }
 
   @Operation(

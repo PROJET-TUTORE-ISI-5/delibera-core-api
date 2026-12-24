@@ -79,7 +79,7 @@ class UtilisateurControllerTest {
   @Test
   void laListeEstUnePageDeComptes() throws Exception {
     avecPermission();
-    when(utilisateurs.lister(eq("ndongo"), any())).thenReturn(new PageImpl<>(List.of(
+    when(utilisateurs.lister(eq("ndongo"), isNull(), any())).thenReturn(new PageImpl<>(List.of(
         new CompteVue.Resume(12L, "Awa", "Ndongo", "a.ndongo@ecole.test", StatutCompte.ACTIF,
             null, List.of("Gestionnaire académique")))));
 

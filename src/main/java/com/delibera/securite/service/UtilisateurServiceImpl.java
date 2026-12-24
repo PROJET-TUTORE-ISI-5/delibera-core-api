@@ -99,14 +99,17 @@ class UtilisateurServiceImpl implements UtilisateurService {
   // --- Lecture ---
 
   @Override
-  public Page<Resume> lister(String recherche, Pageable page) {
+  public Page<Resume> lister(String recherche, StatutCompte statut, Pageable page) {
     Long ecoleId = ecole();
     LocalDate jour = jour(ecoleId);
     LocalDateTime maintenant = maintenant();
-    Page<Utilisateur> comptes = recherche == null || recherche.isBlank()
-        ? utilisateurs.findByEcoleId(ecoleId, page)
-        : utilisateurs.rechercher(ecoleId,
-            "%" + recherche.strip().toLowerCase(Locale.ROOT) + "%", page);
+    boolean sansTexte = recherche == null || recherche.isBlank();
+    String motif = sansTexte ? "%" : "%" + recherche.strip().toLowerCase(Locale.ROOT) + "%";
+    Page<Utilisateur> comptes = statut != null
+        ? utilisateurs.filtrer(ecoleId, motif, statut.name(), maintenant, page)
+        : sansTexte
+            ? utilisateurs.findByEcoleId(ecoleId, page)
+            : utilisateurs.rechercher(ecoleId, motif, page);
     return comptes.map(u -> new Resume(u.getId(), u.getPrenom(), u.getNom(), u.getEmail(),
         statut(u, maintenant), instant(u.getDerniereConnexion()),
         u.affectationsValides(jour).stream()
