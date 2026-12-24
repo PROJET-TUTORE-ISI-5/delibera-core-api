@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
@@ -147,7 +148,24 @@ class ConsultationJournalImpl implements ConsultationJournal {
     }
     return new CriteresJournal(ecoleId, debutDuJour(f.du(), zone),
         f.au() == null ? null : debutDuJour(f.au().plusDays(1), zone), f.utilisateurId(),
-        vide(f.action()), vide(f.entite()), f.entiteId(), f.deliberationId(), vide(f.texte()));
+        vide(f.action()), vide(f.entite()), f.entiteId(), f.deliberationId(), vide(f.texte()),
+        actionsParmi(f.categorie()), actionsHors(f.categorie()));
+  }
+
+  /** Codes admis pour une catégorie du catalogue ; rien pour AUTRE ou sans catégorie. */
+  static List<String> actionsParmi(CategorieAction categorie) {
+    return categorie == null || categorie == CategorieAction.AUTRE
+        ? null
+        : CatalogueActions.codes(categorie);
+  }
+
+  /** AUTRE : tout code qui n'est pas dans l'une des trois autres catégories. */
+  static List<String> actionsHors(CategorieAction categorie) {
+    if (categorie != CategorieAction.AUTRE) {
+      return null;
+    }
+    return Stream.of(CategorieAction.SECURITE, CategorieAction.NOTE,
+        CategorieAction.DELIBERATION).flatMap(c -> CatalogueActions.codes(c).stream()).toList();
   }
 
   private static LocalDateTime debutDuJour(LocalDate jour, ZoneId zone) {
