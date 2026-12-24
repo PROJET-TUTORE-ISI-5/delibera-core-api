@@ -46,8 +46,22 @@ public interface MonCompteService {
   EnrolementTotp demarrerChangementApplication(Long utilisateurId, String codeActuel);
 
   /**
-   * Changement d'application d'authentification, seconde étape : un code de la nouvelle
-   * application remplace l'ancien secret.
+   * Activation d'une application d'authentification par un compte qui n'en a pas (décision
+   * 0038), première étape : un nouveau secret, à confirmer par
+   * {@link #confirmerChangementApplication}. Une fois confirmée, le code de l'application
+   * remplace le code par e-mail à la connexion. La session prouve déjà le second facteur (code
+   * e-mail) : aucun code n'est demandé ici.
+   *
+   * @throws com.delibera.commun.erreur.ConflitException
+   *     {@code APPLICATION_DEJA_ENREGISTREE} (409) si le compte en a déjà une
+   * @throws EchecAuthentificationException {@code COMPTE_VERROUILLE} (423)
+   */
+  @PreAuthorize("isAuthenticated()")
+  EnrolementTotp demarrerActivationApplication(Long utilisateurId);
+
+  /**
+   * Changement ou activation d'application d'authentification, seconde étape : un code de la
+   * nouvelle application la confirme (et remplace l'ancien secret s'il y en avait un).
    *
    * @throws EchecAuthentificationException {@code ENROLEMENT_NON_DEMARRE} (409),
    *     {@code CODE_INVALIDE} (422, échec compté) ou {@code COMPTE_VERROUILLE} (423)

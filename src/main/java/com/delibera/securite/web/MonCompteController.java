@@ -169,6 +169,33 @@ class MonCompteController {
   }
 
   @Operation(
+      summary = "Activer une application d'authentification",
+      description = "« Mon compte », décision 0038. Permission : authentifié. Pour un compte "
+          + "qui n'en a pas : renvoie la clé et l'URI de la nouvelle application, à confirmer "
+          + "par /moi/application-authentification/confirmation. Ensuite, son code remplace le "
+          + "code par e-mail à la connexion.")
+  @ApiResponse(responseCode = "200", description = "Application à enregistrer",
+      content = @Content(schema = @Schema(implementation = ApplicationReponse.class)))
+  @ApiResponse(responseCode = "401", description = "Jeton absent, invalide ou expiré ; "
+      + "SESSION_EXPIREE ou SESSION_REVOQUEE",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "403", description = "Accès refusé",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "409", description = "APPLICATION_DEJA_ENREGISTREE : utiliser le "
+      + "changement d'application",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "423", description = "COMPTE_VERROUILLE, avec verrouilleJusqua",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @PostMapping("/application-authentification/activation")
+  ApplicationReponse demarrerActivationApplication(@AuthenticationPrincipal Jwt jeton) {
+    return ApplicationReponse.de(monCompte.demarrerActivationApplication(utilisateur(jeton)));
+  }
+
+  @Operation(
       summary = "Commencer le changement d'application d'authentification",
       description = "« Mon compte » (nouveau téléphone). Permission : authentifié. Un code de "
           + "l'application actuelle est exigé (un code faux compte dans les 5 échecs du "

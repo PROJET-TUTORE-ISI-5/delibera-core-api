@@ -167,6 +167,22 @@ class MonCompteServiceImpl implements MonCompteService {
     }
     exigerNonVerrouille(utilisateur, maintenant());
     exigerCode(utilisateur, utilisateur.getSecretTotpChiffre(), codeActuel);
+    return nouvelleApplication(utilisateur);
+  }
+
+  @Override
+  @Transactional(noRollbackFor = ExceptionMetier.class)
+  public EnrolementTotp demarrerActivationApplication(Long utilisateurId) {
+    Utilisateur utilisateur = compte(utilisateurId);
+    if (utilisateur.aSecretTotp()) {
+      throw new ConflitException("APPLICATION_DEJA_ENREGISTREE",
+          "Une application d'authentification est déjà enregistrée pour ce compte.");
+    }
+    exigerNonVerrouille(utilisateur, maintenant());
+    return nouvelleApplication(utilisateur);
+  }
+
+  private EnrolementTotp nouvelleApplication(Utilisateur utilisateur) {
     String secret = Totp.nouveauSecret();
     utilisateur.preparerSecretTotp(chiffrement.chiffrer(secret));
     String emetteur = ecoles.infos(utilisateur.getEcoleId())
@@ -184,9 +200,11 @@ class MonCompteServiceImpl implements MonCompteService {
     }
     exigerNonVerrouille(utilisateur, maintenant());
     exigerCode(utilisateur, utilisateur.getSecretTotpEnAttenteChiffre(), code);
+    boolean premiere = !utilisateur.aSecretTotp();
     utilisateur.confirmerSecretTotp(maintenant());
     utilisateur.reinitialiserEchecs();
-    journaliser(utilisateur, "APPLICATION_AUTHENTIFICATION_CHANGEE", null);
+    journaliser(utilisateur, premiere ? "APPLICATION_AUTHENTIFICATION_ENREGISTREE"
+        : "APPLICATION_AUTHENTIFICATION_CHANGEE", premiere ? "Depuis « Mon compte »" : null);
   }
 
   // --- Sessions ---

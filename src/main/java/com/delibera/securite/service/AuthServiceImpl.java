@@ -22,8 +22,11 @@ import com.delibera.securite.repository.UtilisateurRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.ZoneId;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,6 +51,10 @@ class AuthServiceImpl implements AuthService {
 
   private static final String ENTITE = "Utilisateur";
   private static final String EMETTEUR_TOTP = "Délibéra";
+  /** Validité du code envoyé par e-mail (décision 0038). */
+  static final Duration VALIDITE_CODE_EMAIL = Duration.ofMinutes(5);
+  /** Délai avant de pouvoir demander un nouveau code par e-mail (décision 0038). */
+  static final Duration DELAI_RENVOI_CODE = Duration.ofSeconds(45);
 
   private final UtilisateurRepository utilisateurs;
   private final JetonUtilisateurRepository jetons;
@@ -125,8 +132,8 @@ class AuthServiceImpl implements AuthService {
     }
     verifierAcces(utilisateur);
     EtapeConnexion etape = etapeSuivante(utilisateur, null);
-    if (etape != EtapeConnexion.CODE_TOTP) {
-      // Avec la double authentification, seul un code valide remet le compteur à zéro.
+    if (!estEtapeCode(etape)) {
+      // Avec un second facteur, seul un code valide remet le compteur à zéro.
       utilisateur.reinitialiserEchecs();
     }
     return poursuivre(utilisateur, etape, adresseIp, canal);
@@ -236,16 +243,52 @@ class AuthServiceImpl implements AuthService {
   @Override
   public ResultatConnexion verifierCode(String jetonEtape, String codeTotp,
       CanalSession canal) {
-    JetonUtilisateur jeton = jetonEtape(jetonEtape, EtapeConnexion.CODE_TOTP);
+    JetonUtilisateur jeton = jetonEtape(jetonEtape, EtapeConnexion.CODE_TOTP,
+        EtapeConnexion.CODE_EMAIL);
     Utilisateur utilisateur = jeton.getUtilisateur();
-    String secret = chiffrement.dechiffrer(utilisateur.getSecretTotpChiffre());
-    if (!Totp.verifier(secret, codeTotp, horloge.instant())) {
-      throw refuserCode(utilisateur);
+    boolean valide = jeton.getEtape() == EtapeConnexion.CODE_EMAIL
+        ? codeEmailValide(jeton, codeTotp)
+        : Totp.verifier(chiffrement.dechiffrer(utilisateur.getSecretTotpChiffre()), codeTotp,
+            horloge.instant());
+    if (!valide) {
+      throw refuserCode(utilisateur, jeton.getEtape());
     }
     utilisateur.reinitialiserEchecs();
     jeton.consommer();
-    return poursuivre(utilisateur, etapeSuivante(utilisateur, EtapeConnexion.CODE_TOTP),
+    // Les deux étapes de code sont exclusives : la suite vient après la dernière des deux.
+    return poursuivre(utilisateur, etapeSuivante(utilisateur, EtapeConnexion.CODE_EMAIL),
         ContexteRequete.adresseIp(), canal);
+  }
+
+  @Override
+  public ResultatConnexion renvoyerCode(String jetonEtape) {
+    JetonUtilisateur jeton = jetonEtape(jetonEtape, EtapeConnexion.CODE_EMAIL);
+    Duration ecoule = Duration.between(jeton.getCodeEnvoyeLe(), maintenant());
+    if (ecoule.compareTo(DELAI_RENVOI_CODE) < 0) {
+      long restant = DELAI_RENVOI_CODE.minus(ecoule).toMillis();
+      throw EchecAuthentificationException.renvoiTropTot((restant + 999) / 1000);
+    }
+    // Nouveau jeton et nouveau code : l'ancien code ne vaut plus rien.
+    return emettreJetonEtape(jeton.getUtilisateur(), EtapeConnexion.CODE_EMAIL);
+  }
+
+  /** Comparaison à temps constant de l'empreinte du code saisi avec celle du code envoyé. */
+  private static boolean codeEmailValide(JetonUtilisateur jeton, String code) {
+    if (code == null || !code.matches("\\d{6}")) {
+      return false;
+    }
+    return MessageDigest.isEqual(
+        empreinteCode(jeton.getEmpreinte(), code).getBytes(StandardCharsets.UTF_8),
+        jeton.getEmpreinteCode().getBytes(StandardCharsets.UTF_8));
+  }
+
+  /** Empreinte du code, salée par celle du jeton : deux comptes n'ont jamais la même. */
+  private static String empreinteCode(String empreinteJeton, String code) {
+    return JetonsAleatoires.empreinte(empreinteJeton + ":" + code);
+  }
+
+  private static boolean estEtapeCode(EtapeConnexion etape) {
+    return etape == EtapeConnexion.CODE_TOTP || etape == EtapeConnexion.CODE_EMAIL;
   }
 
   @Override
@@ -374,9 +417,13 @@ class AuthServiceImpl implements AuthService {
   // --- Parcours ---
 
   /**
-   * Première étape applicable après {@code apres}, dans l'ordre {@code CODE_TOTP},
-   * {@code CHANGEMENT_MOT_DE_PASSE}, {@code ENROLEMENT_TOTP} ; nulle si la session peut s'ouvrir.
-   * Une étape franchie n'est jamais redemandée dans le même parcours.
+   * Première étape applicable après {@code apres}, dans l'ordre {@code CODE_TOTP} ou
+   * {@code CODE_EMAIL}, {@code CHANGEMENT_MOT_DE_PASSE}, {@code ENROLEMENT_TOTP} ; nulle si la
+   * session peut s'ouvrir. Une étape franchie n'est jamais redemandée dans le même parcours.
+   *
+   * <p>Second facteur (décision 0038) : le code de l'application si le compte en a une, sinon un
+   * code par e-mail, quel que soit le réglage de l'école. Ce réglage oblige seulement à
+   * enregistrer une application ; l'administrateur de la plateforme n'y est pas soumis.
    */
   EtapeConnexion etapeSuivante(Utilisateur utilisateur, EtapeConnexion apres) {
     boolean exigee = !utilisateur.estAdministrateurPlateforme()
@@ -387,7 +434,8 @@ class AuthServiceImpl implements AuthService {
         continue;
       }
       boolean requise = switch (etape) {
-        case CODE_TOTP -> exigee && utilisateur.aSecretTotp();
+        case CODE_TOTP -> utilisateur.aSecretTotp();
+        case CODE_EMAIL -> !utilisateur.aSecretTotp();
         case CHANGEMENT_MOT_DE_PASSE -> utilisateur.isDoitChangerMotDePasse();
         case ENROLEMENT_TOTP -> exigee && !utilisateur.aSecretTotp();
       };
@@ -407,10 +455,21 @@ class AuthServiceImpl implements AuthService {
   private ResultatConnexion emettreJetonEtape(Utilisateur utilisateur, EtapeConnexion etape) {
     revoquerJetonsEtape(utilisateur);
     String jeton = JetonsAleatoires.nouveau();
-    Duration validite = proprietes.dureeJetonEtape();
-    jetons.save(JetonUtilisateur.etape(utilisateur, etape, JetonsAleatoires.empreinte(jeton),
-        maintenant().plus(validite)));
-    Integer tentatives = etape == EtapeConnexion.CODE_TOTP
+    String empreinte = JetonsAleatoires.empreinte(jeton);
+    LocalDateTime maintenant = maintenant();
+    Duration validite;
+    if (etape == EtapeConnexion.CODE_EMAIL) {
+      validite = VALIDITE_CODE_EMAIL;
+      String code = JetonsAleatoires.codeChiffres();
+      jetons.save(JetonUtilisateur.codeEmail(utilisateur, empreinte, maintenant.plus(validite),
+          empreinteCode(empreinte, code), maintenant));
+      envoyerCodeConnexion(utilisateur, code, maintenant, maintenant.plus(validite));
+    } else {
+      validite = proprietes.dureeJetonEtape();
+      jetons.save(JetonUtilisateur.etape(utilisateur, etape, empreinte,
+          maintenant.plus(validite)));
+    }
+    Integer tentatives = estEtapeCode(etape)
         ? utilisateur.tentativesRestantes(proprietes.maxEchecs()) : null;
     return ResultatConnexion.etape(etape, jeton, validite.toSeconds(), identite(utilisateur),
         tentatives);
@@ -440,14 +499,14 @@ class AuthServiceImpl implements AuthService {
   }
 
   /** Jeton d'étape valable, de l'étape attendue, d'un compte encore accessible. */
-  private JetonUtilisateur jetonEtape(String jetonEtape, EtapeConnexion attendue) {
+  private JetonUtilisateur jetonEtape(String jetonEtape, EtapeConnexion... attendues) {
     if (jetonEtape == null || jetonEtape.isBlank()) {
       throw EchecAuthentificationException.jetonEtapeInvalide();
     }
     LocalDateTime maintenant = maintenant();
     JetonUtilisateur jeton = jetons
         .findByEmpreinteAndType(JetonsAleatoires.empreinte(jetonEtape), TypeJeton.ETAPE_CONNEXION)
-        .filter(j -> j.estValide(maintenant) && j.getEtape() == attendue)
+        .filter(j -> j.estValide(maintenant) && List.of(attendues).contains(j.getEtape()))
         .orElseThrow(EchecAuthentificationException::jetonEtapeInvalide);
     if (jeton.getUtilisateur().estVerrouille(maintenant)) {
       throw EchecAuthentificationException.jetonEtapeInvalide();
@@ -458,7 +517,14 @@ class AuthServiceImpl implements AuthService {
 
   /** Code TOTP faux : échec compté avec les mots de passe faux. */
   private EchecAuthentificationException refuserCode(Utilisateur utilisateur) {
-    journaliserSansAuteur(utilisateur, "CONNEXION_ECHOUEE", "Code TOTP incorrect");
+    return refuserCode(utilisateur, EtapeConnexion.CODE_TOTP);
+  }
+
+  /** Code TOTP ou code e-mail faux : échec compté avec les mots de passe faux. */
+  private EchecAuthentificationException refuserCode(Utilisateur utilisateur,
+      EtapeConnexion etape) {
+    journaliserSansAuteur(utilisateur, "CONNEXION_ECHOUEE",
+        etape == EtapeConnexion.CODE_EMAIL ? "Code e-mail incorrect" : "Code TOTP incorrect");
     if (compterEchec(utilisateur, maintenant())) {
       return EchecAuthentificationException.compteVerrouille(utilisateur.getVerrouilleJusqua());
     }
@@ -513,6 +579,29 @@ class AuthServiceImpl implements AuthService {
     return ecoles.infos(utilisateur.getEcoleId())
         .map(ecole -> EMETTEUR_TOTP + " (" + ecole.sigle() + ")")
         .orElse(EMETTEUR_TOTP);
+  }
+
+  /** Courriel « Code de connexion » (décision 0038) ; le code n'est jamais journalisé. */
+  private void envoyerCodeConnexion(Utilisateur utilisateur, String code,
+      LocalDateTime demandeLe, LocalDateTime expireLe) {
+    Optional<InfosEcole> ecole = ecoles.infos(utilisateur.getEcoleId());
+    ZoneId zone = ZoneId.of(ecole.map(InfosEcole::fuseauHoraire)
+        .orElse(proprietes.fuseauHorairePlateforme()));
+    Map<String, Object> variables = new HashMap<>();
+    variables.put("nomComplet", utilisateur.getPrenom() + " " + utilisateur.getNom());
+    variables.put("email", utilisateur.getEmail());
+    ecole.ifPresent(e -> {
+      variables.put("nomEcole", e.nom());
+      variables.put("sigleEcole", e.sigle());
+    });
+    variables.put("code", code);
+    variables.put("demandeLe", FormatDates.dateHeure(demandeLe, zone));
+    variables.put("heureLimite", FormatDates.heure(expireLe, zone));
+    ContexteEcole.executerPour(utilisateur.getEcoleId(), () -> {
+      notifications.envoyer(new DemandeCourriel(utilisateur.getEmail(),
+          TypeCourriel.CODE_CONNEXION, variables));
+      return null;
+    });
   }
 
   /** Courriel « Réinitialisation du mot de passe » ; le jeton n'apparaît que dans le lien. */

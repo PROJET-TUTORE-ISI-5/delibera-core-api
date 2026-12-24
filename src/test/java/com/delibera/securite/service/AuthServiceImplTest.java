@@ -32,6 +32,7 @@ import com.delibera.securite.repository.JetonUtilisateurRepository;
 import com.delibera.securite.repository.SessionUtilisateurRepository;
 import com.delibera.securite.repository.UtilisateurRepository;
 import java.time.Clock;
+import org.mockito.ArgumentCaptor;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -94,10 +95,13 @@ class AuthServiceImplTest {
   // --- Connexion simple ---
 
   @Test
-  void sansEtapeLaSessionSOuvreEtLeCompteurRevientAZero() {
+  void leCodeEmailOuvreLaSessionEtRemetLeCompteurAZero() {
     paul.enregistrerEchec(5, Duration.ofMinutes(15), maintenant());
 
-    ResultatConnexion resultat = service.connecter(" Paul@SJI.cm ", MOT_DE_PASSE, "41.202.1.1");
+    ResultatConnexion etape = service.connecter(" Paul@SJI.cm ", MOT_DE_PASSE, "41.202.1.1");
+    assertThat(etape.etape()).isEqualTo(EtapeConnexion.CODE_EMAIL);
+    assertThat(paul.getNbEchecs()).as("seul un code valide remet à zéro").isEqualTo(1);
+    ResultatConnexion resultat = service.verifierCode(etape.jetonEtape(), dernierCodeEmail());
 
     assertThat(resultat.estOuverte()).isTrue();
     assertThat(resultat.session().jetonAcces()).isEqualTo("jwt");
@@ -105,8 +109,8 @@ class AuthServiceImplTest {
     assertThat(resultat.identite().sigleEcole()).isEqualTo("SJI");
     assertThat(paul.getNbEchecs()).isZero();
     assertThat(paul.getDerniereConnexion()).isEqualTo(maintenant());
+    // L'adresse IP vient de la requête du code (ContexteRequete), absente hors du web.
     assertThat(sessionsEnBase).singleElement().satisfies(s -> {
-      assertThat(s.getAdresseIp()).isEqualTo("41.202.1.1");
       assertThat(s.getCanal()).isEqualTo(CanalSession.WEB);
       assertThat(s.getEmpreinteJetonRenouvellement())
           .isEqualTo(JetonsAleatoires.empreinte(resultat.session().jetonRenouvellement()));
@@ -117,8 +121,10 @@ class AuthServiceImplTest {
   @Test
   void uneSessionOuverteParLApplicationMobilePorteLeCanalMobile() {
     // Étant donné une connexion depuis l'application mobile (décision 0008)
-    ResultatConnexion resultat = service.connecter("paul@sji.cm", MOT_DE_PASSE, "41.202.1.1",
+    ResultatConnexion etape = service.connecter("paul@sji.cm", MOT_DE_PASSE, "41.202.1.1",
         CanalSession.MOBILE);
+    ResultatConnexion resultat =
+        service.verifierCode(etape.jetonEtape(), dernierCodeEmail(), CanalSession.MOBILE);
 
     // Alors la session porte le canal MOBILE et le journal le précise
     assertThat(resultat.estOuverte()).isTrue();
@@ -179,7 +185,8 @@ class AuthServiceImplTest {
     verify(notifications, times(1)).envoyer(any());
 
     horloge.avancer(Duration.ofMinutes(15));
-    assertThat(service.connecter("paul@sji.cm", MOT_DE_PASSE, null).estOuverte()).isTrue();
+    assertThat(service.connecter("paul@sji.cm", MOT_DE_PASSE, null).etape())
+        .isEqualTo(EtapeConnexion.CODE_EMAIL);
   }
 
   @Test
@@ -270,7 +277,10 @@ class AuthServiceImplTest {
   void lEnrolementNOuvreLaSessionQuApresLeCodeDeLaNouvelleApplication() {
     doubleAuthentification = true;
 
-    ResultatConnexion etape = service.connecter("paul@sji.cm", MOT_DE_PASSE, null);
+    // L'école exige une application : le code e-mail d'abord, puis l'enregistrement.
+    ResultatConnexion code = service.connecter("paul@sji.cm", MOT_DE_PASSE, null);
+    assertThat(code.etape()).isEqualTo(EtapeConnexion.CODE_EMAIL);
+    ResultatConnexion etape = service.verifierCode(code.jetonEtape(), dernierCodeEmail());
     assertThat(etape.etape()).isEqualTo(EtapeConnexion.ENROLEMENT_TOTP);
     assertCode(() -> service.confirmerEnrolement(etape.jetonEtape(), "000000"),
         "ENROLEMENT_NON_DEMARRE");
@@ -311,15 +321,112 @@ class AuthServiceImplTest {
   }
 
   @Test
-  void lAdministrateurDeLaPlateformeNEstJamaisSoumisALaDoubleAuthentification() {
+  void lAdministrateurDeLaPlateformeRecoitLeCodeEmailSansEtreObligeDEnregistrerUneApplication() {
     Utilisateur admin = new Utilisateur("admin@delibera.cm", "Ada", "Admin", null);
     ReflectionTestUtils.setField(admin, "id", 2L);
     admin.changerMotDePasse(encodeur.encode(MOT_DE_PASSE), maintenant());
     when(utilisateurs.findByEmail("admin@delibera.cm")).thenReturn(Optional.of(admin));
     doubleAuthentification = true;
 
-    assertThat(service.connecter("admin@delibera.cm", MOT_DE_PASSE, null).estOuverte()).isTrue();
+    ResultatConnexion code = service.connecter("admin@delibera.cm", MOT_DE_PASSE, null);
+    assertThat(code.etape()).isEqualTo(EtapeConnexion.CODE_EMAIL);
+    assertThat(service.verifierCode(code.jetonEtape(), dernierCodeEmail()).estOuverte()).isTrue();
     verify(ecoles, never()).estActive(isNull());
+
+    // Avec une application enregistrée depuis « Mon compte », son code remplace l'e-mail.
+    String secret = Totp.nouveauSecret();
+    admin.preparerSecretTotp(chiffrement.chiffrer(secret));
+    admin.confirmerSecretTotp(maintenant());
+    ResultatConnexion totp = service.connecter("admin@delibera.cm", MOT_DE_PASSE, null);
+    assertThat(totp.etape()).isEqualTo(EtapeConnexion.CODE_TOTP);
+    assertThat(service.verifierCode(totp.jetonEtape(), codeDe(secret)).estOuverte()).isTrue();
+  }
+
+  // --- Code par e-mail (décision 0038) ---
+
+  @Test
+  void sansApplicationUnCodeDeSixChiffresPartParEmailPourCinqMinutes() {
+    ResultatConnexion etape = service.connecter("paul@sji.cm", MOT_DE_PASSE, null);
+
+    assertThat(etape.etape()).isEqualTo(EtapeConnexion.CODE_EMAIL);
+    assertThat(etape.jetonEtapeExpireDans()).isEqualTo(300);
+    assertThat(etape.tentativesRestantes()).isEqualTo(5);
+    verify(notifications).envoyer(argThat(d -> d.type() == TypeCourriel.CODE_CONNEXION
+        && d.destinataire().equals("paul@sji.cm")
+        && d.variables().get("code").toString().matches("\\d{6}")
+        && d.variables().get("heureLimite").equals("10 h 05")));
+    assertThat(jetonsEnBase).singleElement().satisfies(j -> {
+      assertThat(j.getEmpreinteCode()).isNotBlank().isNotEqualTo(dernierCodeEmail());
+      assertThat(j.getCodeEnvoyeLe()).isEqualTo(maintenant());
+    });
+
+    assertThatThrownBy(() -> service.verifierCode(etape.jetonEtape(), autreCode()))
+        .satisfies(e -> {
+          assertThat(((ExceptionMetier) e).getCode()).isEqualTo("CODE_INVALIDE");
+          assertThat(((ExceptionMetier) e).getProprietes()).containsEntry("tentativesRestantes", 4);
+        });
+    verify(audit).journaliserPour(isNull(), eq("CONNEXION_ECHOUEE"), eq("Utilisateur"), eq(1L),
+        eq("Code e-mail incorrect"));
+    String code = dernierCodeEmail();
+    assertThat(service.verifierCode(etape.jetonEtape(), code).estOuverte()).isTrue();
+    assertCode(() -> service.verifierCode(etape.jetonEtape(), code), "JETON_ETAPE_INVALIDE");
+  }
+
+  @Test
+  void leCodeEmailExpireApresCinqMinutes() {
+    ResultatConnexion etape = service.connecter("paul@sji.cm", MOT_DE_PASSE, null);
+    horloge.avancer(Duration.ofMinutes(5));
+
+    assertCode(() -> service.verifierCode(etape.jetonEtape(), dernierCodeEmail()),
+        "JETON_ETAPE_INVALIDE");
+  }
+
+  @Test
+  void unNouveauCodeSeDemandeApres45SecondesEtRemplaceLAncien() {
+    ResultatConnexion etape = service.connecter("paul@sji.cm", MOT_DE_PASSE, null);
+    String ancien = dernierCodeEmail();
+    horloge.avancer(Duration.ofSeconds(30));
+
+    assertThatThrownBy(() -> service.renvoyerCode(etape.jetonEtape())).satisfies(e -> {
+      assertThat(((ExceptionMetier) e).getCode()).isEqualTo("RENVOI_TROP_TOT");
+      assertThat(((ExceptionMetier) e).getProprietes()).containsEntry("secondesRestantes", 15L);
+    });
+
+    horloge.avancer(Duration.ofSeconds(15));
+    ResultatConnexion nouvelle = service.renvoyerCode(etape.jetonEtape());
+
+    assertThat(nouvelle.etape()).isEqualTo(EtapeConnexion.CODE_EMAIL);
+    assertThat(nouvelle.jetonEtape()).isNotEqualTo(etape.jetonEtape());
+    verify(notifications, times(2)).envoyer(argThat(d -> d.type() == TypeCourriel.CODE_CONNEXION));
+    assertCode(() -> service.verifierCode(etape.jetonEtape(), ancien), "JETON_ETAPE_INVALIDE");
+    assertThat(service.verifierCode(nouvelle.jetonEtape(), dernierCodeEmail()).estOuverte())
+        .isTrue();
+  }
+
+  @Test
+  void cinqCodesEmailFauxVerrouillentLeCompte() {
+    ResultatConnexion etape = service.connecter("paul@sji.cm", MOT_DE_PASSE, null);
+    for (int i = 0; i < 4; i++) {
+      assertCode(() -> service.verifierCode(etape.jetonEtape(), autreCode()), "CODE_INVALIDE");
+    }
+    assertCode(() -> service.verifierCode(etape.jetonEtape(), autreCode()), "COMPTE_VERROUILLE");
+
+    assertThat(paul.estVerrouille(maintenant())).isTrue();
+    assertCode(() -> service.verifierCode(etape.jetonEtape(), dernierCodeEmail()),
+        "JETON_ETAPE_INVALIDE");
+  }
+
+  @Test
+  void avecUneApplicationLeCodeTotpRemplaceLEmailMemeSiLEcoleNeLExigePas() {
+    String secret = enregistrerApplication();
+    doubleAuthentification = false;
+
+    ResultatConnexion etape = service.connecter("paul@sji.cm", MOT_DE_PASSE, null);
+
+    assertThat(etape.etape()).isEqualTo(EtapeConnexion.CODE_TOTP);
+    assertCode(() -> service.renvoyerCode(etape.jetonEtape()), "JETON_ETAPE_INVALIDE");
+    verify(notifications, never()).envoyer(any());
+    assertThat(service.verifierCode(etape.jetonEtape(), codeDe(secret)).estOuverte()).isTrue();
   }
 
   // --- Activation ---
@@ -462,7 +569,7 @@ class AuthServiceImplTest {
     verifierJournal("MOT_DE_PASSE_REINITIALISE");
     assertCode(() -> service.reinitialiser(lien, "Encore2026x"), "LIEN_INVALIDE");
     assertCode(() -> service.reinitialiser(autre, "Encore2026x"), "LIEN_INVALIDE");
-    assertThat(service.connecter("paul@sji.cm", "Nouveau2026x", null).estOuverte()).isTrue();
+    assertThat(connecterAvecCodeEmail("paul@sji.cm", "Nouveau2026x").estOuverte()).isTrue();
   }
 
   @Test
@@ -505,7 +612,7 @@ class AuthServiceImplTest {
     assertCode(() -> service.connecter("paul@sji.cm", "Nouveau2026x", null),
         "IDENTIFIANTS_INVALIDES");
     horloge.avancer(Duration.ofMinutes(15));
-    assertThat(service.connecter("paul@sji.cm", "Nouveau2026x", null).estOuverte()).isTrue();
+    assertThat(connecterAvecCodeEmail("paul@sji.cm", "Nouveau2026x").estOuverte()).isTrue();
   }
 
   @Test
@@ -558,7 +665,7 @@ class AuthServiceImplTest {
 
   @Test
   void leRenouvellementFaitTournerLeJeton() {
-    JetonsSession premiers = service.connecter("paul@sji.cm", MOT_DE_PASSE, null).session();
+    JetonsSession premiers = connecterAvecCodeEmail("paul@sji.cm", MOT_DE_PASSE).session();
     horloge.avancer(Duration.ofMinutes(10));
 
     JetonsSession seconds = service.renouveler(premiers.jetonRenouvellement());
@@ -572,7 +679,7 @@ class AuthServiceImplTest {
 
   @Test
   void leJetonPrecedentDansLesDixSecondesEstUnRenouvellementConcurrent() {
-    JetonsSession premiers = service.connecter("paul@sji.cm", MOT_DE_PASSE, null).session();
+    JetonsSession premiers = connecterAvecCodeEmail("paul@sji.cm", MOT_DE_PASSE).session();
     service.renouveler(premiers.jetonRenouvellement());
     horloge.avancer(Duration.ofSeconds(9));
 
@@ -583,7 +690,7 @@ class AuthServiceImplTest {
 
   @Test
   void leJetonPrecedentApresDixSecondesRevoqueLaSession() {
-    JetonsSession premiers = service.connecter("paul@sji.cm", MOT_DE_PASSE, null).session();
+    JetonsSession premiers = connecterAvecCodeEmail("paul@sji.cm", MOT_DE_PASSE).session();
     JetonsSession seconds = service.renouveler(premiers.jetonRenouvellement());
     horloge.avancer(Duration.ofSeconds(11));
 
@@ -596,11 +703,11 @@ class AuthServiceImplTest {
 
   @Test
   void uneSessionInactiveOuTropAncienneExpire() {
-    JetonsSession jetons = service.connecter("paul@sji.cm", MOT_DE_PASSE, null).session();
+    JetonsSession jetons = connecterAvecCodeEmail("paul@sji.cm", MOT_DE_PASSE).session();
     horloge.avancer(Duration.ofMinutes(31));
     assertCode(() -> service.renouveler(jetons.jetonRenouvellement()), "SESSION_EXPIREE");
 
-    JetonsSession autres = service.connecter("paul@sji.cm", MOT_DE_PASSE, null).session();
+    JetonsSession autres = connecterAvecCodeEmail("paul@sji.cm", MOT_DE_PASSE).session();
     String jeton = autres.jetonRenouvellement();
     // 24 renouvellements toutes les 29 min : 11 h 36, la session reste active.
     for (int i = 0; i < 24; i++) {
@@ -615,7 +722,7 @@ class AuthServiceImplTest {
 
   @Test
   void laDesactivationDuCompteRevoqueLaSessionAuRenouvellement() {
-    JetonsSession jetons = service.connecter("paul@sji.cm", MOT_DE_PASSE, null).session();
+    JetonsSession jetons = connecterAvecCodeEmail("paul@sji.cm", MOT_DE_PASSE).session();
     paul.desactiver();
 
     assertCode(() -> service.renouveler(jetons.jetonRenouvellement()), "SESSION_REVOQUEE");
@@ -624,7 +731,7 @@ class AuthServiceImplTest {
 
   @Test
   void laDeconnexionRevoqueLaSession() {
-    JetonsSession jetons = service.connecter("paul@sji.cm", MOT_DE_PASSE, null).session();
+    JetonsSession jetons = connecterAvecCodeEmail("paul@sji.cm", MOT_DE_PASSE).session();
 
     service.deconnecterParJeton(jetons.jetonRenouvellement());
     service.deconnecterParJeton("inconnu");
@@ -635,6 +742,27 @@ class AuthServiceImplTest {
   }
 
   // --- Outils ---
+
+  /** Connexion d'un compte sans application : mot de passe, puis code reçu par e-mail. */
+  private ResultatConnexion connecterAvecCodeEmail(String email, String motDePasse) {
+    ResultatConnexion etape = service.connecter(email, motDePasse, null);
+    assertThat(etape.etape()).isEqualTo(EtapeConnexion.CODE_EMAIL);
+    return service.verifierCode(etape.jetonEtape(), dernierCodeEmail());
+  }
+
+  /** Code du dernier courriel « Code de connexion » demandé. */
+  private String dernierCodeEmail() {
+    ArgumentCaptor<DemandeCourriel> demandes = ArgumentCaptor.forClass(DemandeCourriel.class);
+    verify(notifications, org.mockito.Mockito.atLeastOnce()).envoyer(demandes.capture());
+    return demandes.getAllValues().reversed().stream()
+        .filter(d -> d.type() == TypeCourriel.CODE_CONNEXION)
+        .findFirst().orElseThrow().variables().get("code").toString();
+  }
+
+  /** Un code de 6 chiffres différent du dernier envoyé. */
+  private String autreCode() {
+    return String.format("%06d", (Integer.parseInt(dernierCodeEmail()) + 1) % 1_000_000);
+  }
 
   private String enregistrerApplication() {
     doubleAuthentification = true;

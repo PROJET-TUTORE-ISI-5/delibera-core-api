@@ -196,6 +196,31 @@ class MonCompteActionsTest {
         "ENROLEMENT_NON_DEMARRE");
   }
 
+  @Test
+  void unCompteSansApplicationLActiveDepuisMonCompte() {
+    // Étant donné un compte qui se connecte avec le code par e-mail (décision 0038)
+    EnrolementTotp nouvelle = service.demarrerActivationApplication(1L);
+
+    // Alors rien ne change avant la confirmation
+    assertThat(paul.aSecretTotp()).isFalse();
+    assertCode(() -> service.confirmerChangementApplication(1L, "000000"), "CODE_INVALIDE");
+
+    // Quand un code de la nouvelle application la confirme
+    service.confirmerChangementApplication(1L, code(nouvelle.secret()));
+
+    // Alors son code remplacera le code par e-mail
+    assertThat(chiffrement.dechiffrer(paul.getSecretTotpChiffre())).isEqualTo(nouvelle.secret());
+    verify(audit).journaliser(eq("APPLICATION_AUTHENTIFICATION_ENREGISTREE"), eq("Utilisateur"),
+        eq(1L), isNull(), eq("Depuis « Mon compte »"), isNull(), isNull(), isNull());
+  }
+
+  @Test
+  void avecUneApplicationLActivationRenvoieAuChangement() {
+    enregistrerApplication();
+
+    assertCode(() -> service.demarrerActivationApplication(1L), "APPLICATION_DEJA_ENREGISTREE");
+  }
+
   // --- Sessions ---
 
   @Test
