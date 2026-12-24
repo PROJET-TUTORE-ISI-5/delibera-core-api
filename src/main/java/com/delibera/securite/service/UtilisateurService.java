@@ -23,9 +23,10 @@ public interface UtilisateurService {
    *
    * @param recherche texte cherché dans le nom, le prénom et l'e-mail, sans tenir compte de la
    *     casse ; nul ou vide : tous les comptes
+   * @param statut état du compte (décision 0036) ; nul : tous les états
    */
   @PreAuthorize("hasAuthority('UTILISATEUR_GERER')")
-  Page<Resume> lister(String recherche, Pageable page);
+  Page<Resume> lister(String recherche, StatutCompte statut, Pageable page);
 
   /** Fiche d'un compte de l'école. */
   @PreAuthorize("hasAuthority('UTILISATEUR_GERER')")

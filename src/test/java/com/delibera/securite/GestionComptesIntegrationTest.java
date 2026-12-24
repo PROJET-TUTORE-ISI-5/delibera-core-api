@@ -25,6 +25,7 @@ import com.delibera.securite.service.EmetteurJetonAcces;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -207,6 +208,54 @@ class GestionComptesIntegrationTest {
 
     mockMvc.perform(get("/api/v1/utilisateurs").with(jeton(autreAdmin)))
         .andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void laListeSeFiltreParEtatDuCompte() throws Exception {
+    // Étant donné un compte de SJI dans chaque état (admin.sji et sans.role attendent leur
+    // activation : ils n'ont pas de mot de passe)
+    LocalDateTime maintenant = LocalDateTime.now(ZoneOffset.UTC);
+    Utilisateur actif = compte("actif@ecole.test", sji, null);
+    actif.changerMotDePasse("$2a$10$empreinte.fictive", maintenant);
+    utilisateurs.save(actif);
+    Utilisateur verrouille = compte("verrou@ecole.test", sji, null);
+    verrouille.changerMotDePasse("$2a$10$empreinte.fictive", maintenant);
+    verrouille.enregistrerEchec(1, Duration.ofHours(1), maintenant);
+    utilisateurs.save(verrouille);
+    Utilisateur desactive = compte("desactive@ecole.test", sji, null);
+    desactive.desactiver();
+    utilisateurs.save(desactive);
+
+    // Alors chaque état ne renvoie que ses comptes, sans ceux de SJM
+    attendre("ACTIF", null, 1, "actif@ecole.test");
+    attendre("VERROUILLE", null, 1, "verrou@ecole.test");
+    attendre("DESACTIVE", null, 1, "desactive@ecole.test");
+    attendre("EN_ATTENTE_ACTIVATION", null, 2, null);
+    // Et le filtre se combine avec la recherche
+    attendre("VERROUILLE", "VERROU", 1, "verrou@ecole.test");
+    attendre("VERROUILLE", "actif", 0, null);
+  }
+
+  private void attendre(String statut, String recherche, int total, String email)
+      throws Exception {
+    var requete = get("/api/v1/utilisateurs").param("statut", statut).with(jeton(adminSji));
+    if (recherche != null) {
+      requete.param("recherche", recherche);
+    }
+    var resultat = mockMvc.perform(requete)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(total));
+    if (email != null) {
+      resultat.andExpect(jsonPath("$.content[0].email").value(email))
+          .andExpect(jsonPath("$.content[0].statut").value(statut));
+    }
+  }
+
+  @Test
+  void unEtatInconnuEstRefuse() throws Exception {
+    mockMvc.perform(get("/api/v1/utilisateurs").param("statut", "SUSPENDU")
+            .with(jeton(adminSji)))
+        .andExpect(status().isBadRequest());
   }
 
   @Test
