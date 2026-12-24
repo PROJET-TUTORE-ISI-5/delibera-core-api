@@ -29,11 +29,14 @@ public final class VuesAudit {
       @Schema(description = "Identifiant de l'objet visé", example = "3401") Long entiteId,
       @Schema(description = "Délibération concernée", example = "3401") Long deliberationId,
       @Schema(description = "Texte cherché dans l'objet et le motif", example = "sji24-0157")
-          String texte) {
+          String texte,
+      @Schema(description = "Catégorie d'action (décision 0035) : codes du catalogue de cette "
+          + "catégorie ; AUTRE : tout code hors des trois autres", example = "DELIBERATION")
+          CategorieAction categorie) {
 
     /** Aucun critère. */
     public static FiltreAudit vide() {
-      return new FiltreAudit(null, null, null, null, null, null, null, null);
+      return new FiltreAudit(null, null, null, null, null, null, null, null, null);
     }
   }
 

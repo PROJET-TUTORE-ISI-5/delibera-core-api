@@ -152,6 +152,15 @@ class JournalAuditIntegrationTest {
     mockMvc.perform(get(JOURNAL).param("du", "2026-07-01").param("au", "2026-07-10")
             .param("action", "DECISION_JURY").with(jeton(auditeurSji)))
         .andExpect(jsonPath("$.totalElements").value(1));
+    // Catégorie : deux décisions en « Délibération », la classe créée en « Autre », rien en
+    // « Sécurité »
+    mockMvc.perform(get(JOURNAL).param("categorie", "DELIBERATION").with(jeton(auditeurSji)))
+        .andExpect(jsonPath("$.totalElements").value(2));
+    mockMvc.perform(get(JOURNAL).param("categorie", "AUTRE").with(jeton(auditeurSji)))
+        .andExpect(jsonPath("$.totalElements").value(1))
+        .andExpect(jsonPath("$.content[0].action").value("REFERENTIEL_CLASSE_CREATION"));
+    mockMvc.perform(get(JOURNAL).param("categorie", "SECURITE").with(jeton(auditeurSji)))
+        .andExpect(jsonPath("$.totalElements").value(0));
     // Entité et objet
     mockMvc.perform(get(JOURNAL).param("entite", "Classe").param("entiteId", "301")
             .with(jeton(auditeurSji)))
@@ -206,7 +215,7 @@ class JournalAuditIntegrationTest {
     // Et l'export laisse une entrée JOURNAL_EXPORTE, au nom de l'auditeur
     var exports = ContexteEcole.executerPour(sji,
         () -> journal.rechercher(new CriteresJournal(sji, null, null, null, "JOURNAL_EXPORTE",
-            null, null, null, null), PageRequest.of(0, 5)).getContent());
+            null, null, null, null, null, null), PageRequest.of(0, 5)).getContent());
     assertThat(exports).singleElement().satisfies(e -> {
       assertThat(e.getUtilisateurId()).isEqualTo(auditeurSji.getUtilisateur().getId());
       assertThat(e.getResume()).isEqualTo("2 entrée(s) exportée(s)");

@@ -157,6 +157,15 @@ final class CatalogueActions {
   }
 
   /**
+   * Codes du catalogue d'une catégorie (filtre par catégorie, décision 0035). Les actions du
+   * référentiel et les codes inconnus sont tous dans {@link CategorieAction#AUTRE}.
+   */
+  static List<String> codes(CategorieAction categorie) {
+    return ACTIONS.values().stream().filter(a -> a.categorie() == categorie)
+        .map(ActionVue::code).toList();
+  }
+
+  /**
    * Toutes les actions connues, pour le filtre « Action » : celles du catalogue, puis celles du
    * référentiel que M3 écrit (création et modification de chaque objet, suppression d'une
    * maquette, transitions d'une année).
