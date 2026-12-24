@@ -509,6 +509,37 @@ class AuthServiceImplTest {
   }
 
   @Test
+  void leContexteDuLienDonneLAdresseSansConsommerLeLien() {
+    String lien = lienReinitialisation();
+
+    assertThat(service.adresseDuLienDeReinitialisation(lien)).isEqualTo("paul@sji.cm");
+    assertThat(service.adresseDuLienDeReinitialisation(lien)).isEqualTo("paul@sji.cm");
+
+    service.reinitialiser(lien, "Nouveau2026x");
+    assertCode(() -> service.adresseDuLienDeReinitialisation(lien), "LIEN_INVALIDE");
+  }
+
+  @Test
+  void leContexteDUnLienExpireInconnuOuDActivationEstRefuse() {
+    String lien = lienReinitialisation();
+    String activation = lienActivation(paul);
+
+    assertCode(() -> service.adresseDuLienDeReinitialisation(null), "LIEN_INVALIDE");
+    assertCode(() -> service.adresseDuLienDeReinitialisation("inconnu"), "LIEN_INVALIDE");
+    assertCode(() -> service.adresseDuLienDeReinitialisation(activation), "LIEN_INVALIDE");
+    horloge.avancer(Duration.ofMinutes(30));
+    assertCode(() -> service.adresseDuLienDeReinitialisation(lien), "LIEN_INVALIDE");
+  }
+
+  @Test
+  void leContexteDUnCompteDesactiveEstRefuse() {
+    String lien = lienReinitialisation();
+    paul.desactiver();
+
+    assertCode(() -> service.adresseDuLienDeReinitialisation(lien), "COMPTE_DESACTIVE");
+  }
+
+  @Test
   void unCompteDesactiveNePeutPasReinitialiser() {
     String lien = lienReinitialisation();
     paul.desactiver();

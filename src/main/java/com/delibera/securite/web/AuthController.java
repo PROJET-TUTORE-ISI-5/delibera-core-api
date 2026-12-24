@@ -13,6 +13,8 @@ import com.delibera.securite.web.AuthDto.ActivationRequete;
 import com.delibera.securite.web.AuthDto.CodeRequete;
 import com.delibera.securite.web.AuthDto.ConnexionReponse;
 import com.delibera.securite.web.AuthDto.ConnexionRequete;
+import com.delibera.securite.web.AuthDto.ContexteReinitialisationReponse;
+import com.delibera.securite.web.AuthDto.ContexteReinitialisationRequete;
 import com.delibera.securite.web.AuthDto.JetonEtapeRequete;
 import com.delibera.securite.web.AuthDto.JetonsReponse;
 import com.delibera.securite.web.AuthDto.MotDePasseInitialRequete;
@@ -82,6 +84,16 @@ class AuthController {
   ResponseEntity<Void> reinitialiser(@RequestBody ReinitialisationRequete requete) {
     auth.reinitialiser(requete.jeton(), requete.nouveauMotDePasse());
     return ResponseEntity.noContent().build();
+  }
+
+  @PostMapping("/reinitialisation/contexte")
+  @Operation(summary = "Lire l'adresse d'un lien de réinitialisation encore valable",
+      description = "CU18, décision 0037. Écran « Nouveau mot de passe » : adresse du compte, ou "
+          + "LIEN_INVALIDE (401) si le lien a expiré, a servi ou a été remplacé. Lecture seule.")
+  ContexteReinitialisationReponse contexteReinitialisation(
+      @RequestBody ContexteReinitialisationRequete requete) {
+    return new ContexteReinitialisationReponse(
+        auth.adresseDuLienDeReinitialisation(requete.jeton()));
   }
 
   @PostMapping("/code")
