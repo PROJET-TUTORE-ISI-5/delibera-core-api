@@ -1,0 +1,14 @@
+Bonjour [[${nomComplet}]],
+
+Voici le code pour terminer la connexion à votre compte Délibéra ([[${email}]]), demandée le [[${demandeLe}]] :
+
+[[${code}]]
+
+Ce code est valable 5 minutes, jusqu’à [[${heureLimite}]], et ne sert qu’une fois. Ne le communiquez à personne : Délibéra ne vous le demandera jamais par téléphone ou par message.
+
+Pour ne plus attendre ce courriel, enregistrez une application d’authentification dans « Mon compte » : son code remplacera celui-ci.
+
+Vous n’êtes pas à l’origine de cette connexion ? Quelqu’un connaît votre mot de passe : changez-le depuis « Mot de passe oublié ? » et prévenez l’administrateur de votre école.
+
+--
+[# th:if="${nomEcole}"]Message automatique envoyé par Délibéra pour [[${nomEcole}]]. Ne répondez pas : cette adresse n’est pas lue. Une question ? Contactez l’administrateur de votre école.[/][# th:unless="${nomEcole}"]Message automatique envoyé par Délibéra. Ne répondez pas : cette adresse n’est pas lue.[/]

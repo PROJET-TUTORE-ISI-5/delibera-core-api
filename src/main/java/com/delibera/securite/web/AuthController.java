@@ -97,9 +97,19 @@ class AuthController {
   }
 
   @PostMapping("/code")
-  @Operation(summary = "Étape CODE_TOTP : vérifier le code de l'application")
+  @Operation(summary = "Étapes CODE_TOTP et CODE_EMAIL : vérifier le code de l'application ou "
+      + "celui reçu par e-mail")
   ResponseEntity<ConnexionReponse> verifierCode(@RequestBody CodeRequete requete) {
     return repondre(auth.verifierCode(requete.jetonEtape(), requete.code()));
+  }
+
+  @PostMapping("/code/renvoi")
+  @Operation(summary = "Étape CODE_EMAIL : envoyer un nouveau code",
+      description = "Décision 0038. Renvoie un nouveau jeton d'étape ; l'ancien code ne vaut "
+          + "plus rien. RENVOI_TROP_TOT (429, secondesRestantes) moins de 45 s après l'envoi "
+          + "précédent.")
+  ConnexionReponse renvoyerCode(@RequestBody JetonEtapeRequete requete) {
+    return ConnexionReponse.de(auth.renvoyerCode(requete.jetonEtape()));
   }
 
   @PostMapping("/mot-de-passe-initial")

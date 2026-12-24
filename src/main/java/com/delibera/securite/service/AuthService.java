@@ -65,10 +65,23 @@ public interface AuthService {
    */
   String adresseDuLienDeReinitialisation(String jetonReinitialisation);
 
-  /** Étape {@code CODE_TOTP}. */
+  /**
+   * Étapes {@code CODE_TOTP} (code de l'application) et {@code CODE_EMAIL} (code reçu par
+   * e-mail, décision 0038) : le jeton d'étape dit lequel est attendu.
+   */
   ResultatConnexion verifierCode(String jetonEtape, String codeTotp, CanalSession canal);
 
-  /** Étape CODE_TOTP depuis le site web : session WEB. */
+  /**
+   * Étape {@code CODE_EMAIL} : envoie un nouveau code et renvoie un nouveau jeton d'étape ;
+   * l'ancien code ne vaut plus rien (décision 0038).
+   *
+   * @throws EchecAuthentificationException {@code RENVOI_TROP_TOT} (429, avec
+   *     {@code secondesRestantes}) moins de 45 s après l'envoi précédent ;
+   *     {@code JETON_ETAPE_INVALIDE}
+   */
+  ResultatConnexion renvoyerCode(String jetonEtape);
+
+  /** Étapes CODE_TOTP et CODE_EMAIL depuis le site web : session WEB. */
   ResultatConnexion verifierCode(String jetonEtape, String codeTotp);
 
   /** Étape {@code CHANGEMENT_MOT_DE_PASSE}. */

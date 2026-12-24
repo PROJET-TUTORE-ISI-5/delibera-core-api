@@ -49,7 +49,16 @@ public class EchecAuthentificationException extends ExceptionMetier {
         + "oublié ? » ou auprès de l'administrateur de votre école.");
   }
 
-  /** Code TOTP faux, avec le nombre d'essais restants avant le verrouillage. */
+  /** Nouveau code par e-mail demandé trop tôt, avec les secondes restantes (décision 0038). */
+  public static EchecAuthentificationException renvoiTropTot(long secondesRestantes) {
+    EchecAuthentificationException exception = new EchecAuthentificationException(
+        HttpStatus.TOO_MANY_REQUESTS, "Renvoi trop tôt", "RENVOI_TROP_TOT",
+        "Un code vient d'être envoyé. Patientez avant d'en demander un nouveau.");
+    exception.ajouterPropriete("secondesRestantes", secondesRestantes);
+    return exception;
+  }
+
+  /** Code TOTP ou code e-mail faux, avec le nombre d'essais restants avant le verrouillage. */
   public static EchecAuthentificationException codeInvalide(int tentativesRestantes) {
     EchecAuthentificationException exception = new EchecAuthentificationException(
         HttpStatus.UNPROCESSABLE_CONTENT, "Code incorrect", "CODE_INVALIDE",

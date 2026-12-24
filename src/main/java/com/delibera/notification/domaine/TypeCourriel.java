@@ -15,6 +15,11 @@ public enum TypeCourriel {
   ACTIVATION("activation"),
   /** Variables propres : {@code lien}, {@code demandeLe}, {@code heureLimite}. */
   REINITIALISATION("reinitialisation"),
+  /**
+   * Code de connexion d'un compte sans application d'authentification (décision 0038). Variables
+   * propres : {@code code}, {@code demandeLe}, {@code heureLimite}.
+   */
+  CODE_CONNEXION("code-connexion"),
   /** Variables propres : {@code verrouilleLe}, {@code heureFin}, {@code lienMotDePasseOublie}. */
   COMPTE_VERROUILLE("compte-verrouille"),
   /**

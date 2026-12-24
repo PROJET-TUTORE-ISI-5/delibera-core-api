@@ -24,6 +24,11 @@ public final class JetonsAleatoires {
     return Base64.getUrlEncoder().withoutPadding().encodeToString(octets);
   }
 
+  /** Code de connexion à 6 chiffres, zéros de tête compris (décision 0038). */
+  public static String codeChiffres() {
+    return String.format("%06d", ALEA.nextInt(1_000_000));
+  }
+
   /** Empreinte SHA-256 du jeton, en hexadécimal minuscule (64 caractères). */
   public static String empreinte(String jeton) {
     try {

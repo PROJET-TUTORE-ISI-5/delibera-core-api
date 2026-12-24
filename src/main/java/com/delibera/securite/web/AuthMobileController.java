@@ -5,6 +5,7 @@ import com.delibera.securite.service.AuthService;
 import com.delibera.securite.service.EchecAuthentificationException;
 import com.delibera.securite.web.AuthDto.CodeRequete;
 import com.delibera.securite.web.AuthDto.ConnexionRequete;
+import com.delibera.securite.web.AuthDto.JetonEtapeRequete;
 import com.delibera.securite.web.AuthDto.MotDePasseInitialRequete;
 import com.delibera.securite.web.AuthMobileDto.ConnexionMobileReponse;
 import com.delibera.securite.web.AuthMobileDto.JetonRenouvellementRequete;
@@ -48,10 +49,17 @@ class AuthMobileController {
   }
 
   @PostMapping("/code")
-  @Operation(summary = "Mobile, étape CODE_TOTP : vérifier le code de l'application")
+  @Operation(summary = "Mobile, étapes CODE_TOTP et CODE_EMAIL : vérifier le code de "
+      + "l'application ou celui reçu par e-mail")
   ConnexionMobileReponse verifierCode(@RequestBody CodeRequete requete) {
     return ConnexionMobileReponse.de(
         auth.verifierCode(requete.jetonEtape(), requete.code(), CanalSession.MOBILE));
+  }
+
+  @PostMapping("/code/renvoi")
+  @Operation(summary = "Mobile, étape CODE_EMAIL : envoyer un nouveau code (décision 0038)")
+  ConnexionMobileReponse renvoyerCode(@RequestBody JetonEtapeRequete requete) {
+    return ConnexionMobileReponse.de(auth.renvoyerCode(requete.jetonEtape()));
   }
 
   @PostMapping("/mot-de-passe-initial")
