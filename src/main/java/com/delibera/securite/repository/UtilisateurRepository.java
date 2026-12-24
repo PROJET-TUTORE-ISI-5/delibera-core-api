@@ -1,6 +1,7 @@
 package com.delibera.securite.repository;
 
 import com.delibera.securite.domaine.Utilisateur;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
@@ -38,6 +39,30 @@ public interface UtilisateurRepository extends JpaRepository<Utilisateur, Long> 
         and (lower(u.nom) like :motif or lower(u.prenom) like :motif or u.email like :motif)
       """)
   Page<Utilisateur> rechercher(Long ecoleId, String motif, Pageable page);
+
+  /**
+   * Comptes d'une école dans un état donné (décision 0036), dont le nom, le prénom ou l'e-mail
+   * contient le motif. L'état se déduit comme {@code StatutCompte} : désactivé, puis en attente
+   * d'activation (sans mot de passe), puis verrouillé jusqu'à une date future, sinon actif.
+   *
+   * @param motif en minuscules, entouré de {@code %} ({@code %} seul : tous les comptes)
+   * @param statut nom d'une valeur de {@code StatutCompte}
+   */
+  @Query("""
+      select u from Utilisateur u
+      where u.ecoleId = :ecoleId
+        and (lower(u.nom) like :motif or lower(u.prenom) like :motif or u.email like :motif)
+        and (
+          (:statut = 'DESACTIVE' and u.actif = false)
+          or (:statut = 'EN_ATTENTE_ACTIVATION' and u.actif = true
+              and u.motDePasseHache is null)
+          or (:statut = 'VERROUILLE' and u.actif = true and u.motDePasseHache is not null
+              and u.verrouilleJusqua is not null and u.verrouilleJusqua > :maintenant)
+          or (:statut = 'ACTIF' and u.actif = true and u.motDePasseHache is not null
+              and (u.verrouilleJusqua is null or u.verrouilleJusqua <= :maintenant)))
+      """)
+  Page<Utilisateur> filtrer(Long ecoleId, String motif, String statut, LocalDateTime maintenant,
+      Pageable page);
 
   /** Premier compte créé dans l'école : son administrateur initial (CU15). */
   Optional<Utilisateur> findFirstByEcoleIdOrderByIdAsc(Long ecoleId);
