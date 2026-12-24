@@ -27,7 +27,8 @@ Spécification : [`SPEC.md`](SPEC.md). Décisions : `docs/decisions/0001` à `00
 | POST | `/api/v1/auth/mot-de-passe-oublie` | publique, `{ email }` | 202 pour toute adresse, même inconnue (CU18) |
 | POST | `/api/v1/auth/reinitialisation` | jeton du lien de réinitialisation, `{ jeton, nouveauMotDePasse }` | 204 ; sessions ouvertes fermées |
 | POST | `/api/v1/auth/reinitialisation/contexte` | jeton du lien de réinitialisation, `{ jeton }` | `{ email }`, ou `LIEN_INVALIDE` ; lecture seule *(décision 0037)* |
-| POST | `/api/v1/auth/code` | jeton d'étape `CODE_TOTP` | idem |
+| POST | `/api/v1/auth/code` | jeton d'étape `CODE_TOTP` ou `CODE_EMAIL` *(décision 0038)* | idem |
+| POST | `/api/v1/auth/code/renvoi` | jeton d'étape `CODE_EMAIL` | nouvelle étape `CODE_EMAIL` (nouveau jeton, nouveau code) ; 429 `RENVOI_TROP_TOT` avant 45 s *(décision 0038)* |
 | POST | `/api/v1/auth/mot-de-passe-initial` | jeton d'étape `CHANGEMENT_MOT_DE_PASSE` | idem |
 | POST | `/api/v1/auth/enrolement` | jeton d'étape `ENROLEMENT_TOTP` | `{ secret, uri }` (le client dessine le QR code) |
 | POST | `/api/v1/auth/enrolement/confirmation` | jeton d'étape `ENROLEMENT_TOTP` | comme `/connexion` |
@@ -38,6 +39,7 @@ Spécification : [`SPEC.md`](SPEC.md). Décisions : `docs/decisions/0001` à `00
 | GET | `/api/v1/moi/sessions` | jeton d'accès | sessions ouvertes (`appareil`, `adresseIp`, `ouverteLe`, `derniereActivite`, `courante`) |
 | DELETE | `/api/v1/moi/sessions/{id}` | jeton d'accès, ses sessions seulement | 204 ; 404 pour une session d'un autre compte ou déjà fermée |
 | POST | `/api/v1/moi/sessions/fermeture-des-autres` | jeton d'accès | `{ sessionsFermees }` |
+| POST | `/api/v1/moi/application-authentification/activation` | jeton d'accès, compte sans application | `{ secret, uri }` ; 409 `APPLICATION_DEJA_ENREGISTREE` *(décision 0038)* |
 | POST | `/api/v1/moi/application-authentification` | jeton d'accès, `{ code }` de l'application actuelle | `{ secret, uri }` de la nouvelle ; 409 `AUCUNE_APPLICATION_AUTHENTIFICATION`, 422 `CODE_INVALIDE`, 423 `COMPTE_VERROUILLE` |
 | POST | `/api/v1/moi/application-authentification/confirmation` | jeton d'accès, `{ code }` de la nouvelle | 204 ; 409 `ENROLEMENT_NON_DEMARRE`, 422 `CODE_INVALIDE`, 423 `COMPTE_VERROUILLE` |
 | GET | `/api/v1/roles` | `ROLE_GERER` ou `UTILISATEUR_GERER` | rôles prédéfinis puis rôles de l'école (`id`, `code`, `libelle`, `predefini`, `permissions`) ; jamais le rôle de la plateforme |

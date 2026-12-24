@@ -76,7 +76,7 @@ Paquetage : `com.delibera.securite`.
 - **Étapes intermédiaires et jeton d'étape** *(décidé le 04/12/2026, écart avec le cahier de conception : `docs/decisions/0001-jeton-etape-connexion.md`)* :
   - Quand le mot de passe est correct mais qu'une étape reste à franchir, le système n'ouvre pas la session. Il renvoie l'étape attendue et un **jeton d'étape** (voir section 6), avec l'identité de la personne (prénom, nom, e-mail, nom et sigle de l'école) et, pour `CODE_TOTP`, le nombre de tentatives restantes. Ces informations ne sont données qu'après la vérification du mot de passe.
   - L'étape suivante est recalculée à chaque appel à partir de l'état du compte, dans cet ordre :
-    1. `CODE_TOTP` : l'école exige la double authentification et le compte a un secret TOTP ;
+    1. `CODE_TOTP` : le compte a un secret TOTP ; sinon `CODE_EMAIL`, un code à 6 chiffres envoyé par e-mail, valable 5 min *(décision 0038 : le second facteur dépend du compte, plus de l'école)* ;
     2. `CHANGEMENT_MOT_DE_PASSE` : `doitChangerMotDePasse` est vrai ;
     3. `ENROLEMENT_TOTP` : l'école exige la double authentification et le compte n'a pas encore de secret ;
     4. sinon, la session s'ouvre.
@@ -152,7 +152,7 @@ Paquetage : `com.delibera.securite`.
 - Le lien et le jeton ne sont jamais écrits dans les journaux (M10).
 - En développement, les mêmes variables servent : le lien arrive dans Mailpit.
 - En production, les variables sont fournies par l'instance (fichier `/etc/delibera-api/delibera-api.env`, créé par Terraform, dépôt `infra`) et documentées dans `.env.example`.
-- **Pas de double authentification exigée** pour l'administrateur de la plateforme : il n'a pas d'école, donc pas de réglage `Ecole.doubleAuthentification`, et l'équipe a choisi de ne pas la lui imposer.
+- **Pas d'application d'authentification exigée** pour l'administrateur de la plateforme : il n'a pas d'école, donc pas de réglage `Ecole.doubleAuthentification`. Depuis la décision 0038, il reçoit le code par e-mail, ou utilise l'application qu'il a activée dans « Mon compte ».
 - **Question ouverte** : comment créer un **deuxième** administrateur de la plateforme (remplacement, absence) ? Aucun cas d'utilisation ne le prévoit, et l'amorçage ne joue qu'une fois.
 
 ## 5. Modèle de données
@@ -257,7 +257,7 @@ Le jeton d'accès JWT (15 min) n'est pas stocké. La session dure tant qu'elle n
 | --- | --- |
 | `TypePerimetre` | `ECOLE`, `CYCLE`, `NIVEAU` |
 | `TypeJeton` | `ACTIVATION`, `REINITIALISATION`, `ETAPE_CONNEXION` |
-| `EtapeConnexion` | `CODE_TOTP`, `CHANGEMENT_MOT_DE_PASSE`, `ENROLEMENT_TOTP` *(décidé le 04/12/2026)* |
+| `EtapeConnexion` | `CODE_TOTP`, `CODE_EMAIL` *(décision 0038)*, `CHANGEMENT_MOT_DE_PASSE`, `ENROLEMENT_TOTP` *(décidé le 04/12/2026)* |
 | `CanalSession` | `WEB`, `MOBILE` *(décidé le 09/12/2026, décision 0008)* |
 
 ## 6. Règles techniques
@@ -388,7 +388,8 @@ FIN
 | Verbe | Route | Permission | Cas |
 | --- | --- | --- | --- |
 | POST | `/api/v1/auth/connexion` | publique | CU00 |
-| POST | `/api/v1/auth/code` | publique (jeton d'étape) | CU00, étape `CODE_TOTP` |
+| POST | `/api/v1/auth/code` | publique (jeton d'étape) | CU00, étapes `CODE_TOTP` et `CODE_EMAIL` *(décision 0038)* |
+| POST | `/api/v1/auth/code/renvoi` | publique (jeton d'étape) | CU00, étape `CODE_EMAIL` : nouveau code, après 45 s *(décision 0038)* |
 | POST | `/api/v1/auth/mot-de-passe-initial` | publique (jeton d'étape) | CU00, étape `CHANGEMENT_MOT_DE_PASSE` *(décidé le 04/12/2026)* |
 | POST | `/api/v1/auth/enrolement` | publique (jeton d'étape) | CU00, étape `ENROLEMENT_TOTP` : renvoie le secret et l'URI `otpauth://` *(décidé le 04/12/2026)* |
 | POST | `/api/v1/auth/enrolement/confirmation` | publique (jeton d'étape) | CU00, étape `ENROLEMENT_TOTP` : code de la nouvelle application *(décidé le 04/12/2026)* |
@@ -406,6 +407,7 @@ FIN
 | GET | `/api/v1/moi/sessions` | authentifié | Mon compte : sessions actives, la session courante marquée **[Proposition]** |
 | DELETE | `/api/v1/moi/sessions/{id}` | authentifié (ses sessions seulement) | Mon compte **[Proposition]** |
 | POST | `/api/v1/moi/sessions/fermeture-des-autres` | authentifié | Mon compte **[Proposition]** |
+| POST | `/api/v1/moi/application-authentification/activation` | authentifié | Mon compte : activer une application pour un compte qui n'en a pas *(décision 0038)* |
 | POST | `/api/v1/moi/application-authentification` (code actuel) | authentifié | Mon compte : renvoie le QR code et la clé de la nouvelle application **[Proposition]** |
 | POST | `/api/v1/moi/application-authentification/confirmation` (code) | authentifié | Mon compte **[Proposition]** |
 | GET, POST | `/api/v1/utilisateurs` | `UTILISATEUR_GERER` | CU12 |

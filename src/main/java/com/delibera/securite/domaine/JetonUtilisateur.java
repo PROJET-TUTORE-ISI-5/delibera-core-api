@@ -40,6 +40,14 @@ public class JetonUtilisateur extends EntiteBase {
   @Column(updatable = false, length = 30)
   private EtapeConnexion etape;
 
+  /** Étape CODE_EMAIL : SHA-256 du code envoyé, salé par l'empreinte du jeton (décision 0038). */
+  @Column(name = "empreinte_code", updatable = false, length = 64)
+  private String empreinteCode;
+
+  /** Étape CODE_EMAIL : heure d'envoi du code, pour le délai avant un renvoi. */
+  @Column(name = "code_envoye_le", updatable = false)
+  private LocalDateTime codeEnvoyeLe;
+
   /** Vrai une fois le jeton consommé ou révoqué. */
   @Column(nullable = false)
   private boolean utilise;
@@ -71,6 +79,18 @@ public class JetonUtilisateur extends EntiteBase {
   public static JetonUtilisateur etape(Utilisateur utilisateur, EtapeConnexion etape,
       String empreinte, LocalDateTime expireLe) {
     return new JetonUtilisateur(utilisateur, etape, empreinte, expireLe);
+  }
+
+  /**
+   * Crée le jeton de l'étape CODE_EMAIL, qui porte l'empreinte du code envoyé (décision 0038).
+   */
+  public static JetonUtilisateur codeEmail(Utilisateur utilisateur, String empreinte,
+      LocalDateTime expireLe, String empreinteCode, LocalDateTime envoyeLe) {
+    JetonUtilisateur jeton = new JetonUtilisateur(utilisateur, EtapeConnexion.CODE_EMAIL,
+        empreinte, expireLe);
+    jeton.empreinteCode = Objects.requireNonNull(empreinteCode, "empreinteCode");
+    jeton.codeEnvoyeLe = Objects.requireNonNull(envoyeLe, "envoyeLe");
+    return jeton;
   }
 
   /** Indique si le jeton peut encore servir : ni utilisé, ni expiré. */
@@ -113,6 +133,14 @@ public class JetonUtilisateur extends EntiteBase {
 
   public LocalDateTime getExpireLe() {
     return expireLe;
+  }
+
+  public String getEmpreinteCode() {
+    return empreinteCode;
+  }
+
+  public LocalDateTime getCodeEnvoyeLe() {
+    return codeEnvoyeLe;
   }
 
   public boolean isUtilise() {

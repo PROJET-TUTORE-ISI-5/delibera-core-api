@@ -24,6 +24,7 @@ Variables communes : `nomComplet`, `email` (adresse du compte, rappelée dans le
 | Type | Objet (maquette) | Variables propres |
 | --- | --- | --- |
 | `ACTIVATION` | Activez votre compte Délibéra – <école> | `lien`, `dateLimite` (« 1er décembre 2026 à 9 h 14 »), `doubleAuthentification` (booléen) |
+| `CODE_CONNEXION` | Votre code de connexion Délibéra : 123456 | `code`, `demandeLe`, `heureLimite` (5 min, décision 0038) |
 | `REINITIALISATION` | Réinitialisation de votre mot de passe Délibéra | `lien`, `demandeLe` (« 4 décembre 2026 à 10 h 12 »), `heureLimite` (« 10 h 42 ») |
 | `COMPTE_VERROUILLE` | Votre compte Délibéra est verrouillé pour 15 minutes | `verrouilleLe`, `heureFin`, `lienMotDePasseOublie` |
 
@@ -31,7 +32,7 @@ L'appelant fournit les dates **déjà mises en forme** dans le fuseau de l'écol
 
 ## Modèle
 - **`Courriel`** (`domaine`) hérite de `EntiteBase`, pas de `EntiteEcole` (l'amorçage envoie un courriel sans école). Colonnes : `type`, `destinataire`, `variablesChiffrees`, `statut`, `nbTentatives`, `prochaineTentative`, `envoyeLe`, `derniereErreur`, `ecoleId` (pris dans `ContexteEcole`).
-- **`TypeCourriel`** : `ACTIVATION`, `REINITIALISATION`, `COMPTE_VERROUILLE` ; chacun porte le nom de ses modèles.
+- **`TypeCourriel`** : `ACTIVATION`, `REINITIALISATION`, `COMPTE_VERROUILLE`, `DESIGNATION_JURY`, `CODE_CONNEXION` ; chacun porte le nom de ses modèles.
 - **`StatutCourriel`** : `EN_ATTENTE`, `ENVOYE`, `ABANDONNE`.
 - **Table `courriel`** (`V3__creer_table_courriel.sql`) : séquence `courriel_seq` ; clé étrangère vers `ecole` ; contrainte `ck_courriel_variables` (variables nulles dès que le courriel n'est plus en attente) ; index partiel `ix_courriel_a_envoyer`.
 - **`CourrielRepository`** (`repository`) : `reserverAEnvoyer` réserve un lot avec `FOR UPDATE SKIP LOCKED`.
