@@ -74,8 +74,8 @@ class EnvoiCourriels {
     this.horloge = horloge;
   }
 
-  @Scheduled(fixedDelayString = "${delibera.notification.intervalle:30s}",
-      initialDelayString = "${delibera.notification.intervalle:30s}")
+  @Scheduled(fixedDelayString = "${delibera.notification.intervalle:10s}",
+      initialDelayString = "${delibera.notification.intervalle:10s}")
   void passagePlanifie() {
     if (proprietes.envoiActif()) {
       envoyerDus();
