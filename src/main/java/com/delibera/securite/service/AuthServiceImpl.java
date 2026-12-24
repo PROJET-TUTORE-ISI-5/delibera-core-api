@@ -187,16 +187,21 @@ class AuthServiceImpl implements AuthService {
   }
 
   @Override
-  public void reinitialiser(String jetonReinitialisation, String nouveauMotDePasse) {
-    if (jetonReinitialisation == null || jetonReinitialisation.isBlank()) {
+  @Transactional(readOnly = true)
+  public String adresseDuLienDeReinitialisation(String jetonReinitialisation) {
+    Utilisateur utilisateur = jetonReinitialisation(jetonReinitialisation, maintenant())
+        .getUtilisateur();
+    if (utilisateur.estEnAttenteActivation()) {
       throw EchecAuthentificationException.lienInvalide();
     }
+    verifierAcces(utilisateur);
+    return utilisateur.getEmail();
+  }
+
+  @Override
+  public void reinitialiser(String jetonReinitialisation, String nouveauMotDePasse) {
     LocalDateTime maintenant = maintenant();
-    JetonUtilisateur jeton = jetons
-        .findByEmpreinteAndType(JetonsAleatoires.empreinte(jetonReinitialisation),
-            TypeJeton.REINITIALISATION)
-        .filter(j -> j.estValide(maintenant))
-        .orElseThrow(EchecAuthentificationException::lienInvalide);
+    JetonUtilisateur jeton = jetonReinitialisation(jetonReinitialisation, maintenant);
     Utilisateur utilisateur = jeton.getUtilisateur();
     if (utilisateur.estEnAttenteActivation()) {
       jeton.revoquer();
@@ -213,6 +218,17 @@ class AuthServiceImpl implements AuthService {
     sessions.findByUtilisateurIdAndRevoqueeFalseOrderByDerniereActiviteDesc(utilisateur.getId())
         .forEach(SessionUtilisateur::revoquer);
     journaliser(utilisateur, "MOT_DE_PASSE_REINITIALISE", "Sessions ouvertes révoquées");
+  }
+
+  /** Jeton de réinitialisation valable (ni expiré, ni utilisé, ni remplacé), sinon LIEN_INVALIDE. */
+  private JetonUtilisateur jetonReinitialisation(String jeton, LocalDateTime maintenant) {
+    if (jeton == null || jeton.isBlank()) {
+      throw EchecAuthentificationException.lienInvalide();
+    }
+    return jetons
+        .findByEmpreinteAndType(JetonsAleatoires.empreinte(jeton), TypeJeton.REINITIALISATION)
+        .filter(j -> j.estValide(maintenant))
+        .orElseThrow(EchecAuthentificationException::lienInvalide);
   }
 
   // --- Étapes intermédiaires ---

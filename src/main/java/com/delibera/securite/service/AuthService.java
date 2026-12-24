@@ -55,6 +55,16 @@ public interface AuthService {
    */
   void reinitialiser(String jetonReinitialisation, String nouveauMotDePasse);
 
+  /**
+   * Adresse du compte d'un lien de réinitialisation encore valable, pour l'écran « Nouveau mot de
+   * passe » (décision 0037). Lecture seule : le lien n'est ni consommé ni journalisé.
+   *
+   * @throws EchecAuthentificationException {@code LIEN_INVALIDE} (lien expiré, déjà utilisé,
+   *     remplacé, inconnu, ou compte non activé), {@code COMPTE_DESACTIVE} ou
+   *     {@code ECOLE_SUSPENDUE}
+   */
+  String adresseDuLienDeReinitialisation(String jetonReinitialisation);
+
   /** Étape {@code CODE_TOTP}. */
   ResultatConnexion verifierCode(String jetonEtape, String codeTotp, CanalSession canal);
 
