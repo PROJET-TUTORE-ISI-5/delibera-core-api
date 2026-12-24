@@ -11,6 +11,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -79,7 +80,7 @@ class ConsultationJournalImplTest {
 
     // Quand l'auditeur de SJI filtre juillet, avec des champs vides et une page négative
     FiltreAudit filtre = new FiltreAudit(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 31),
-        PAUL, " ", "", null, 3401L, "  sji24-0157 ");
+        PAUL, " ", "", null, 3401L, "  sji24-0157 ", null);
     ContexteEcole.executerPour(SJI, () -> service.rechercher(filtre, -1));
 
     // Alors les bornes sont minuit à Douala (UTC+1), la fin exclue le 1er août ; 50 par page
@@ -88,7 +89,7 @@ class ConsultationJournalImplTest {
     verify(journal).rechercher(criteres.capture(), page.capture());
     assertThat(criteres.getValue()).isEqualTo(new CriteresJournal(SJI,
         LocalDateTime.of(2026, 6, 30, 23, 0), LocalDateTime.of(2026, 7, 31, 23, 0), PAUL, null,
-        null, null, 3401L, "sji24-0157"));
+        null, null, 3401L, "sji24-0157", null, null));
     assertThat(page.getValue()).isEqualTo(PageRequest.of(0, ConsultationJournalImpl.TAILLE_PAGE));
   }
 
@@ -109,9 +110,36 @@ class ConsultationJournalImplTest {
   }
 
   @Test
+  void laCategorieDevientLaListeDesCodesDuCatalogue() {
+    when(journal.rechercher(any(), any())).thenReturn(new PageImpl<>(List.of()));
+    // Quand l'auditeur filtre « Délibération », puis « Autre »
+    ContexteEcole.executerPour(SJI,
+        () -> service.rechercher(filtreCategorie(CategorieAction.DELIBERATION), 0));
+    ContexteEcole.executerPour(SJI,
+        () -> service.rechercher(filtreCategorie(CategorieAction.AUTRE), 0));
+
+    ArgumentCaptor<CriteresJournal> criteres = ArgumentCaptor.forClass(CriteresJournal.class);
+    verify(journal, times(2)).rechercher(criteres.capture(), any());
+    // Alors « Délibération » admet ses codes, et seulement eux
+    CriteresJournal deliberation = criteres.getAllValues().get(0);
+    assertThat(deliberation.actionsParmi()).contains("DECISION_JURY")
+        .doesNotContain("CONNEXION_ECHOUEE", "JOURNAL_EXPORTE");
+    assertThat(deliberation.actionsHors()).isNull();
+    // Et « Autre » exclut les codes des trois autres catégories
+    CriteresJournal autre = criteres.getAllValues().get(1);
+    assertThat(autre.actionsParmi()).isNull();
+    assertThat(autre.actionsHors()).contains("DECISION_JURY", "CONNEXION_ECHOUEE")
+        .doesNotContain("JOURNAL_EXPORTE");
+  }
+
+  private static FiltreAudit filtreCategorie(CategorieAction categorie) {
+    return new FiltreAudit(null, null, null, null, null, null, null, null, categorie);
+  }
+
+  @Test
   void unePeriodeALEnversEstRefusee() {
     FiltreAudit filtre = new FiltreAudit(LocalDate.of(2026, 8, 1), LocalDate.of(2026, 7, 1),
-        null, null, null, null, null, null);
+        null, null, null, null, null, null, null);
 
     assertThatThrownBy(() -> ContexteEcole.executerPour(SJI,
         () -> service.rechercher(filtre, 0)))
@@ -182,7 +210,7 @@ class ConsultationJournalImplTest {
     when(journal.toutes(any())).thenReturn(List.of(decision(SJI, PAUL, 3401L, JUILLET),
         longue, classeCreee(SJI, null, JUILLET)));
     FiltreAudit juillet = new FiltreAudit(LocalDate.of(2026, 7, 1), null, null, null, null,
-        null, null, null);
+        null, null, null, null);
 
     // Quand on exporte
     FichierExport fichier = ContexteEcole.executerPour(SJI, () -> service.exporter(juillet));
@@ -213,7 +241,7 @@ class ConsultationJournalImplTest {
   void lExportDUnCompteSansEcolePorteLeNomDeLaPlateforme() {
     when(journal.toutes(any())).thenReturn(List.of());
     FiltreAudit filtre = new FiltreAudit(null, LocalDate.of(2026, 7, 31), null, null, null,
-        null, null, null);
+        null, null, null, null);
 
     assertThat(service.exporter(filtre).nom())
         .isEqualTo("journal-audit-PLATEFORME-origine_2026-07-31.xlsx");

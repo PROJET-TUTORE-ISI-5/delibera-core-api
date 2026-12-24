@@ -75,6 +75,14 @@ class RechercheJournalImpl implements RechercheJournal {
     egal(cb, racine, liste, "entite", c.entite());
     egal(cb, racine, liste, "entiteId", c.entiteId());
     egal(cb, racine, liste, "deliberationId", c.deliberationId());
+    if (c.actionsParmi() != null) {
+      liste.add(c.actionsParmi().isEmpty()
+          ? cb.disjunction()
+          : racine.get("action").in(c.actionsParmi()));
+    }
+    if (c.actionsHors() != null && !c.actionsHors().isEmpty()) {
+      liste.add(cb.not(racine.get("action").in(c.actionsHors())));
+    }
     if (avecTexte(c)) {
       Expression<String> motif = cb.function(NORMALISER, String.class,
           cb.parameter(String.class, TEXTE));
