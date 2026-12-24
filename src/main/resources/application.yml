@@ -38,6 +38,12 @@ spring:
     password: ${DELIBERA_SMTP_PASSWORD:}
     properties:
       "[mail.smtp.starttls.enable]": true
+      # Délais maximaux (ms) : sans eux, un serveur SMTP muet bloque la tâche d'envoi, seule sur
+      # son fil, et garde le lot verrouillé en base. Un délai dépassé devient un échec ordinaire,
+      # renvoyé plus tard.
+      "[mail.smtp.connectiontimeout]": 10000
+      "[mail.smtp.timeout]": 10000
+      "[mail.smtp.writetimeout]": 10000
   servlet:
     multipart:
       max-file-size: 10MB
@@ -94,8 +100,9 @@ delibera:
     dossier: ${DELIBERA_DOSSIER_DOCUMENTS:donnees/documents}
   notification:
     expediteur: ${DELIBERA_MAIL_EXPEDITEUR:no-reply@localhost}
-    # Période de la tâche d'envoi, et délais avant chaque nouvelle tentative après un échec.
-    intervalle: 30s
+    # Période de la tâche d'envoi (une requête légère sur la file), et délais avant chaque
+    # nouvelle tentative après un échec.
+    intervalle: 10s
     delais-nouvelle-tentative: 1m, 5m, 15m
     taille-lot: 20
 
