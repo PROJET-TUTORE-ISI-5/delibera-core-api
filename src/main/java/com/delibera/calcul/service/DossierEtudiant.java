@@ -22,10 +22,20 @@ import java.util.stream.Collectors;
  * @param acquis EC déjà acquis (années antérieures, équivalences)
  * @param dettesAnterieures dettes ouvertes des années précédentes
  * @param notesRelevees notes relevées par le jury, par identifiant d'inscription pédagogique
+ * @param reputes crédits réputés acquis, ajoutés au cumul (décision 0040)
  */
 public record DossierEtudiant(InscriptionAnnuelle inscription,
     List<InscriptionPedagogique> pedagogiques, List<Note> notesActives, List<AcquisEC> acquis,
-    List<Dette> dettesAnterieures, Map<Long, BigDecimal> notesRelevees) {
+    List<Dette> dettesAnterieures, Map<Long, BigDecimal> notesRelevees,
+    CreditsReputes reputes) {
+
+  /** Dossier sans crédit réputé acquis. */
+  public DossierEtudiant(InscriptionAnnuelle inscription,
+      List<InscriptionPedagogique> pedagogiques, List<Note> notesActives, List<AcquisEC> acquis,
+      List<Dette> dettesAnterieures, Map<Long, BigDecimal> notesRelevees) {
+    this(inscription, pedagogiques, notesActives, acquis, dettesAnterieures, notesRelevees,
+        CreditsReputes.AUCUN);
+  }
 
   public DossierEtudiant {
     Objects.requireNonNull(inscription, "inscription");
@@ -34,6 +44,13 @@ public record DossierEtudiant(InscriptionAnnuelle inscription,
     acquis = List.copyOf(acquis);
     dettesAnterieures = List.copyOf(dettesAnterieures);
     notesRelevees = notesRelevees == null ? Map.of() : Map.copyOf(notesRelevees);
+    reputes = reputes == null ? CreditsReputes.AUCUN : reputes;
+  }
+
+  /** Copie du dossier avec des crédits réputés acquis (décision 0040). */
+  public DossierEtudiant avecReputes(CreditsReputes credits) {
+    return new DossierEtudiant(inscription, pedagogiques, notesActives, acquis,
+        dettesAnterieures, notesRelevees, credits);
   }
 
   /** Copie du dossier où le jury relève la note d'une inscription pédagogique (A6). */
@@ -41,7 +58,7 @@ public record DossierEtudiant(InscriptionAnnuelle inscription,
     Map<Long, BigDecimal> relevees = new HashMap<>(notesRelevees);
     relevees.put(inscriptionPedagogiqueId, note);
     return new DossierEtudiant(inscription, pedagogiques, notesActives, acquis,
-        dettesAnterieures, relevees);
+        dettesAnterieures, relevees, reputes);
   }
 
   /** Identifiants des EC déjà acquis. */

@@ -42,10 +42,12 @@ class CalculSituations {
   private final CalculService calcul;
   private final MoteurReglesService moteur;
   private final CasCritiquesService casCritiques;
+  private final PresomptionCredits presomption;
 
   CalculSituations(InscriptionService inscriptions, DeliberationRepository deliberations,
       SituationService situations, CalculService calcul, MoteurReglesService moteur,
-      CasCritiquesService casCritiques) {
+      CasCritiquesService casCritiques, PresomptionCredits presomption) {
+    this.presomption = presomption;
     this.inscriptions = inscriptions;
     this.deliberations = deliberations;
     this.situations = situations;
@@ -73,12 +75,20 @@ class CalculSituations {
       Map<Long, BigDecimal> relevees) {
     List<InscriptionPedagogique> pedagogiques = inscriptions.pedagogiques(List.of(ia.getId()));
     Long etudiant = ia.getEtudiant().getId();
+    List<AcquisEC> acquis = anterieurs(deliberation, inscriptions.acquis(List.of(etudiant)));
+    PresomptionCredits.Contexte contexte = presomption.contexte(deliberation,
+        deliberation.getParametres() == null ? null : deliberation.getParametres().getReglages());
     return new DossierEtudiant(ia, pedagogiques,
         inscriptions.notesActives(pedagogiques.stream().map(InscriptionPedagogique::getId)
             .toList()),
-        anterieurs(deliberation, inscriptions.acquis(List.of(etudiant))),
+        acquis,
         dettesAnterieures(deliberation, List.of(etudiant)).getOrDefault(etudiant, List.of()),
-        relevees);
+        relevees, PresomptionCredits.calculer(contexte, ia, pedagogiques, acquis));
+  }
+
+  /** Contexte de la présomption de crédits pour toute une délibération (décision 0040). */
+  PresomptionCredits.Contexte presomption(Deliberation deliberation, Reglages reglages) {
+    return presomption.contexte(deliberation, reglages);
   }
 
   /**

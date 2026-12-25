@@ -92,6 +92,10 @@ public class ParametreDeliberation extends EntiteEcole {
   @Column(name = "historique_annees", nullable = false)
   private int historiqueAnnees;
 
+  /** Crédits réputés acquis ajoutés au cumul (décision 0040). */
+  @Column(name = "presumer_credits_anterieurs", nullable = false)
+  private boolean presumerCreditsAnterieurs;
+
   /** Réservé à JPA. */
   protected ParametreDeliberation() {}
 
@@ -220,7 +224,7 @@ public class ParametreDeliberation extends EntiteEcole {
   public Reglages getReglages() {
     return new Reglages(creditsAnnee, noteValidation, noteEliminatoire, capitalisationEC,
         modeRattrapage, modeMoyenne, combinaisonCC, traitementAbsence, delaiReclamationJours,
-        historiqueAnnees);
+        historiqueAnnees, presumerCreditsAnterieurs);
   }
 
   private void appliquer(Reglages r) {
@@ -235,6 +239,11 @@ public class ParametreDeliberation extends EntiteEcole {
     this.traitementAbsence = r.traitementAbsence();
     this.delaiReclamationJours = r.delaiReclamationJours();
     this.historiqueAnnees = r.historiqueAnnees();
+    this.presumerCreditsAnterieurs = r.presumerCreditsAnterieurs();
+  }
+
+  public boolean isPresumerCreditsAnterieurs() {
+    return presumerCreditsAnterieurs;
   }
 
   public AnneeAcademique getAnnee() {

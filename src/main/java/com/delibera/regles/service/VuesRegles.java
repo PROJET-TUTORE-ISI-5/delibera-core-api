@@ -146,7 +146,10 @@ public final class VuesRegles {
       @Schema(example = "MOYENNE") CombinaisonCC combinaisonCC,
       @Schema(example = "ZERO") TraitementAbsence traitementAbsence,
       @Schema(example = "5") int delaiReclamationJours,
-      @Schema(example = "3") int historiqueAnnees) {
+      @Schema(example = "3") int historiqueAnnees,
+      @Schema(description = "Crédits réputés acquis ajoutés au cumul : niveaux d'avant l'année "
+          + "précédente et EC non repris d'un redoublant (décision 0040)", example = "false")
+          boolean presumerCreditsAnterieurs) {
 
     static JeuParametresVue de(ParametreDeliberation j, List<Niveau> appliques, int deliberations,
         boolean figee) {
@@ -156,7 +159,8 @@ public final class VuesRegles {
           appliques.stream().map(Reference::de).toList(), deliberations, j.getCreditsAnnee(),
           j.getNoteValidation(), j.getNoteEliminatoire(), j.isCapitalisationEC(),
           j.getModeRattrapage(), j.getModeMoyenne(), j.getCombinaisonCC(),
-          j.getTraitementAbsence(), j.getDelaiReclamationJours(), j.getHistoriqueAnnees());
+          j.getTraitementAbsence(), j.getDelaiReclamationJours(), j.getHistoriqueAnnees(),
+          j.isPresumerCreditsAnterieurs());
     }
   }
 
@@ -250,12 +254,14 @@ public final class VuesRegles {
           Integer delaiReclamationJours,
       @Schema(example = "3") @NotNull(message = "La profondeur d'historique est obligatoire.")
           @PositiveOrZero(message = "La profondeur est positive ou nulle.")
-          Integer historiqueAnnees) {
+          Integer historiqueAnnees,
+      @Schema(description = "Crédits réputés acquis ajoutés au cumul (décision 0040) ; absent "
+          + "vaut non", example = "false") Boolean presumerCreditsAnterieurs) {
 
     Reglages reglages() {
       return new Reglages(creditsAnnee, noteValidation, noteEliminatoire, capitalisationEC,
           modeRattrapage, modeMoyenne, combinaisonCC, traitementAbsence, delaiReclamationJours,
-          historiqueAnnees);
+          historiqueAnnees, Boolean.TRUE.equals(presumerCreditsAnterieurs));
     }
   }
 
@@ -295,12 +301,14 @@ public final class VuesRegles {
           Integer delaiReclamationJours,
       @Schema(example = "3") @NotNull(message = "La profondeur d'historique est obligatoire.")
           @PositiveOrZero(message = "La profondeur est positive ou nulle.")
-          Integer historiqueAnnees) {
+          Integer historiqueAnnees,
+      @Schema(description = "Crédits réputés acquis ajoutés au cumul (décision 0040) ; absent "
+          + "vaut non", example = "false") Boolean presumerCreditsAnterieurs) {
 
     Reglages reglages() {
       return new Reglages(creditsAnnee, noteValidation, noteEliminatoire, capitalisationEC,
           modeRattrapage, modeMoyenne, combinaisonCC, traitementAbsence, delaiReclamationJours,
-          historiqueAnnees);
+          historiqueAnnees, Boolean.TRUE.equals(presumerCreditsAnterieurs));
     }
   }
 }
