@@ -20,6 +20,8 @@ import com.delibera.documents.repository.ProcesVerbalRepository;
 import com.delibera.ecole.service.EcoleService;
 import com.delibera.ecole.service.Logo;
 import com.delibera.ecole.service.InfosEcole;
+import com.delibera.notification.domaine.TypeNotification;
+import com.delibera.notification.service.ClocheService;
 import com.delibera.securite.domaine.Cible;
 import com.delibera.securite.service.ComptesJury;
 import com.delibera.securite.service.ControleAccesService;
@@ -73,7 +75,7 @@ class DocumentServiceImpl implements DocumentService {
   record Dependances(ProcesVerbalRepository pvs, DeliberationService deliberations,
       ClotureService cloture, DossierService dossiers, ControleAccesService acces,
       EcoleService ecoles, ComptesJury comptes, AuditService audit, StockageDocuments stockage,
-      RenduPdf rendu) {}
+      RenduPdf rendu, ClocheService cloche) {}
 
   private final Dependances d;
   private final Clock horloge;
@@ -82,9 +84,9 @@ class DocumentServiceImpl implements DocumentService {
   DocumentServiceImpl(ProcesVerbalRepository pvs, DeliberationService deliberations,
       ClotureService cloture, DossierService dossiers, ControleAccesService acces,
       EcoleService ecoles, ComptesJury comptes, AuditService audit, StockageDocuments stockage,
-      RenduPdf rendu) {
+      RenduPdf rendu, ClocheService cloche) {
     this(new Dependances(pvs, deliberations, cloture, dossiers, acces, ecoles, comptes, audit,
-        stockage, rendu), Clock.systemUTC());
+        stockage, rendu, cloche), Clock.systemUTC());
   }
 
   DocumentServiceImpl(Dependances dependances, Clock horloge) {
@@ -150,6 +152,12 @@ class DocumentServiceImpl implements DocumentService {
     apres.put("empreinteContenu", empreinteContenu);
     d.audit().journaliser("PV_GENERE", "ProcesVerbal", pv.getId(), deliberationId,
         numero + " version " + version + (projet ? " (projet)" : ""), null, null, apres);
+    if (!projet) {
+      // Seul le président signe : il est prévenu, sauf s'il a généré le PV lui-même (0039)
+      d.cloche().notifier(portee.presidentId(), TypeNotification.PV_A_SIGNER, "PV à signer",
+          "Le PV " + numero + " version " + version + " de " + portee.niveau() + " "
+              + portee.annee() + " attend votre signature.", deliberationId);
+    }
     return vue(pv);
   }
 

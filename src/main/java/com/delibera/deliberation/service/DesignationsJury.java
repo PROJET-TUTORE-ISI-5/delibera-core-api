@@ -3,9 +3,13 @@ package com.delibera.deliberation.service;
 import com.delibera.commun.isolation.ContexteEcole;
 import com.delibera.deliberation.domaine.Deliberation;
 import com.delibera.deliberation.domaine.MembreJury;
+import com.delibera.deliberation.domaine.Reclamation;
+import com.delibera.deliberation.domaine.StatutReclamation;
 import com.delibera.ecole.service.EcoleService;
 import com.delibera.ecole.service.InfosEcole;
 import com.delibera.notification.domaine.TypeCourriel;
+import com.delibera.notification.domaine.TypeNotification;
+import com.delibera.notification.service.ClocheService;
 import com.delibera.notification.service.DemandeCourriel;
 import com.delibera.notification.service.NotificationService;
 import com.delibera.securite.service.ComptesJury;
@@ -19,7 +23,10 @@ import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-/** Date de désignation et courriel aux personnes désignées dans un jury (CU17, M10). */
+/**
+ * Date de désignation, courriel aux personnes désignées dans un jury (CU17, M10) et
+ * notifications de la cloche sur la vie de la délibération (décision 0039).
+ */
 @Component
 class DesignationsJury {
 
@@ -29,18 +36,21 @@ class DesignationsJury {
   private final EcoleService ecoles;
   private final NotificationService notifications;
   private final ComptesJury comptes;
+  private final ClocheService cloche;
   private final Clock horloge;
 
   @Autowired
-  DesignationsJury(EcoleService ecoles, NotificationService notifications, ComptesJury comptes) {
-    this(ecoles, notifications, comptes, Clock.systemUTC());
+  DesignationsJury(EcoleService ecoles, NotificationService notifications, ComptesJury comptes,
+      ClocheService cloche) {
+    this(ecoles, notifications, comptes, cloche, Clock.systemUTC());
   }
 
   DesignationsJury(EcoleService ecoles, NotificationService notifications, ComptesJury comptes,
-      Clock horloge) {
+      ClocheService cloche, Clock horloge) {
     this.ecoles = ecoles;
     this.notifications = notifications;
     this.comptes = comptes;
+    this.cloche = cloche;
     this.horloge = horloge;
   }
 
@@ -67,6 +77,71 @@ class DesignationsJury {
     });
     notifications.envoyer(new DemandeCourriel(compte.email(), TypeCourriel.DESIGNATION_JURY,
         variables));
+    cloche.notifier(membre.getUtilisateurId(), TypeNotification.JURY_DESIGNATION,
+        "Désignation dans un jury", (membre.estPresident() ? "Vous présidez le jury de "
+            : "Vous êtes membre du jury de ") + libelle(deliberation) + ".",
+        deliberation.getId());
+  }
+
+  /** Séance ouverte : chaque membre du jury, sauf la personne qui l'a ouverte. */
+  void seanceOuverte(Deliberation deliberation) {
+    deliberation.getJury().forEach(m -> cloche.notifier(m.getUtilisateurId(),
+        TypeNotification.SEANCE_OUVERTE, "Séance ouverte",
+        "La séance du jury de " + libelle(deliberation) + " est ouverte.",
+        deliberation.getId()));
+  }
+
+  /** Résultats publiés : chaque membre du jury, sauf la personne qui les a publiés. */
+  void resultatsPublies(Deliberation deliberation) {
+    deliberation.getJury().forEach(m -> cloche.notifier(m.getUtilisateurId(),
+        TypeNotification.RESULTATS_PUBLIES, "Résultats publiés",
+        "Les résultats de " + libelle(deliberation) + " sont publiés.", deliberation.getId()));
+  }
+
+  /** Réclamation enregistrée dans le délai : le président du jury. */
+  void reclamationEnregistree(Reclamation r) {
+    if (r.getStatut() == StatutReclamation.HORS_DELAI) {
+      return;
+    }
+    cloche.notifier(president(r.getDeliberation()), TypeNotification.RECLAMATION_ENREGISTREE,
+        "Nouvelle réclamation", r.getNumero() + " sur " + libelle(r.getDeliberation()) + " : "
+            + r.getObjet(), r.getDeliberation().getId());
+  }
+
+  /** Réouverture demandée : le président du jury, seul à pouvoir l'autoriser. */
+  void reouvertureDemandee(Reclamation r) {
+    cloche.notifier(president(r.getDeliberation()), TypeNotification.REOUVERTURE_DEMANDEE,
+        "Réouverture à autoriser", "La réouverture de " + libelle(r.getDeliberation())
+            + " est demandée pour la réclamation " + r.getNumero() + ".",
+        r.getDeliberation().getId());
+  }
+
+  /** Réouverture autorisée : la personne qui l'a demandée. */
+  void reouvertureAutorisee(Reclamation r) {
+    cloche.notifier(r.getDemandeePar(), TypeNotification.REOUVERTURE_AUTORISEE,
+        "Réouverture autorisée", libelle(r.getDeliberation()) + " est rouverte pour la "
+            + "réclamation " + r.getNumero() + ".", r.getDeliberation().getId());
+  }
+
+  /** Réclamation close : la personne qui l'a enregistrée. */
+  void reclamationCloturee(Reclamation r) {
+    String issue = switch (r.getStatut()) {
+      case ACCEPTEE -> "acceptée";
+      case REJETEE -> "rejetée";
+      default -> "close";
+    };
+    cloche.notifier(r.getEnregistreePar(), TypeNotification.RECLAMATION_CLOTUREE,
+        "Réclamation " + issue, "La réclamation " + r.getNumero() + " sur "
+            + libelle(r.getDeliberation()) + " est " + issue + ".", r.getDeliberation().getId());
+  }
+
+  private static Long president(Deliberation deliberation) {
+    return deliberation.getJury().stream().filter(MembreJury::estPresident)
+        .map(MembreJury::getUtilisateurId).findFirst().orElse(null);
+  }
+
+  private static String libelle(Deliberation deliberation) {
+    return deliberation.getNiveau().getCode() + " " + deliberation.getAnnee().getCode();
   }
 
   private Optional<InfosEcole> ecole() {
