@@ -11,6 +11,7 @@ import java.util.List;
  * version de sa situation, sans recalcul. Ni motif du jury, ni options, ni relèvements : le relevé
  * est remis à l'étudiant.
  *
+ * @param creditsReputes part des crédits cumulés réputée acquise (décision 0040)
  * @param decision décision du jury sur cette version ; nulle s'il n'a pas statué
  * @param reclamation réclamation dont la réouverture a produit cette version ; nulle sinon
  */
@@ -31,6 +32,7 @@ public record DonneesReleve(
     LocalDateTime dateCalcul,
     int creditsAnnuels,
     int creditsCumules,
+    int creditsReputes,
     int detteTotale,
     BigDecimal moyenne,
     EtatDecision etatPropose,

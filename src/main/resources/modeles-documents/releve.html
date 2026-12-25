@@ -77,7 +77,9 @@
 <h2>Synthèse</h2>
 <table class="donnees">
   <tr><th style="width: 35%;">Crédits de l'année</th><td th:text="${r.creditsAnnuels}">0</td></tr>
-  <tr><th>Crédits cumulés</th><td th:text="${r.creditsCumules}">0</td></tr>
+  <tr><th>Crédits cumulés</th><td><span th:text="${r.creditsCumules}">0</span><span
+      th:if="${r.creditsReputes > 0}"
+      th:text="' (dont ' + ${r.creditsReputes} + ' réputés acquis)'"></span></td></tr>
   <tr><th>Crédits en dette</th><td th:text="${r.detteTotale}">0</td></tr>
   <tr><th>Moyenne annuelle</th><td th:text="${f.note(r.moyenne)}">0</td></tr>
   <tr><th>Résultat</th><td th:text="${libelles.get(r.etatRetenu)}">résultat</td></tr>
