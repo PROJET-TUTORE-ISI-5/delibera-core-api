@@ -137,6 +137,7 @@ class ClotureServiceImpl implements ClotureService {
     d.audit().journaliser("RESULTATS_PUBLIES", "Deliberation", deliberation.getId(),
         deliberation.getId(), "Résultats publiés le " + deliberation.getDatePublication(),
         null, null, Map.of("datePublication", deliberation.getDatePublication()));
+    d.designations().resultatsPublies(deliberation);
     return donnees(deliberation);
   }
 
