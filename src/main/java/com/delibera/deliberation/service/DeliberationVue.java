@@ -27,10 +27,13 @@ public record DeliberationVue(
     Long cycleId,
     String cycleLibelle,
     StatutDeliberation statut,
-    @Schema(description = "Jeu de paramètres figé ; nul avant le premier lancement")
-        ParametresFiges parametres,
-    @Schema(description = "Règles figées, dans leur version ; vide avant le premier lancement")
-        List<RegleFigee> regles,
+    @Schema(description = "Jeu de paramètres retenu au dernier lancement ; nul avant le premier "
+        + "lancement") ParametresFiges parametres,
+    @Schema(description = "Règles retenues au dernier lancement, dans leur version ; vide avant "
+        + "le premier lancement") List<RegleFigee> regles,
+    @Schema(description = "Paramètres et règles figés : vrai dès l'ouverture de la séance ; "
+        + "avant, chaque lancement reprend les versions actives (décision 0041)")
+        boolean versionsFigees,
     @Schema(description = "Jury : le président d'abord, puis les membres") List<MembreVue> jury,
     LocalDateTime datePreDeliberation,
     LocalDateTime dateSeance,
@@ -91,6 +94,7 @@ public record DeliberationVue(
                 r.getSpecialite() == null ? null : r.getSpecialite().getCode(),
                 r.getConditions().stream().map(ConditionVue::de).toList()))
             .toList(),
+        d.estFigee(),
         d.getJury().stream()
             .sorted(Comparator.comparing((MembreJury m) -> !m.estPresident())
                 .thenComparing(m -> nom(comptes.get(m.getUtilisateurId()))))

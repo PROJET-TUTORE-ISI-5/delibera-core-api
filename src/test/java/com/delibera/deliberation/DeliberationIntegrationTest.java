@@ -294,7 +294,7 @@ class DeliberationIntegrationTest {
   }
 
   @Test
-  void laPreDeliberationFigeLesReglesEtEnregistreLesSituations() throws Exception {
+  void laPreDeliberationSuitLesReglesActivesJusquALaSeanceQuiLesFige() throws Exception {
     Long id = lireId(creer(gestionnaire).andReturn().getResponse().getContentAsString());
 
     // Quand le consultant puis le gestionnaire lancent la pré-délibération
@@ -328,30 +328,52 @@ class DeliberationIntegrationTest {
         .andExpect(jsonPath("$[0].explication")
             .value("crédits annuels 4 < 7 ; seuil limite 4 ; règle ING1-TC version 1"));
 
-    // Quand la règle est archivée puis la pré-délibération relancée (T09)
+    // Quand une version 2 de la règle remplace la première après la pré-délibération
+    ContexteEcole.definir(ecole);
+    ReglePassage v2 = regle.nouvelleVersion(2);
     regle.archiver();
     em.flush();
+    v2.activer(LocalDateTime.of(2026, 12, 1, 8, 0));
+    persister(v2);
+    em.flush();
+
+    // Alors la séance ne s'ouvre pas sur des situations calculées avec l'ancienne version
+    SessionUtilisateur president = session(sansRole("president@dlb.test", "Paule"));
+    SessionUtilisateur membre = session(sansRole("membre@dlb.test", "Marc"));
+    SessionUtilisateur administrateur = session(avecRole("admin@dlb.test", "JURY_CONSTITUER"));
+    constituer(id, administrateur, idDe(president), idDe(membre)).andExpect(status().isOk());
+    mockMvc.perform(post("/api/v1/deliberations/" + id + "/seance").with(jeton(president)))
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("PRE_DELIBERATION_A_RELANCER"));
+
+    // Quand la pré-délibération est relancée : elle reprend la version active (décision 0041)
     lancer(id, gestionnaire)
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.situations").value(2))
-        .andExpect(jsonPath("$.figee").value(false));
+        .andExpect(jsonPath("$.figee").value(true));
     em.flush();
     em.clear();
+    mockMvc.perform(get("/api/v1/deliberations/" + id).with(jeton(consultant)))
+        .andExpect(jsonPath("$.regles[0].version").value(2))
+        .andExpect(jsonPath("$.versionsFigees").value(false));
 
-    // Alors la règle figée s'applique toujours, et chaque situation a une version 2
+    // Alors chaque situation a une version 2, et la séance s'ouvre en figeant les versions
     ContexteEcole.executerPour(ecole, () -> {
       assertThat(situations.enVigueur(id))
           .extracting(s -> s.getInscriptionAnnuelle().getEtudiant().getMatricule(),
               SituationAcademique::getNumeroVersion,
-              s -> s.getProposition().getRegle().getCode())
-          .containsExactlyInAnyOrder(tuple("ETU-0001", 2, "ING1-TC"),
-              tuple("ETU-0002", 2, "ING1-TC"));
+              s -> s.getProposition().getRegle().getVersion())
+          .containsExactlyInAnyOrder(tuple("ETU-0001", 2, 2), tuple("ETU-0002", 2, 2));
       assertThat(journal.findByEntiteAndEntiteIdAndActionStartingWithOrderByDateActionDescIdDesc(
-              "Deliberation", id, ""))
+              "Deliberation", id, "PRE_"))
           .extracting(JournalAudit::getAction)
-          .containsExactly("PRE_DELIBERATION", "PRE_DELIBERATION", "DELIBERATION_CREEE");
+          .containsExactly("PRE_DELIBERATION", "PRE_DELIBERATION");
       return null;
     });
+    mockMvc.perform(post("/api/v1/deliberations/" + id + "/seance").with(jeton(president)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.versionsFigees").value(true));
+    lancer(id, gestionnaire).andExpect(status().isUnprocessableEntity());
   }
 
   @Test
@@ -836,7 +858,7 @@ class DeliberationIntegrationTest {
     ContexteEcole.definir(ecole);
     LocalDateTime fin = anneeAnterieure.getDateFin().atTime(9, 0);
     Deliberation close = new Deliberation(anneeAnterieure, niveau);
-    close.figer(em.createQuery("select p from ParametreDeliberation p",
+    close.retenirVersions(em.createQuery("select p from ParametreDeliberation p",
         ParametreDeliberation.class).getSingleResult(), List.of(regle));
     close.marquerPreDeliberee(fin.minusDays(2));
     String suffixe = anneeAnterieure.getCode() + "." + niveau.getCode();

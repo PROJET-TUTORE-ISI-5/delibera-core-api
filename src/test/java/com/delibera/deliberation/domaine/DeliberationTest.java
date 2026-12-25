@@ -54,18 +54,53 @@ class DeliberationTest {
   }
 
   @Test
-  void lesVersionsNeSontFigeesQuAuPremierLancement() {
+  void chaqueLancementReprendLesVersionsActivesJusquALaSeance() throws Exception {
     Deliberation d = new Deliberation(annee, ing1);
-    ReglePassage v1 = regle("ING1-PASSAGE");
+    ReglePassage v1 = avecId(regle("ING1-PASSAGE"), 1L);
+    ReglePassage v2 = avecId(regle("ING1-PASSAGE"), 2L);
+    avecId(parametres, 10L);
 
-    assertThat(d.figer(parametres, List.of(v1))).isTrue();
+    assertThat(d.retenirVersions(parametres, List.of(v1))).isTrue();
     d.marquerPreDeliberee(MAINTENANT);
-    assertThat(d.figer(parametres, List.of(regle("AUTRE")))).isFalse();
+    assertThat(d.estFigee()).isFalse(); // décision 0041
+    assertThat(d.retenirVersions(parametres, List.of(v1))).isFalse();
+    assertThat(d.retenirVersions(parametres, List.of(v2))).isTrue();
 
     assertThat(d.getStatut()).isEqualTo(StatutDeliberation.PRE_DELIBEREE);
     assertThat(d.getDatePreDeliberation()).isEqualTo(MAINTENANT);
-    assertThat(d.getRegles()).containsExactly(v1);
-    assertThat(d.regleApplicable(null, null)).contains(v1);
+    assertThat(d.getRegles()).containsExactly(v2);
+    assertThat(d.regleApplicable(null, null)).contains(v2);
+  }
+
+  @Test
+  void laSeanceExigeUnePreDeliberationAvecLesVersionsActives() throws Exception {
+    Deliberation d = new Deliberation(annee, ing1);
+    ReglePassage v1 = avecId(regle("ING1-PASSAGE"), 1L);
+    ReglePassage v2 = avecId(regle("ING1-PASSAGE"), 2L);
+    avecId(parametres, 10L);
+    d.retenirVersions(parametres, List.of(v1));
+
+    d.exigerVersionsAJour(parametres, List.of(v1));
+    assertThatThrownBy(() -> d.exigerVersionsAJour(parametres, List.of(v2)))
+        .extracting("code").isEqualTo(Deliberation.PRE_DELIBERATION_A_RELANCER);
+    // Jeu modifié sur place depuis le lancement : son verrou a changé
+    Field verrou = com.delibera.commun.entite.EntiteBase.class.getDeclaredField("verrou");
+    verrou.setAccessible(true);
+    verrou.set(parametres, 1);
+    assertThatThrownBy(() -> d.exigerVersionsAJour(parametres, List.of(v1)))
+        .extracting("code").isEqualTo(Deliberation.PRE_DELIBERATION_A_RELANCER);
+  }
+
+  @Test
+  void lesVersionsSontFigeesDesLOuvertureDeLaSeance() throws Exception {
+    Deliberation d = avecStatut(StatutDeliberation.EN_SEANCE);
+    Field champ = Deliberation.class.getDeclaredField("parametres");
+    champ.setAccessible(true);
+    champ.set(d, parametres);
+
+    assertThat(d.estFigee()).isTrue();
+    assertThatThrownBy(() -> d.retenirVersions(parametres, List.of()))
+        .extracting("code").isEqualTo(Deliberation.TRANSITION_INTERDITE);
   }
 
   @Test
@@ -126,7 +161,7 @@ class DeliberationTest {
     Deliberation d = new Deliberation(annee, ing1);
     assertThatThrownBy(() -> d.ouvrirSeance(MAINTENANT))
         .hasFieldOrPropertyWithValue("code", Deliberation.TRANSITION_INTERDITE);
-    d.figer(parametres, List.of(regle("ING1-PASSAGE")));
+    d.retenirVersions(parametres, List.of(regle("ING1-PASSAGE")));
     d.marquerPreDeliberee(MAINTENANT);
     assertThatThrownBy(() -> d.ouvrirSeance(MAINTENANT))
         .hasFieldOrPropertyWithValue("code", Deliberation.JURY_INVALIDE);
@@ -146,7 +181,7 @@ class DeliberationTest {
   @Test
   void laClotureSuitLaSeanceEtLaPublicationSuitLaCloture() throws Exception {
     Deliberation d = new Deliberation(annee, ing1);
-    d.figer(parametres, List.of(regle("ING1-PASSAGE")));
+    d.retenirVersions(parametres, List.of(regle("ING1-PASSAGE")));
     d.marquerPreDeliberee(MAINTENANT);
     d.constituerJury(1L, List.of(2L), JOUR);
     assertThatThrownBy(() -> d.cloturer(MAINTENANT))
@@ -171,7 +206,7 @@ class DeliberationTest {
   @Test
   void seuleUneDeliberationClotureeEtPublieeSeRouvre() throws Exception {
     Deliberation d = new Deliberation(annee, ing1);
-    d.figer(parametres, List.of(regle("ING1-PASSAGE")));
+    d.retenirVersions(parametres, List.of(regle("ING1-PASSAGE")));
     d.marquerPreDeliberee(MAINTENANT);
     d.constituerJury(1L, List.of(2L), JOUR);
     d.ouvrirSeance(MAINTENANT);
@@ -197,6 +232,13 @@ class DeliberationTest {
     return new ReglePassage(code, "Passage", ing1, null, null, LocalDate.of(2026, 10, 1),
         OperateurLogique.ET, List.of(new ConditionRegle(1, VariableRegle.CREDITS_ANNUELS,
             OperateurComparaison.SUP_EGAL, BigDecimal.valueOf(60), false, null, null, null)));
+  }
+
+  private static <T> T avecId(T entite, Long id) throws Exception {
+    Field champ = com.delibera.commun.entite.EntiteBase.class.getDeclaredField("id");
+    champ.setAccessible(true);
+    champ.set(entite, id);
+    return entite;
   }
 
   /** Les transitions vers la séance et la clôture viennent avec les lots suivants. */

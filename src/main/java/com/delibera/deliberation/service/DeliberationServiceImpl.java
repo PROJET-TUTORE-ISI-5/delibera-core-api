@@ -168,6 +168,13 @@ class DeliberationServiceImpl implements DeliberationService {
       d.acces().verifier(PREDELIB_LANCER, cible);
     }
     StatutDeliberation avant = deliberation.getStatut();
+    if (deliberation.getStatut() == StatutDeliberation.PRE_DELIBEREE) {
+      // Gel des versions à l'ouverture de la séance (décision 0041)
+      Long niveauId = deliberation.getNiveau().getId();
+      deliberation.exigerVersionsAJour(
+          d.resolution().parametresApplicables(deliberation.getAnnee().getId(), niveauId),
+          d.resolution().reglesActives(niveauId));
+    }
     deliberation.ouvrirSeance(LocalDateTime.now(horloge));
     d.audit().journaliser("SEANCE_OUVERTE", "Deliberation", deliberationId, deliberationId,
         "Séance de " + deliberation.getNiveau().getCode() + " "
@@ -185,7 +192,7 @@ class DeliberationServiceImpl implements DeliberationService {
     d.acces().verifier(PREDELIB_LANCER, cible(niveau, deliberationId));
     deliberation.exigerLancable();
     Long anneeId = deliberation.getAnnee().getId();
-    boolean figee = deliberation.figer(
+    boolean figee = deliberation.retenirVersions(
         d.resolution().parametresApplicables(anneeId, niveau.getId()),
         d.resolution().reglesActives(niveau.getId()));
     Reglages reglages = deliberation.getParametres().getReglages();
