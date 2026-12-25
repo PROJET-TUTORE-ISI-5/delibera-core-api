@@ -87,7 +87,7 @@ stateDiagram-v2
   - Notes RAT arrivées après le lancement : nouveau lancement, qui crée une nouvelle version des situations.
 - **Postcondition** :
   - chaque étudiant a une situation et une proposition ;
-  - les versions des paramètres et des règles (seuils limites compris) sont **figées** sur la délibération ;
+  - les versions actives des paramètres et des règles (seuils limites compris) sont **retenues** sur la délibération ; elles ne sont **figées** qu'à l'ouverture de la séance, refusée si elles ont changé depuis le dernier lancement (décision 0041) ;
   - chaque situation garde la règle qui lui a été appliquée.
 
 ### CU17 – Constituer le jury
@@ -250,10 +250,9 @@ FONCTION lancerPreDeliberation(d : Deliberation)
   inscriptions <- inscriptions annuelles de d.annee pour d.niveau
   CHARGER EN MEMOIRE, par requetes groupees : maquettes, enseignements, notes actives
           (session normale et rattrapage), acquis anterieurs et dettes ouvertes   // evite une requete par etudiant
-  SI d.parametres = NUL ALORS                                            // premier lancement
-    d.parametres <- parametresApplicables(d.annee, d.niveau)                      // A2, version figee
-    d.regles <- regles actives partant de d.niveau, toutes portees       // versions figees, seuils limites compris
-  FIN SI
+  // a chaque lancement avant la seance (decision 0041)
+  d.parametres <- parametresApplicables(d.annee, d.niveau)                        // A2, version retenue
+  d.regles <- regles actives partant de d.niveau, toutes portees         // versions retenues, figees a la seance
   POUR CHAQUE ia DANS inscriptions FAIRE                                 // par lots de 50, en parallele
     r <- regleApplicable(ia, d)                                          // A2
     SI r = NUL ALORS signaler(ia, "aucune regle ne couvre l'etudiant") ; CONTINUER

@@ -35,4 +35,10 @@ public interface ReglePassageRepository extends JpaRepository<ReglePassage, Long
 
   @Query("select max(r.version) from ReglePassage r where r.code = :code")
   Integer versionMax(String code);
+
+  /** Délibérations qui ont figé cette version : séance ouverte ou au-delà (décision 0041). */
+  @Query(value = "select count(*) from deliberation_regle dr join deliberation d "
+      + "on d.id = dr.deliberation_id where dr.regle_passage_id = :regleId "
+      + "and d.statut not in ('EN_PREPARATION', 'PRE_DELIBEREE')", nativeQuery = true)
+  int deliberationsFigees(Long regleId);
 }

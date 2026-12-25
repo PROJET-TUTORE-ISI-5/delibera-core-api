@@ -13,8 +13,9 @@ public record RapportPreDeliberation(
     @Schema(description = "Dossiers incomplets (notes manquantes)") int incompletes,
     @Schema(description = "Étudiants qu'aucune règle figée ne couvre : dossiers bloqués, sans "
         + "situation") List<EtudiantSansRegle> sansRegle,
-    @Schema(description = "Paramètres et règles figés par ce lancement (le premier)")
-        boolean figee,
+    @Schema(description = "Ce lancement retient de nouvelles versions des paramètres ou des "
+        + "règles (premier lancement, ou versions changées depuis) ; elles ne sont figées qu'à "
+        + "l'ouverture de la séance (décision 0041)") boolean figee,
     @Schema(description = "Reprises (motif DETTE) rattachées à leur dette par ce lancement")
         int reprisesRattachees,
     @Schema(description = "Reprises sans dette connue (dette d'avant Delibera, ou délibération "

@@ -42,12 +42,6 @@ class RegleServiceImpl implements RegleService {
   static final String CODE_REGLE_DEJA_UTILISE = "CODE_REGLE_DEJA_UTILISE";
   static final String BROUILLON_EXISTANT = "BROUILLON_EXISTANT";
 
-  /**
-   * Délibérations qui ont figé une version. M7 n'existe pas encore : aucune délibération ne fige
-   * de règle, et une version active ne se modifie de toute façon pas (T09).
-   */
-  private static final int DELIBERATIONS = 0;
-
   private final ReglePassageRepository regles;
   private final ReferentielService referentiel;
   private final ControleAccesService acces;
@@ -71,7 +65,7 @@ class RegleServiceImpl implements RegleService {
 
   @Override
   public Page<ReglePassageVue> lister(Pageable page) {
-    return regles.findAll(page).map(RegleServiceImpl::vue);
+    return regles.findAll(page).map(this::vue);
   }
 
   @Override
@@ -85,7 +79,7 @@ class RegleServiceImpl implements RegleService {
     if (versions.isEmpty()) {
       throw new RessourceIntrouvableException("Règle de passage", code);
     }
-    return versions.stream().map(RegleServiceImpl::vue).toList();
+    return versions.stream().map(this::vue).toList();
   }
 
   @Override
@@ -207,8 +201,10 @@ class RegleServiceImpl implements RegleService {
         .orElseThrow(() -> new RessourceIntrouvableException("Règle de passage", regleId));
   }
 
-  private static ReglePassageVue vue(ReglePassage regle) {
-    return ReglePassageVue.de(regle, DELIBERATIONS);
+  /** Avec les délibérations qui ont figé la version (décision 0041). */
+  private ReglePassageVue vue(ReglePassage regle) {
+    return ReglePassageVue.de(regle,
+        regle.getId() == null ? 0 : regles.deliberationsFigees(regle.getId()));
   }
 
   private static String normaliser(String code) {
