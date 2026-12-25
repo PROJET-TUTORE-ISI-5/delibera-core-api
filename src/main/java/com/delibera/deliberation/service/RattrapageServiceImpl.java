@@ -154,7 +154,7 @@ class RattrapageServiceImpl implements RattrapageService {
             inscriptions.acquis(inscrites.values().stream()
                 .map(ia -> ia.getEtudiant().getId()).toList()))
         .stream().collect(Collectors.groupingBy(a -> a.getEtudiant().getId()));
-    Reglages reglages = deliberation.estFigee()
+    Reglages reglages = deliberation.aDesVersions()
         ? deliberation.getParametres().getReglages() : null;
 
     List<Ligne> lignes = new ArrayList<>();

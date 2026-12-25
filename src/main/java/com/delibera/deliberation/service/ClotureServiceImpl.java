@@ -145,7 +145,7 @@ class ClotureServiceImpl implements ClotureService {
   public DonneesPV donneesPV(Long deliberationId) {
     Deliberation deliberation = charger(deliberationId);
     d.acces().verifier("PV_GENERER", cible(deliberation));
-    if (!deliberation.estFigee()) {
+    if (!deliberation.aDesVersions()) {
       throw new RegleMetierException(Deliberation.TRANSITION_INTERDITE, "Le PV se prépare "
           + "après la pré-délibération.");
     }
@@ -155,7 +155,7 @@ class ClotureServiceImpl implements ClotureService {
   @Override
   public List<ResultatsDeliberation> resultats(Long anneeId, Long niveauId) {
     List<Deliberation> figees = d.deliberations().filtrer(anneeId, niveauId, null).stream()
-        .filter(Deliberation::estFigee).toList();
+        .filter(Deliberation::aDesVersions).toList();
     Map<Long, String> presidents = new HashMap<>();
     List<Long> presidentIds = figees.stream().flatMap(x -> x.getJury().stream())
         .filter(MembreJury::estPresident).map(MembreJury::getUtilisateurId).distinct().toList();

@@ -19,6 +19,7 @@ import com.delibera.regles.service.VuesRegles.JeuParametresVue;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.function.ToIntFunction;
 import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -33,12 +34,6 @@ class ParametreServiceImpl implements ParametreService {
 
   static final String PORTEE_DEJA_COUVERTE = "PORTEE_DEJA_COUVERTE";
   static final String BROUILLON_EXISTANT = "BROUILLON_EXISTANT";
-
-  /**
-   * Délibérations qui ont figé un jeu. M7 n'existe pas encore : aucun jeu n'est figé, et un jeu
-   * actif se modifie donc sur place.
-   */
-  private static final int DELIBERATIONS = 0;
 
   private final ParametreDeliberationRepository jeux;
   private final ReferentielService referentiel;
@@ -96,7 +91,7 @@ class ParametreServiceImpl implements ParametreService {
     ParametreDeliberation jeu = charger(jeuId);
     Contexte contexte = contexte();
     JeuParametresVue avant = contexte.vue(jeu);
-    jeu.modifier(donnees.reglages(), DELIBERATIONS > 0);
+    jeu.modifier(donnees.reglages(), jeux.deliberationsFigees(jeuId) > 0);
     JeuParametresVue apres = contexte.vue(jeu);
     if (!apres.equals(avant)) {
       journal.parametres(PARAMETRES_MODIFIES, jeuId, avant, apres);
@@ -158,14 +153,16 @@ class ParametreServiceImpl implements ParametreService {
   }
 
   private Contexte contexte() {
-    return new Contexte(jeux.findByStatut(StatutVersion.ACTIVE), referentiel.niveaux());
+    return new Contexte(jeux.findByStatut(StatutVersion.ACTIVE), referentiel.niveaux(),
+        jeux::deliberationsFigees);
   }
 
   /**
    * Jeux actifs et niveaux de l'école, lus une fois par requête, pour calculer les niveaux que
    * chaque jeu actif couvre réellement (A2).
    */
-  private record Contexte(List<ParametreDeliberation> actifs, List<Niveau> niveaux) {
+  private record Contexte(List<ParametreDeliberation> actifs, List<Niveau> niveaux,
+      ToIntFunction<Long> figees) {
 
     JeuParametresVue vue(ParametreDeliberation jeu) {
       List<Niveau> appliques = jeu.getStatut() != StatutVersion.ACTIVE ? List.of()
@@ -173,7 +170,10 @@ class ParametreServiceImpl implements ParametreService {
                   .filter(a -> a.getAnnee().getId().equals(jeu.getAnnee().getId())).toList(), n)
               .filter(j -> j.getId().equals(jeu.getId())).isPresent())
           .toList();
-      return JeuParametresVue.de(jeu, appliques, DELIBERATIONS, DELIBERATIONS > 0);
+      // Délibérations en séance ou au-delà : un jeu qu'elles ont figé ne se modifie plus sur
+      // place (décision 0041)
+      int deliberations = jeu.getId() == null ? 0 : figees.applyAsInt(jeu.getId());
+      return JeuParametresVue.de(jeu, appliques, deliberations, deliberations > 0);
     }
   }
 }

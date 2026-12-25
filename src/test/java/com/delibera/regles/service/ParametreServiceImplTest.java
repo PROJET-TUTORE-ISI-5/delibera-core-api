@@ -119,6 +119,19 @@ class ParametreServiceImplTest {
   }
 
   @Test
+  void unJeuFigeParUneDeliberationEnSeanceNeSeModifiePlusSurPlace() {
+    ParametreDeliberation actif = actif(1L, PorteeParametres.ECOLE, null, null);
+    when(jeux.findById(1L)).thenReturn(Optional.of(actif));
+    when(jeux.findByStatut(StatutVersion.ACTIVE)).thenReturn(List.of(actif));
+    when(jeux.deliberationsFigees(1L)).thenReturn(1); // décision 0041
+
+    assertThat(service.lire(1L).modifiable()).isFalse();
+    assertThat(service.lire(1L).deliberations()).isEqualTo(1);
+    assertThatThrownBy(() -> service.modifier(1L, donnees(PorteeParametres.ECOLE, null, "12",
+        "6"))).extracting("code").isEqualTo(ParametreDeliberation.PARAMETRES_NON_MODIFIABLES);
+  }
+
+  @Test
   void unJeuActifNonFigeSeModifieSurPlace() {
     ParametreDeliberation actif = actif(1L, PorteeParametres.ECOLE, null, null);
     when(jeux.findById(1L)).thenReturn(Optional.of(actif));

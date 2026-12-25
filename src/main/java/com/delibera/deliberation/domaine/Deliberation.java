@@ -24,6 +24,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -44,6 +45,11 @@ public class Deliberation extends EntiteEcole {
   public static final String DELIBERATION_NON_MODIFIABLE = "DELIBERATION_NON_MODIFIABLE";
   public static final String TRANSITION_INTERDITE = "TRANSITION_INTERDITE";
   public static final String JURY_INVALIDE = "JURY_INVALIDE";
+  public static final String PRE_DELIBERATION_A_RELANCER = "PRE_DELIBERATION_A_RELANCER";
+
+  /** États où les versions suivent les paramètres et règles actifs (décision 0041). */
+  private static final Set<StatutDeliberation> NON_FIGEES = Set.of(
+      StatutDeliberation.EN_PREPARATION, StatutDeliberation.PRE_DELIBEREE);
 
   private static final Set<StatutDeliberation> MODIFIABLES = Set.of(
       StatutDeliberation.EN_PREPARATION, StatutDeliberation.PRE_DELIBEREE,
@@ -61,12 +67,19 @@ public class Deliberation extends EntiteEcole {
   @Column(nullable = false, length = 20)
   private StatutDeliberation statut;
 
-  /** Jeu de paramètres figé au premier lancement. */
+  /**
+   * Jeu de paramètres retenu au dernier lancement de la pré-délibération, figé à l'ouverture de
+   * la séance (décision 0041).
+   */
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "parametre_deliberation_id")
   private ParametreDeliberation parametres;
 
-  /** Règles figées au premier lancement, dans leur version. */
+  /** Verrou du jeu au dernier lancement : un jeu modifié sur place depuis se repère. */
+  @Column(name = "parametres_verrou")
+  private Integer parametresVerrou;
+
+  /** Règles retenues au dernier lancement, dans leur version, figées à l'ouverture de la séance. */
   @ManyToMany(fetch = FetchType.LAZY)
   @JoinTable(name = "deliberation_regle",
       joinColumns = @JoinColumn(name = "deliberation_id"),
@@ -109,23 +122,60 @@ public class Deliberation extends EntiteEcole {
     return MODIFIABLES.contains(statut);
   }
 
-  /** Les paramètres et les règles sont figés (premier lancement passé). */
-  public boolean estFigee() {
+  /** Une pré-délibération a été lancée : paramètres et règles sont retenus. */
+  public boolean aDesVersions() {
     return parametres != null;
   }
 
   /**
-   * Fige les paramètres et les règles au premier lancement ; sans effet ensuite (T09).
-   *
-   * @return vrai si la délibération vient d'être figée
+   * Les paramètres et les règles sont figés : la séance est ouverte, ou la délibération est allée
+   * au-delà (décision 0041). Avant, chaque lancement reprend les versions actives.
    */
-  public boolean figer(ParametreDeliberation parametres, List<ReglePassage> regles) {
-    if (estFigee()) {
+  public boolean estFigee() {
+    return aDesVersions() && !NON_FIGEES.contains(statut);
+  }
+
+  /**
+   * Retient les paramètres et règles actifs, à chaque lancement de la pré-délibération tant que la
+   * séance n'est pas ouverte (décision 0041).
+   *
+   * @return vrai si les versions retenues changent (premier lancement, ou nouvelles versions)
+   * @throws RegleMetierException comme {@link #exigerLancable()}
+   */
+  public boolean retenirVersions(ParametreDeliberation parametres, List<ReglePassage> regles) {
+    exigerLancable();
+    Objects.requireNonNull(parametres, "parametres");
+    boolean change = !memesVersions(parametres, regles);
+    this.parametres = parametres;
+    this.parametresVerrou = parametres.getVerrou();
+    this.regles = new ArrayList<>(regles);
+    return change;
+  }
+
+  /**
+   * Avant d'ouvrir la séance : les situations ont été calculées avec les paramètres et règles
+   * actifs, sans modification depuis (décision 0041).
+   *
+   * @throws RegleMetierException {@code PRE_DELIBERATION_A_RELANCER} sinon
+   */
+  public void exigerVersionsAJour(ParametreDeliberation actifs, List<ReglePassage> actives) {
+    if (!memesVersions(actifs, actives)) {
+      throw new RegleMetierException(PRE_DELIBERATION_A_RELANCER, "Les paramètres ou les "
+          + "règles de passage ont changé depuis la pré-délibération : relancez-la avant "
+          + "d'ouvrir la séance.");
+    }
+  }
+
+  private boolean memesVersions(ParametreDeliberation p, List<ReglePassage> r) {
+    if (parametres == null || p == null || !Objects.equals(parametres.getId(), p.getId())
+        || !Objects.equals(parametresVerrou, p.getVerrou())) {
       return false;
     }
-    this.parametres = Objects.requireNonNull(parametres, "parametres");
-    this.regles = new ArrayList<>(regles);
-    return true;
+    Set<Long> retenues = new HashSet<>();
+    regles.forEach(x -> retenues.add(x.getId()));
+    Set<Long> actives = new HashSet<>();
+    r.forEach(x -> actives.add(x.getId()));
+    return retenues.equals(actives);
   }
 
   /**
