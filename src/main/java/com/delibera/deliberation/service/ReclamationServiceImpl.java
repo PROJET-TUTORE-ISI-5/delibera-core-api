@@ -108,6 +108,7 @@ class ReclamationServiceImpl implements ReclamationService {
     d.audit().journaliser("RECLAMATION_ENREGISTREE", "Reclamation", r.getId(),
         deliberation.getId(), r.getNumero() + " : " + etudiant(r) + " (" + r.getStatut() + ")",
         r.getMotif(), null, apres);
+    d.designations().reclamationEnregistree(r);
     return vue(r);
   }
 
@@ -126,6 +127,7 @@ class ReclamationServiceImpl implements ReclamationService {
     d.audit().journaliser("REOUVERTURE_DEMANDEE", "Reclamation", r.getId(),
         deliberation.getId(), r.getNumero() + " : réouverture demandée", r.getMotifDemande(),
         Map.of("statut", avant), Map.of("statut", r.getStatut()));
+    d.designations().reouvertureDemandee(r);
     return vue(r);
   }
 
@@ -145,6 +147,7 @@ class ReclamationServiceImpl implements ReclamationService {
         deliberation.getId(), "Réouverture autorisée (réclamation " + r.getNumero() + ")",
         r.getMotifReouverture(), Map.of("statut", avant),
         Map.of("statut", deliberation.getStatut(), "reclamation", r.getNumero()));
+    d.designations().reouvertureAutorisee(r);
     return vue(r);
   }
 
@@ -158,6 +161,7 @@ class ReclamationServiceImpl implements ReclamationService {
     d.audit().journaliser("RECLAMATION_CLOTUREE", "Reclamation", r.getId(),
         r.getDeliberation().getId(), r.getNumero() + " : " + r.getStatut(), r.getIssue(),
         Map.of("statut", avant), Map.of("statut", r.getStatut()));
+    d.designations().reclamationCloturee(r);
     return vue(r);
   }
 

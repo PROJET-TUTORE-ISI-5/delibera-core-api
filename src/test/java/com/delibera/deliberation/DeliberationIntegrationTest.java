@@ -391,6 +391,28 @@ class DeliberationIntegrationTest {
           .containsExactlyInAnyOrder("president@dlb.test", "membre@dlb.test");
       return null;
     });
+    // et par la cloche (décision 0039) : chacun ne voit que sa notification
+    mockMvc.perform(get("/api/v1/notifications/non-lues").with(jeton(president)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.nombre").value(1));
+    mockMvc.perform(get("/api/v1/notifications").with(jeton(president)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(1))
+        .andExpect(jsonPath("$.content[0].type").value("JURY_DESIGNATION"))
+        .andExpect(jsonPath("$.content[0].message")
+            .value("Vous présidez le jury de ING1 2026-2027."))
+        .andExpect(jsonPath("$.content[0].deliberationId").value(id.intValue()))
+        .andExpect(jsonPath("$.content[0].lue").value(false));
+    mockMvc.perform(get("/api/v1/notifications").with(jeton(membre)))
+        .andExpect(jsonPath("$.content[0].message")
+            .value("Vous êtes membre du jury de ING1 2026-2027."));
+    mockMvc.perform(get("/api/v1/notifications").with(jeton(administrateur)))
+        .andExpect(jsonPath("$.totalElements").value(0));
+    mockMvc.perform(post("/api/v1/notifications/lues").with(jeton(president)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.nombre").value(1));
+    mockMvc.perform(get("/api/v1/notifications/non-lues").with(jeton(president)))
+        .andExpect(jsonPath("$.nombre").value(0));
     // Le membre voit sa délibération, et seulement elle
     mockMvc.perform(get("/api/v1/deliberations").with(jeton(membre)))
         .andExpect(status().isOk())
@@ -715,6 +737,10 @@ class DeliberationIntegrationTest {
     publier(seance.id(), scolarite)
         .andExpect(status().isUnprocessableEntity())
         .andExpect(jsonPath("$.code").value("TRANSITION_INTERDITE"));
+    // Le jury est prévenu de la publication par la cloche (décision 0039)
+    mockMvc.perform(get("/api/v1/notifications").with(jeton(seance.membre())))
+        .andExpect(jsonPath("$.content[0].type").value("RESULTATS_PUBLIES"))
+        .andExpect(jsonPath("$.content[0].deliberationId").value(seance.id().intValue()));
   }
 
   @Test

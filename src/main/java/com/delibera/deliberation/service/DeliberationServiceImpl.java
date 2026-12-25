@@ -172,6 +172,7 @@ class DeliberationServiceImpl implements DeliberationService {
         "Séance de " + deliberation.getNiveau().getCode() + " "
             + deliberation.getAnnee().getCode() + " ouverte",
         null, Map.of("statut", avant), Map.of("statut", deliberation.getStatut()));
+    d.designations().seanceOuverte(deliberation);
     return vue(deliberation, true);
   }
 

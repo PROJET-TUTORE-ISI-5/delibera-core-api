@@ -1,7 +1,7 @@
 # M10 – Notifications
 
 ## Rôle
-Seul module qui envoie des messages vers l'extérieur : les courriels, par SMTP. L'envoi passe par une file en base, avec de nouvelles tentatives en cas d'échec (décision 0005).
+Seul module qui envoie des messages vers l'extérieur : les courriels, par SMTP. L'envoi passe par une file en base, avec de nouvelles tentatives en cas d'échec (décision 0005). Il tient aussi les notifications de la cloche du web et du mobile (décision 0039).
 
 Spécification : [`SPEC.md`](SPEC.md). Décision : `docs/decisions/0005-socle-audit-et-notifications.md`.
 
@@ -10,9 +10,19 @@ Spécification : [`SPEC.md`](SPEC.md). Décision : `docs/decisions/0005-socle-au
 | --- | --- | --- | --- |
 | File d'envoi, nouvelles tentatives, courriels d'activation, de réinitialisation et de compte verrouillé | CU12, CU15, CU18, CU00 | Terminée (sans test d'intégration) | feature/notification-envoi |
 | Courriel de désignation dans un jury | CU17 | Terminée (`DESIGNATION_JURY`, décision 0020) | feature/deliberation-jury |
+| Notifications de la cloche : jury, réclamations, résultats publiés ; purge à 15 jours | CU14, CU17 | Terminée (décision 0039) | feature/notifications-cloche |
 
 ## Routes de l'API
-Aucune : le module est appelé par les autres modules.
+Cloche de l'utilisateur connecté (décision 0039), sans permission : chacun ne lit que les siennes.
+
+| Méthode | Route | Rôle |
+| --- | --- | --- |
+| GET | `/api/v1/notifications?page=0&size=20` | Page de notifications, les plus récentes d'abord (50 au plus) |
+| GET | `/api/v1/notifications/non-lues` | `{"nombre": 3}` pour la pastille |
+| POST | `/api/v1/notifications/{id}/lue` | Marque une notification comme lue |
+| POST | `/api/v1/notifications/lues` | Marque toutes les notifications comme lues, `{"nombre": 3}` |
+
+`ClocheService.notifier(destinataireId, type, titre, message, deliberationId)` crée une notification dans la transaction de l'appelant ; sans effet si le destinataire est nul ou est l'utilisateur connecté. Les événements et leurs destinataires sont dans la décision 0039 ; `DesignationsJury` (M7) et `DocumentServiceImpl` (M8) l'appellent.
 
 ## Interface de service
 `NotificationService.envoyer(DemandeCourriel demande)` : met le courriel en file **dans la transaction de l'appelant** (`REQUIRED`) et rend la main. Si la transaction est annulée, le courriel ne part pas.
