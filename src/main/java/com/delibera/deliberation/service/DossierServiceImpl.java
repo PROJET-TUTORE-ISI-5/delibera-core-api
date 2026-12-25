@@ -135,8 +135,8 @@ class DossierServiceImpl implements DossierService {
         ia.getFiliere() == null ? null : ia.getFiliere().getLibelle(),
         ia.getSpecialite() == null ? null : ia.getSpecialite().getLibelle(),
         s.getNumeroVersion(), s.isEnVigueur(), s.getDateCalcul(), s.getCreditsAnnuels(),
-        s.getCreditsCumules(), s.getDetteTotale(), s.getMoyenne(), p.getEtatPropose(),
-        decision.map(DecisionJury::getEtat).orElse(p.getEtatPropose()),
+        s.getCreditsCumules(), s.getCreditsReputes(), s.getDetteTotale(), s.getMoyenne(),
+        p.getEtatPropose(), decision.map(DecisionJury::getEtat).orElse(p.getEtatPropose()),
         decision.map(x -> new DonneesReleve.Decision(x.getEtat(), x.getDateDecision(),
             x.getUesExigees().stream().map(m -> m.getUe().getCodeUE()).toList()))
             .orElse(null),

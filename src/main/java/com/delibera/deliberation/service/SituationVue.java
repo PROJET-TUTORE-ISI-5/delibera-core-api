@@ -19,6 +19,8 @@ public record SituationVue(
     @Schema(description = "Version de la situation (1, 2…)") int version,
     int creditsAnnuels,
     int creditsCumules,
+    @Schema(description = "Part des crédits cumulés réputée acquise, sans acquis enregistré "
+        + "(décision 0040)", example = "0") int creditsReputes,
     int detteTotale,
     BigDecimal moyenne,
     @Schema(description = "Des notes manquent") boolean incomplete,
@@ -40,7 +42,7 @@ public record SituationVue(
     return new SituationVue(s.getId(), p.getId(), ia.getId(), ia.getEtudiant().getMatricule(),
         ia.getEtudiant().getNom(), ia.getEtudiant().getPrenom(),
         ia.getFiliere() == null ? null : ia.getFiliere().getCode(), s.getNumeroVersion(),
-        s.getCreditsAnnuels(), s.getCreditsCumules(), s.getDetteTotale(), s.getMoyenne(),
+        s.getCreditsAnnuels(), s.getCreditsCumules(), s.getCreditsReputes(), s.getDetteTotale(), s.getMoyenne(),
         s.estIncomplete(), p.getEtatPropose(), p.getExplication(), p.getRegle().getCode(),
         p.getRegle().getVersion(), decide, decide == null ? p.getEtatPropose() : decide,
         s.getVerrou());

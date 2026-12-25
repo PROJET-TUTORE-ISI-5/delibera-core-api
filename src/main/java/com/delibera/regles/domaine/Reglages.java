@@ -11,13 +11,25 @@ import java.util.Objects;
  * @param noteEliminatoire appliquée à chaque EC ; inférieure à la note de validation
  * @param delaiReclamationJours délai après la publication des résultats
  * @param historiqueAnnees profondeur des acquis importés
+ * @param presumerCreditsAnterieurs crédits réputés acquis ajoutés au cumul : niveaux d'avant
+ *     l'année précédente, et EC non repris d'un redoublant (décision 0040)
  */
 public record Reglages(int creditsAnnee, BigDecimal noteValidation, BigDecimal noteEliminatoire,
     boolean capitalisationEC, ModeRattrapage modeRattrapage, ModeMoyenne modeMoyenne,
     CombinaisonCC combinaisonCC, TraitementAbsence traitementAbsence, int delaiReclamationJours,
-    int historiqueAnnees) {
+    int historiqueAnnees, boolean presumerCreditsAnterieurs) {
 
   public static final String NOTE_ELIMINATOIRE_INVALIDE = "NOTE_ELIMINATOIRE_INVALIDE";
+
+  /** Réglages sans présomption de crédits (décision 0040). */
+  public Reglages(int creditsAnnee, BigDecimal noteValidation, BigDecimal noteEliminatoire,
+      boolean capitalisationEC, ModeRattrapage modeRattrapage, ModeMoyenne modeMoyenne,
+      CombinaisonCC combinaisonCC, TraitementAbsence traitementAbsence,
+      int delaiReclamationJours, int historiqueAnnees) {
+    this(creditsAnnee, noteValidation, noteEliminatoire, capitalisationEC, modeRattrapage,
+        modeMoyenne, combinaisonCC, traitementAbsence, delaiReclamationJours, historiqueAnnees,
+        false);
+  }
 
   /** @throws RegleMetierException {@code NOTE_ELIMINATOIRE_INVALIDE} (CU13, étape 3) */
   public Reglages {

@@ -88,8 +88,10 @@ class CalculServiceImpl implements CalculService {
         dettes.add(ancienne.reporter());
       }
     }
+    // Crédits réputés acquis (décision 0040) : au cumul seulement, jamais aux crédits annuels
+    int reputes = dossier.reputes().total();
     return new SituationAcademique(ia, resultatsUE, dettes, creditsAnnuels,
-        creditsAcquisAnterieurs + nouveaux, moyenne(resultatsUE, ia));
+        creditsAcquisAnterieurs + nouveaux + reputes, reputes, moyenne(resultatsUE, ia));
   }
 
   @Override

@@ -220,6 +220,22 @@ class CalculServiceImplTest {
   }
 
   @Test
+  void lesCreditsReputesAcquisNeComptentQuAuCumul() {
+    InscriptionAnnuelle ia = inscription(ref.ing1);
+    InscriptionPedagogique ipAlgo = ip(ia, algo, MotifInscriptionEC.NORMAL);
+    InscriptionPedagogique ipProg = ip(ia, prog, MotifInscriptionEC.NORMAL);
+
+    SituationAcademique s = calcul.calculerSituation(new DossierEtudiant(ia,
+        List.of(ipAlgo, ipProg), List.of(note(ipAlgo, "CC", "14"), note(ipAlgo, "SN", "14"),
+            note(ipProg, "SN", "12")), List.of(), List.of(), Map.of(),
+        new CreditsReputes(120, 0)), reglages(), true);
+
+    assertThat(s.getCreditsAnnuels()).isEqualTo(7);
+    assertThat(s.getCreditsCumules()).isEqualTo(127);
+    assertThat(s.getCreditsReputes()).isEqualTo(120);
+  }
+
+  @Test
   void unEcDejaAcquisNEstCrediteQuUneFois() {
     InscriptionAnnuelle ia = inscription(ref.ing1);
     AcquisEC acquisAlgo = new AcquisEC(ia.getEtudiant(), ref.ecAlgo, ref.annee, 4,

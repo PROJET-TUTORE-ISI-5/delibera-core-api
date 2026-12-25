@@ -72,6 +72,10 @@ public class SituationAcademique extends EntiteEcole {
   @Column(name = "credits_cumules", nullable = false, updatable = false)
   private int creditsCumules;
 
+  /** Part des crédits cumulés réputée acquise, sans acquis enregistré (décision 0040). */
+  @Column(name = "credits_reputes", nullable = false, updatable = false)
+  private int creditsReputes;
+
   @Column(name = "dette_totale", nullable = false, updatable = false)
   private int detteTotale;
 
@@ -90,6 +94,18 @@ public class SituationAcademique extends EntiteEcole {
 
   public SituationAcademique(InscriptionAnnuelle inscriptionAnnuelle, List<ResultatUE> resultatsUE,
       List<Dette> dettes, int creditsAnnuels, int creditsCumules, BigDecimal moyenne) {
+    this(inscriptionAnnuelle, resultatsUE, dettes, creditsAnnuels, creditsCumules, 0, moyenne);
+  }
+
+  /**
+   * Situation calculée.
+   *
+   * @param creditsReputes part de {@code creditsCumules} réputée acquise (décision 0040)
+   */
+  public SituationAcademique(InscriptionAnnuelle inscriptionAnnuelle, List<ResultatUE> resultatsUE,
+      List<Dette> dettes, int creditsAnnuels, int creditsCumules, int creditsReputes,
+      BigDecimal moyenne) {
+    this.creditsReputes = creditsReputes;
     this.inscriptionAnnuelle = Objects.requireNonNull(inscriptionAnnuelle, "inscriptionAnnuelle");
     this.resultatsUE = new ArrayList<>(resultatsUE);
     this.resultatsUE.forEach(r -> r.rattacherA(this));
@@ -222,6 +238,11 @@ public class SituationAcademique extends EntiteEcole {
 
   public int getCreditsCumules() {
     return creditsCumules;
+  }
+
+  /** Part des crédits cumulés réputée acquise (décision 0040) ; 0 sans présomption. */
+  public int getCreditsReputes() {
+    return creditsReputes;
   }
 
   public BigDecimal getMoyenne() {

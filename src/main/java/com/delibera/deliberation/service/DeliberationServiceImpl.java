@@ -4,6 +4,7 @@ import com.delibera.audit.service.AuditService;
 import com.delibera.calcul.domaine.Dette;
 import com.delibera.calcul.domaine.EtatDecision;
 import com.delibera.calcul.domaine.SituationAcademique;
+import com.delibera.calcul.service.CreditsReputes;
 import com.delibera.calcul.service.DossierEtudiant;
 import com.delibera.calcul.service.SituationCalculee;
 import com.delibera.calcul.service.SituationService;
@@ -226,6 +227,9 @@ class DeliberationServiceImpl implements DeliberationService {
                 .toList()))
         .stream().collect(Collectors.groupingBy(a -> a.getEtudiant().getId()));
 
+    PresomptionCredits.Contexte presomption = d.calcul().presomption(deliberation, reglages);
+    int avecReputes = 0;
+
     Map<EtatDecision, Integer> parEtat = new EnumMap<>(EtatDecision.class);
     List<EtudiantSansRegle> sansRegle = new ArrayList<>();
     List<SituationCalculee> lot = new ArrayList<>();
@@ -239,11 +243,17 @@ class DeliberationServiceImpl implements DeliberationService {
             ia.getEtudiant().getNom(), ia.getEtudiant().getPrenom()));
         continue;
       }
-      DossierEtudiant dossier = new DossierEtudiant(ia,
-          pedagogiquesPar.getOrDefault(ia.getId(), List.of()),
-          notesPar.getOrDefault(ia.getId(), List.of()),
-          acquisPar.getOrDefault(ia.getEtudiant().getId(), List.of()),
-          dettesPar.getOrDefault(ia.getEtudiant().getId(), List.of()), Map.of());
+      List<InscriptionPedagogique> sesPedagogiques =
+          pedagogiquesPar.getOrDefault(ia.getId(), List.of());
+      List<AcquisEC> sesAcquis = acquisPar.getOrDefault(ia.getEtudiant().getId(), List.of());
+      CreditsReputes reputes = PresomptionCredits.calculer(presomption, ia, sesPedagogiques,
+          sesAcquis);
+      if (reputes.total() > 0) {
+        avecReputes++;
+      }
+      DossierEtudiant dossier = new DossierEtudiant(ia, sesPedagogiques,
+          notesPar.getOrDefault(ia.getId(), List.of()), sesAcquis,
+          dettesPar.getOrDefault(ia.getEtudiant().getId(), List.of()), Map.of(), reputes);
       SituationCalculee calculee = d.calcul().calculer(dossier, regle.get(), reglages);
       parEtat.merge(calculee.proposition().getEtatPropose(), 1, Integer::sum);
       if (calculee.situation().estIncomplete()) {
@@ -267,6 +277,7 @@ class DeliberationServiceImpl implements DeliberationService {
     apres.put("sansRegle", sansRegle.size());
     apres.put("reprisesRattachees", rattachees);
     apres.put("reprisesSansDette", sansDette.size());
+    apres.put("creditsReputes", avecReputes);
     apres.put("parametresVersion", deliberation.getParametres().getVersion());
     apres.put("regles", deliberation.getRegles().stream()
         .map(r -> r.getCode() + " v" + r.getVersion()).toList());
