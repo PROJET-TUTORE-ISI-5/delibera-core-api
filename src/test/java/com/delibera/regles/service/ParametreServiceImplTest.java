@@ -172,13 +172,14 @@ class ParametreServiceImplTest {
     when(jeux.findByAnneeId(2L)).thenReturn(List.of(v1));
     DonneesReglages reglages = new DonneesReglages(60, BigDecimal.TEN, new BigDecimal("6"), true,
         ModeRattrapage.REMPLACE_SN, ModeMoyenne.ARITHMETIQUE, CombinaisonCC.MEILLEURE_NOTE,
-        TraitementAbsence.NON_EVALUE, 5, 2, true);
+        TraitementAbsence.NON_EVALUE, 5, 2, true, true);
 
     JeuParametresVue vue = service.nouvelleVersion(1L, reglages);
 
     assertThat(vue.version()).isEqualTo(2);
     assertThat(vue.modeMoyenne()).isEqualTo(ModeMoyenne.ARITHMETIQUE);
     assertThat(vue.presumerCreditsAnterieurs()).isTrue();
+    assertThat(vue.presumerTroncCommun()).isTrue();
     assertThat(v1.getModeMoyenne()).isEqualTo(ModeMoyenne.PONDEREE_PAR_CREDITS);
 
     ParametreDeliberation brouillon = avecId(v1.nouvelleVersion(2, reglages("10", "6")), 2L);
@@ -219,6 +220,6 @@ class ParametreServiceImplTest {
       String noteValidation, String noteEliminatoire) {
     return new DonneesParametres(2L, portee, cycleId, null, 60, new BigDecimal(noteValidation),
         new BigDecimal(noteEliminatoire), true, ModeRattrapage.REMPLACE_SN,
-        ModeMoyenne.PONDEREE_PAR_CREDITS, CombinaisonCC.MOYENNE, TraitementAbsence.ZERO, 7, 3, null);
+        ModeMoyenne.PONDEREE_PAR_CREDITS, CombinaisonCC.MOYENNE, TraitementAbsence.ZERO, 7, 3, null, null);
   }
 }

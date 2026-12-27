@@ -96,6 +96,10 @@ public class ParametreDeliberation extends EntiteEcole {
   @Column(name = "presumer_credits_anterieurs", nullable = false)
   private boolean presumerCreditsAnterieurs;
 
+  /** Niveaux précédents réputés acquis à l'entrée d'une filière (décision 0042). */
+  @Column(name = "presumer_tronc_commun", nullable = false)
+  private boolean presumerTroncCommun;
+
   /** Réservé à JPA. */
   protected ParametreDeliberation() {}
 
@@ -224,7 +228,7 @@ public class ParametreDeliberation extends EntiteEcole {
   public Reglages getReglages() {
     return new Reglages(creditsAnnee, noteValidation, noteEliminatoire, capitalisationEC,
         modeRattrapage, modeMoyenne, combinaisonCC, traitementAbsence, delaiReclamationJours,
-        historiqueAnnees, presumerCreditsAnterieurs);
+        historiqueAnnees, presumerCreditsAnterieurs, presumerTroncCommun);
   }
 
   private void appliquer(Reglages r) {
@@ -240,6 +244,11 @@ public class ParametreDeliberation extends EntiteEcole {
     this.delaiReclamationJours = r.delaiReclamationJours();
     this.historiqueAnnees = r.historiqueAnnees();
     this.presumerCreditsAnterieurs = r.presumerCreditsAnterieurs();
+    this.presumerTroncCommun = r.presumerTroncCommun();
+  }
+
+  public boolean isPresumerTroncCommun() {
+    return presumerTroncCommun;
   }
 
   public boolean isPresumerCreditsAnterieurs() {

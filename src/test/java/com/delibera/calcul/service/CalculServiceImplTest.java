@@ -228,7 +228,7 @@ class CalculServiceImplTest {
     SituationAcademique s = calcul.calculerSituation(new DossierEtudiant(ia,
         List.of(ipAlgo, ipProg), List.of(note(ipAlgo, "CC", "14"), note(ipAlgo, "SN", "14"),
             note(ipProg, "SN", "12")), List.of(), List.of(), Map.of(),
-        new CreditsReputes(120, 0)), reglages(), true);
+        new CreditsReputes(60, 60, 0)), reglages(), true);
 
     assertThat(s.getCreditsAnnuels()).isEqualTo(7);
     assertThat(s.getCreditsCumules()).isEqualTo(127);

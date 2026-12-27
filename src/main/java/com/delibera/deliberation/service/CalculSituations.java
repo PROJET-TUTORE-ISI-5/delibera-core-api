@@ -78,12 +78,13 @@ class CalculSituations {
     List<AcquisEC> acquis = anterieurs(deliberation, inscriptions.acquis(List.of(etudiant)));
     PresomptionCredits.Contexte contexte = presomption.contexte(deliberation,
         deliberation.getParametres() == null ? null : deliberation.getParametres().getReglages());
+    List<Dette> dettes = dettesAnterieures(deliberation, List.of(etudiant))
+        .getOrDefault(etudiant, List.of());
     return new DossierEtudiant(ia, pedagogiques,
         inscriptions.notesActives(pedagogiques.stream().map(InscriptionPedagogique::getId)
             .toList()),
-        acquis,
-        dettesAnterieures(deliberation, List.of(etudiant)).getOrDefault(etudiant, List.of()),
-        relevees, PresomptionCredits.calculer(contexte, ia, pedagogiques, acquis));
+        acquis, dettes, relevees,
+        PresomptionCredits.calculer(contexte, ia, pedagogiques, acquis, dettes));
   }
 
   /** Contexte de la présomption de crédits pour toute une délibération (décision 0040). */

@@ -149,7 +149,10 @@ public final class VuesRegles {
       @Schema(example = "3") int historiqueAnnees,
       @Schema(description = "Crédits réputés acquis ajoutés au cumul : niveaux d'avant l'année "
           + "précédente et EC non repris d'un redoublant (décision 0040)", example = "false")
-          boolean presumerCreditsAnterieurs) {
+          boolean presumerCreditsAnterieurs,
+      @Schema(description = "Au premier niveau de sa filière, tous les niveaux précédents du "
+          + "cycle sont réputés acquis (décision 0042)", example = "false")
+          boolean presumerTroncCommun) {
 
     static JeuParametresVue de(ParametreDeliberation j, List<Niveau> appliques, int deliberations,
         boolean figee) {
@@ -160,7 +163,7 @@ public final class VuesRegles {
           j.getNoteValidation(), j.getNoteEliminatoire(), j.isCapitalisationEC(),
           j.getModeRattrapage(), j.getModeMoyenne(), j.getCombinaisonCC(),
           j.getTraitementAbsence(), j.getDelaiReclamationJours(), j.getHistoriqueAnnees(),
-          j.isPresumerCreditsAnterieurs());
+          j.isPresumerCreditsAnterieurs(), j.isPresumerTroncCommun());
     }
   }
 
@@ -256,12 +259,15 @@ public final class VuesRegles {
           @PositiveOrZero(message = "La profondeur est positive ou nulle.")
           Integer historiqueAnnees,
       @Schema(description = "Crédits réputés acquis ajoutés au cumul (décision 0040) ; absent "
-          + "vaut non", example = "false") Boolean presumerCreditsAnterieurs) {
+          + "vaut non", example = "false") Boolean presumerCreditsAnterieurs,
+      @Schema(description = "Niveaux précédents réputés acquis à l'entrée d'une filière "
+          + "(décision 0042) ; absent vaut non", example = "false") Boolean presumerTroncCommun) {
 
     Reglages reglages() {
       return new Reglages(creditsAnnee, noteValidation, noteEliminatoire, capitalisationEC,
           modeRattrapage, modeMoyenne, combinaisonCC, traitementAbsence, delaiReclamationJours,
-          historiqueAnnees, Boolean.TRUE.equals(presumerCreditsAnterieurs));
+          historiqueAnnees, Boolean.TRUE.equals(presumerCreditsAnterieurs),
+          Boolean.TRUE.equals(presumerTroncCommun));
     }
   }
 
@@ -303,12 +309,15 @@ public final class VuesRegles {
           @PositiveOrZero(message = "La profondeur est positive ou nulle.")
           Integer historiqueAnnees,
       @Schema(description = "Crédits réputés acquis ajoutés au cumul (décision 0040) ; absent "
-          + "vaut non", example = "false") Boolean presumerCreditsAnterieurs) {
+          + "vaut non", example = "false") Boolean presumerCreditsAnterieurs,
+      @Schema(description = "Niveaux précédents réputés acquis à l'entrée d'une filière "
+          + "(décision 0042) ; absent vaut non", example = "false") Boolean presumerTroncCommun) {
 
     Reglages reglages() {
       return new Reglages(creditsAnnee, noteValidation, noteEliminatoire, capitalisationEC,
           modeRattrapage, modeMoyenne, combinaisonCC, traitementAbsence, delaiReclamationJours,
-          historiqueAnnees, Boolean.TRUE.equals(presumerCreditsAnterieurs));
+          historiqueAnnees, Boolean.TRUE.equals(presumerCreditsAnterieurs),
+          Boolean.TRUE.equals(presumerTroncCommun));
     }
   }
 }
