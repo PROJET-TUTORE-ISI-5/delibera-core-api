@@ -116,7 +116,7 @@ Associations :
 Méthodes :
 - `estSatisfaite(ContexteEvaluation ctx) : boolean`
 - `valeurObservee(ContexteEvaluation ctx) : BigDecimal`
-- `atteintSeuilLimite(ContexteEvaluation ctx) : boolean` : applique l'opérateur au seuil limite au lieu de la valeur.
+- `atteintSeuilLimite(ContexteEvaluation ctx) : boolean` : applique l'opérateur au seuil limite au lieu de la valeur ; pour `=`, le sens vient du seuil limite (`>=` s'il est sous la valeur, `<=` au-dessus) ; `≠` n'a jamais de marge (décision 0043).
 
 Associations :
 - vise un `Niveau` (0..1), obligatoire pour `DETTE_NIVEAU` ;
@@ -185,7 +185,7 @@ context ReglePassage inv porteeUnique:
 ```
 
 Autres règles :
-- Pour une condition de type `>=` ou `>`, le seuil limite est strictement inférieur à la valeur. Inversement pour `<=` ou `<` (validé le 08/12/2026). Pour `=` et `≠`, le seuil limite diffère seulement de la valeur (voir question 5).
+- Pour une condition de type `>=` ou `>`, le seuil limite est strictement inférieur à la valeur. Inversement pour `<=` ou `<` (validé le 08/12/2026). Pour `=`, le seuil limite diffère de la valeur et donne le sens de la marge ; `≠` n'accepte pas de seuil limite (décision 0043).
 - Une filière de portée doit couvrir le niveau de départ, et une spécialité de portée doit appartenir à cette filière.
 - Une condition `DETTE_NIVEAU` désigne un niveau ; une condition `UE_VALIDEE` désigne une UE ; les autres n'en désignent pas.
 - Une règle ou un jeu de paramètres déjà figé par une délibération **ne se modifie jamais** : toute modification crée une nouvelle version (T09). Une règle active ne se modifie pas non plus ; un jeu actif non figé se modifie sur place (décision 0007).

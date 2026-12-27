@@ -115,6 +115,18 @@ class ScenariosAcceptationTest {
   }
 
   @Test
+  void unCumulDe117AvecUneConditionEgaleEtUnSeuilLimiteEstADeliberer() {
+    // « crédits cumulés = 120 (dér. 115) » : la marge suit le seuil limite (décision 0043)
+    DossierFictif e = etudiant(ref.ing2).acquis(60).ue(57, "13");
+    ReglePassage egal = regle(ref.ing2, List.of(new ConditionRegle(1,
+        VariableRegle.CREDITS_CUMULES, OperateurComparaison.EGAL, BigDecimal.valueOf(120), true,
+        BigDecimal.valueOf(115), null, null)));
+
+    assertThat(situation(e).getCreditsCumules()).isEqualTo(117);
+    assertThat(proposer(e, egal).getEtatPropose()).isEqualTo(EtatDecision.A_DELIBERER);
+  }
+
+  @Test
   void t07UneDetteDuNiveauPrecedentBloqueMalgreLesCredits() {
     Niveau ing4 = avecId(new Niveau("ING4", 4, "Ingénieur 4", false, ref.cycle), 14L);
     Filiere isi = avecId(new Filiere("ISI4", "Systèmes d'information", ref.cycle,

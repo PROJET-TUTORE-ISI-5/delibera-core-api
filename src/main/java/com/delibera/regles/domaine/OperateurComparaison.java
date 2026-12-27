@@ -86,6 +86,11 @@ public enum OperateurComparaison {
     return observee != null && comparer(observee.compareTo(attendue));
   }
 
+  /** {@code observee <sens> seuil}, pour la marge d'une condition {@code =} (décision 0043). */
+  static boolean evaluerVers(BigDecimal observee, BigDecimal seuil, OperateurComparaison sens) {
+    return sens.evaluer(observee, seuil);
+  }
+
   /**
    * Le seuil limite n'atteint pas la valeur de la condition (CU02) : strictement inférieur pour
    * {@code >=} et {@code >}, strictement supérieur pour {@code <=} et {@code <} (SPEC, section 7,
