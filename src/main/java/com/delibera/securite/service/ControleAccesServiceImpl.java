@@ -2,6 +2,7 @@ package com.delibera.securite.service;
 
 import com.delibera.audit.service.AuditService;
 import com.delibera.commun.erreur.AccesRefuseException;
+import com.delibera.commun.isolation.ContexteEcole;
 import com.delibera.ecole.service.EcoleService;
 import com.delibera.securite.config.SecuriteProprietes;
 import com.delibera.securite.domaine.AffectationRole;
@@ -77,12 +78,26 @@ class ControleAccesServiceImpl implements ControleAccesService {
         .orElse(false);
   }
 
-  /** École de l'utilisateur pour une cible sans école. */
+  /** École active pour une cible sans école. */
   private static Cible completer(Cible cible, Utilisateur utilisateur) {
-    return cible == null ? Cible.ecole(utilisateur.getEcoleId())
-        : cible.ecoleId() == null ? new Cible(utilisateur.getEcoleId(), cible.cycleId(),
+    Long ecole = ecoleActive(utilisateur);
+    return cible == null ? Cible.ecole(ecole)
+        : cible.ecoleId() == null ? new Cible(ecole, cible.cycleId(),
             cible.niveauId(), cible.deliberationId())
         : cible;
+  }
+
+  /**
+   * École active de la requête, portée par le jeton (décision 0044) ; à défaut, l'école d'origine.
+   * Nulle pour l'administrateur de la plateforme.
+   */
+  private static Long ecoleActive(Utilisateur utilisateur) {
+    if (utilisateur.estAdministrateurPlateforme()) {
+      return null;
+    }
+    return ContexteEcole.ecoleCourante()
+        .filter(e -> e != ContexteEcole.AUCUNE_ECOLE)
+        .orElse(utilisateur.getEcoleId());
   }
 
   private boolean autorise(Utilisateur utilisateur, String permission, Cible cible) {
@@ -93,12 +108,13 @@ class ControleAccesServiceImpl implements ControleAccesService {
           && !(Permission.AUDIT_CONSULTER.equals(permission) && cible.ecoleId() == null)) {
         return false;
       }
-    } else if (!utilisateur.getEcoleId().equals(cible.ecoleId())) {
-      return false; // Isolation des écoles (BNF12).
+    } else if (!Objects.equals(ecoleActive(utilisateur), cible.ecoleId())
+        || !utilisateur.peutTravaillerDans(cible.ecoleId())) {
+      return false; // Isolation des écoles (BNF12), école active seulement (0044).
     }
-    LocalDate jour = FuseauEcole.jour(ecoles, proprietes, utilisateur.getEcoleId(),
-        horloge.instant());
-    for (AffectationRole affectation : utilisateur.affectationsValides(jour)) {
+    Long ecole = ecoleActive(utilisateur);
+    LocalDate jour = FuseauEcole.jour(ecoles, proprietes, ecole, horloge.instant());
+    for (AffectationRole affectation : utilisateur.affectationsValides(jour, ecole)) {
       if (affectation.getRole().accorde(permission) && affectation.couvre(cible)) {
         return true;
       }

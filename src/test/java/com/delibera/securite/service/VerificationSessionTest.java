@@ -106,6 +106,26 @@ class VerificationSessionTest {
   }
 
   @Test
+  void seulsLesRolesDeLEcoleActiveDeLaSessionComptent() {
+    // Étant donné Paul, aussi président dans l'école 8 (décision 0044)
+    paul.inviter(8L, LocalDateTime.of(2026, 9, 1, 8, 0));
+    paul.accepterInvitation(8L, LocalDateTime.of(2026, 9, 2, 8, 0));
+    Role president = new Role("PRESIDENT", "Président", 8L);
+    president.accorder(new Permission("DELIBERATION_STATUER", "Statuer", "M7"));
+    paul.affecterDans(8L, president, TypePerimetre.ECOLE, null, LocalDate.of(2026, 9, 1), null);
+
+    // Quand sa session travaille dans l'école 7, alors le rôle de l'école 8 ne compte pas
+    assertThat(verification.verifier(10L, 1L)).isEmpty();
+  }
+
+  @Test
+  void unRattachementDesactiveRevoqueLaSession() {
+    paul.desactiver();
+
+    assertCode(() -> verification.verifier(10L, 1L), "SESSION_REVOQUEE");
+  }
+
+  @Test
   void unCompteSansRoleNAAucunePermission() {
     assertThat(verification.verifier(10L, 1L)).isEmpty();
   }

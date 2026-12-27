@@ -34,7 +34,7 @@ public interface SessionUtilisateurRepository extends JpaRepository<SessionUtili
   /** Sessions non révoquées des comptes d'une école (suspension, CU15). */
   @Query("""
       select s from SessionUtilisateur s
-      where s.revoquee = false and s.utilisateur.ecoleId = :ecoleId
+      where s.revoquee = false and s.ecoleId = :ecoleId
       """)
   List<SessionUtilisateur> nonRevoqueesDeLEcole(Long ecoleId);
 }

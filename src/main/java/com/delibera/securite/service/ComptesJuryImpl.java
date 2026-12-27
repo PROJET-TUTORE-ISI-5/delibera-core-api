@@ -2,6 +2,7 @@ package com.delibera.securite.service;
 
 import com.delibera.commun.isolation.ContexteEcole;
 import com.delibera.securite.config.SecuriteProprietes;
+import com.delibera.securite.domaine.StatutRattachement;
 import com.delibera.securite.domaine.Utilisateur;
 import com.delibera.securite.repository.UtilisateurRepository;
 import java.util.Collection;
@@ -29,8 +30,9 @@ class ComptesJuryImpl implements ComptesJury {
   public Map<Long, CompteJury> comptes(Collection<Long> utilisateurIds) {
     Long ecole = ContexteEcole.ecoleCourante().orElse(ContexteEcole.AUCUNE_ECOLE);
     return utilisateurs.findAllById(utilisateurIds).stream()
-        .filter(u -> ecole.equals(u.getEcoleId()))
-        .map(ComptesJuryImpl::vers)
+        .filter(u -> u.rattachement(ecole)
+            .filter(r -> r.getStatut() == StatutRattachement.ACTIF).isPresent())
+        .map(u -> vers(u, ecole))
         .collect(Collectors.toMap(CompteJury::id, Function.identity()));
   }
 
@@ -38,9 +40,9 @@ class ComptesJuryImpl implements ComptesJury {
   public List<CompteJury> actifs() {
     return ContexteEcole.ecoleCourante()
         .filter(e -> e != ContexteEcole.AUCUNE_ECOLE)
-        .map(e -> utilisateurs.findByEcoleIdOrderByNomAscPrenomAsc(e).stream()
-            .filter(Utilisateur::isActif)
-            .map(ComptesJuryImpl::vers)
+        .map(e -> utilisateurs.rattachesParNom(e).stream()
+            .filter(u -> u.isActif() && u.peutTravaillerDans(e))
+            .map(u -> vers(u, e))
             .toList())
         .orElse(List.of());
   }
@@ -50,7 +52,9 @@ class ComptesJuryImpl implements ComptesJury {
     return LiensClient.vers(proprietes, chemin);
   }
 
-  private static CompteJury vers(Utilisateur u) {
-    return new CompteJury(u.getId(), u.getPrenom(), u.getNom(), u.getEmail(), u.isActif());
+  /** Le compte est actif s'il l'est et que son rattachement à l'école l'est (décision 0044). */
+  private static CompteJury vers(Utilisateur u, Long ecole) {
+    return new CompteJury(u.getId(), u.getPrenom(), u.getNom(), u.getEmail(),
+        u.isActif() && u.peutTravaillerDans(ecole));
   }
 }

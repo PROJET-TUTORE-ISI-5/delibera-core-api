@@ -15,6 +15,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
@@ -73,12 +74,22 @@ public class Utilisateur extends EntiteBase {
   @Column(name = "mot_de_passe_modifie_le")
   private LocalDateTime motDePasseModifieLe;
 
-  /** Nul pour l'administrateur de la plateforme. Filtré explicitement (pas d'EntiteEcole). */
+  /**
+   * École d'origine, qui a créé le compte ; nulle pour l'administrateur de la plateforme. Elle ne
+   * limite plus l'accès : ce sont les rattachements (décision 0044). Filtrée explicitement.
+   */
   @Column(name = "ecole_id", updatable = false)
   private Long ecoleId;
 
+  /** Dernière école utilisée, où s'ouvre la prochaine session (décision 0044). */
+  @Column(name = "derniere_ecole_id")
+  private Long derniereEcoleId;
+
   @OneToMany(mappedBy = "utilisateur", cascade = CascadeType.ALL, orphanRemoval = true)
   private List<AffectationRole> affectations = new ArrayList<>();
+
+  @OneToMany(mappedBy = "utilisateur", cascade = CascadeType.ALL, orphanRemoval = true)
+  private List<RattachementEcole> rattachements = new ArrayList<>();
 
   /** Réservé à JPA. */
   protected Utilisateur() {}
@@ -93,7 +104,11 @@ public class Utilisateur extends EntiteBase {
     this.prenom = obligatoire(prenom, "PRENOM_OBLIGATOIRE", "Le prénom est obligatoire.");
     this.nom = obligatoire(nom, "NOM_OBLIGATOIRE", "Le nom est obligatoire.");
     this.ecoleId = ecoleId;
+    this.derniereEcoleId = ecoleId;
     this.actif = true;
+    if (ecoleId != null) {
+      rattachements.add(new RattachementEcole(this, ecoleId, StatutRattachement.ACTIF, null));
+    }
   }
 
   /**
@@ -188,11 +203,13 @@ public class Utilisateur extends EntiteBase {
   /** Désactive le compte (CU12). Le service révoque ses sessions. */
   public void desactiver() {
     this.actif = false;
+    rattachement(ecoleId).ifPresent(r -> r.activer(false));
   }
 
   /** Réactive le compte (CU12). */
   public void reactiver() {
     this.actif = true;
+    rattachement(ecoleId).ifPresent(r -> r.activer(true));
   }
 
   /** Indique si le compte est celui d'un administrateur de la plateforme (sans école). */
@@ -241,8 +258,18 @@ public class Utilisateur extends EntiteBase {
    */
   public AffectationRole affecter(Role role, TypePerimetre typePerimetre, Long perimetreId,
       LocalDate dateDebut, LocalDate dateFin) {
+    return affecterDans(ecoleId, role, typePerimetre, perimetreId, dateDebut, dateFin);
+  }
+
+  /**
+   * Attribue un rôle valable dans une école où le compte est rattaché, même sur invitation
+   * (décision 0044). Le service vérifie le périmètre par M3.
+   */
+  public AffectationRole affecterDans(Long ecole, Role role, TypePerimetre typePerimetre,
+      Long perimetreId, LocalDate dateDebut, LocalDate dateFin) {
     Objects.requireNonNull(role, "role");
-    if (role.getEcoleId() != null && !role.getEcoleId().equals(ecoleId)) {
+    if (ecole != null && rattachement(ecole).isEmpty()
+        || role.getEcoleId() != null && !role.getEcoleId().equals(ecole)) {
       throw new RegleMetierException("ROLE_HORS_ECOLE",
           "Ce rôle appartient à une autre école.");
     }
@@ -252,7 +279,7 @@ public class Utilisateur extends EntiteBase {
           : "Le rôle de la plateforme ne s'attribue pas à un compte d'école.");
     }
     AffectationRole affectation =
-        new AffectationRole(this, role, typePerimetre, perimetreId, dateDebut, dateFin);
+        new AffectationRole(this, role, ecole, typePerimetre, perimetreId, dateDebut, dateFin);
     affectations.add(affectation);
     return affectation;
   }
@@ -262,9 +289,69 @@ public class Utilisateur extends EntiteBase {
     affectations.remove(affectation);
   }
 
-  /** Affectations valables le jour donné. */
+  /** Affectations valables le jour donné, dans l'école d'origine. */
   public List<AffectationRole> affectationsValides(LocalDate jour) {
-    return affectations.stream().filter(a -> a.estValide(jour)).toList();
+    return affectationsValides(jour, ecoleId);
+  }
+
+  /** Affectations valables le jour donné dans une école (décision 0044). */
+  public List<AffectationRole> affectationsValides(LocalDate jour, Long ecole) {
+    return affectations.stream().filter(a -> a.vautDans(ecole) && a.estValide(jour)).toList();
+  }
+
+  // --- Rattachements (décision 0044) ---
+
+  /** Rattachement à une école, quel que soit son état. */
+  public Optional<RattachementEcole> rattachement(Long ecole) {
+    return ecole == null ? Optional.empty()
+        : rattachements.stream().filter(r -> r.getEcoleId().equals(ecole)).findFirst();
+  }
+
+  /**
+   * Invite le compte dans une autre école (décision 0044) : l'école n'est pas accessible tant que
+   * l'invitation n'est pas acceptée.
+   *
+   * @throws RegleMetierException {@code DEJA_RATTACHE} si le compte est déjà rattaché à l'école
+   */
+  public RattachementEcole inviter(Long ecole, LocalDateTime maintenant) {
+    Objects.requireNonNull(ecole, "ecole");
+    if (estAdministrateurPlateforme()) {
+      throw new RegleMetierException("ROLE_INCOMPATIBLE",
+          "Un administrateur de la plateforme ne se rattache à aucune école.");
+    }
+    if (rattachement(ecole).isPresent()) {
+      throw new RegleMetierException("DEJA_RATTACHE", "Ce compte est déjà rattaché à l'école.");
+    }
+    RattachementEcole invitation =
+        new RattachementEcole(this, ecole, StatutRattachement.INVITE, maintenant);
+    rattachements.add(invitation);
+    return invitation;
+  }
+
+  /**
+   * Accepte l'invitation d'une école (décision 0044).
+   *
+   * @throws RegleMetierException {@code INVITATION_INTROUVABLE} sans invitation en attente
+   */
+  public void accepterInvitation(Long ecole, LocalDateTime maintenant) {
+    rattachement(ecole)
+        .filter(r -> r.getStatut() == StatutRattachement.INVITE)
+        .orElseThrow(() -> new RegleMetierException("INVITATION_INTROUVABLE",
+            "Aucune invitation de cette école n'est en attente."))
+        .accepter(maintenant);
+  }
+
+  /** Indique si l'école est accessible : rattachement accepté et actif. */
+  public boolean peutTravaillerDans(Long ecole) {
+    return rattachement(ecole).filter(RattachementEcole::estUtilisable).isPresent();
+  }
+
+  public List<RattachementEcole> getRattachements() {
+    return Collections.unmodifiableList(rattachements);
+  }
+
+  public Long getDerniereEcoleId() {
+    return derniereEcoleId;
   }
 
   private static String obligatoire(String valeur, String code, String message) {
