@@ -139,6 +139,7 @@ Associations :
 | `delaiReclamationJours` | `int` | Délai après publication (M7) |
 | `historiqueAnnees` | `int` | Profondeur des acquis importés : 2 à 3 ans |
 | `presumerCreditsAnterieurs` | `boolean` | Crédits réputés acquis ajoutés au cumul ; non par défaut (décision 0040) |
+| `presumerTroncCommun` | `boolean` | Au premier niveau de sa filière, niveaux précédents réputés acquis ; non par défaut (décision 0042) |
 
 Méthodes : `getPrecision() : int`, `nouvelleVersion() : ParametreDeliberation`, `estModifiable(figee) : boolean` (brouillon, ou jeu actif qu'aucune délibération n'a figé).
 

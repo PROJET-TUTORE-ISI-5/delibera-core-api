@@ -253,14 +253,14 @@ class DeliberationServiceImpl implements DeliberationService {
       List<InscriptionPedagogique> sesPedagogiques =
           pedagogiquesPar.getOrDefault(ia.getId(), List.of());
       List<AcquisEC> sesAcquis = acquisPar.getOrDefault(ia.getEtudiant().getId(), List.of());
+      List<Dette> sesDettes = dettesPar.getOrDefault(ia.getEtudiant().getId(), List.of());
       CreditsReputes reputes = PresomptionCredits.calculer(presomption, ia, sesPedagogiques,
-          sesAcquis);
+          sesAcquis, sesDettes);
       if (reputes.total() > 0) {
         avecReputes++;
       }
       DossierEtudiant dossier = new DossierEtudiant(ia, sesPedagogiques,
-          notesPar.getOrDefault(ia.getId(), List.of()), sesAcquis,
-          dettesPar.getOrDefault(ia.getEtudiant().getId(), List.of()), Map.of(), reputes);
+          notesPar.getOrDefault(ia.getId(), List.of()), sesAcquis, sesDettes, Map.of(), reputes);
       SituationCalculee calculee = d.calcul().calculer(dossier, regle.get(), reglages);
       parEtat.merge(calculee.proposition().getEtatPropose(), 1, Integer::sum);
       if (calculee.situation().estIncomplete()) {
