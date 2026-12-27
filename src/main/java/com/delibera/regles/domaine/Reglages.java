@@ -13,11 +13,13 @@ import java.util.Objects;
  * @param historiqueAnnees profondeur des acquis importés
  * @param presumerCreditsAnterieurs crédits réputés acquis ajoutés au cumul : niveaux d'avant
  *     l'année précédente, et EC non repris d'un redoublant (décision 0040)
+ * @param presumerTroncCommun au premier niveau de sa filière, tous les niveaux précédents du
+ *     cycle sont réputés acquis, l'année précédente comprise (décision 0042)
  */
 public record Reglages(int creditsAnnee, BigDecimal noteValidation, BigDecimal noteEliminatoire,
     boolean capitalisationEC, ModeRattrapage modeRattrapage, ModeMoyenne modeMoyenne,
     CombinaisonCC combinaisonCC, TraitementAbsence traitementAbsence, int delaiReclamationJours,
-    int historiqueAnnees, boolean presumerCreditsAnterieurs) {
+    int historiqueAnnees, boolean presumerCreditsAnterieurs, boolean presumerTroncCommun) {
 
   public static final String NOTE_ELIMINATOIRE_INVALIDE = "NOTE_ELIMINATOIRE_INVALIDE";
 
@@ -28,7 +30,17 @@ public record Reglages(int creditsAnnee, BigDecimal noteValidation, BigDecimal n
       int delaiReclamationJours, int historiqueAnnees) {
     this(creditsAnnee, noteValidation, noteEliminatoire, capitalisationEC, modeRattrapage,
         modeMoyenne, combinaisonCC, traitementAbsence, delaiReclamationJours, historiqueAnnees,
-        false);
+        false, false);
+  }
+
+  /** Réglages sans présomption à l'entrée d'une filière (décision 0042). */
+  public Reglages(int creditsAnnee, BigDecimal noteValidation, BigDecimal noteEliminatoire,
+      boolean capitalisationEC, ModeRattrapage modeRattrapage, ModeMoyenne modeMoyenne,
+      CombinaisonCC combinaisonCC, TraitementAbsence traitementAbsence,
+      int delaiReclamationJours, int historiqueAnnees, boolean presumerCreditsAnterieurs) {
+    this(creditsAnnee, noteValidation, noteEliminatoire, capitalisationEC, modeRattrapage,
+        modeMoyenne, combinaisonCC, traitementAbsence, delaiReclamationJours, historiqueAnnees,
+        presumerCreditsAnterieurs, false);
   }
 
   /** @throws RegleMetierException {@code NOTE_ELIMINATOIRE_INVALIDE} (CU13, étape 3) */
