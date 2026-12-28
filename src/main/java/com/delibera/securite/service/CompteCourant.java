@@ -9,16 +9,18 @@ import java.util.List;
  * Compte de l'utilisateur connecté ({@code GET /api/v1/moi}) : menu du client, « Vos accès » et
  * « Mon compte ». Les instants sont en UTC.
  *
- * @param ecole nulle pour l'administrateur de la plateforme
+ * @param ecole école active de la session (décision 0044) ; nulle pour l'administrateur de la
+ *     plateforme
  * @param roles affectations valables aujourd'hui, dans le fuseau de l'école
  * @param permissions codes accordés par ces affectations, sans tenir compte du périmètre (pour
  *     afficher le menu ; chaque requête reste contrôlée par le serveur)
  * @param jurys jurys où l'utilisateur est désigné, clôturés compris (M7)
+ * @param autresEcoles autres écoles accessibles, par nom, vers lesquelles changer (décision 0044)
  */
 public record CompteCourant(Long id, String prenom, String nom, String email, Instant creeLe,
     Ecole ecole, boolean administrateurPlateforme, List<Affectation> roles,
     List<String> permissions, List<DesignationJury> jurys, Instant motDePasseModifieLe,
-    DoubleAuthentification doubleAuthentification) {
+    DoubleAuthentification doubleAuthentification, List<Ecole> autresEcoles) {
 
   /** École du compte. */
   public record Ecole(Long id, String nom, String sigle) {}

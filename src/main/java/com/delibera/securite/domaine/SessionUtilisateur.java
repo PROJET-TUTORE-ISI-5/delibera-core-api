@@ -135,6 +135,11 @@ public class SessionUtilisateur extends EntiteBase {
     this.revoquee = true;
   }
 
+  /** Fait travailler la session dans une autre école (décision 0044). */
+  public void changerEcole(Long ecole) {
+    this.ecoleId = Objects.requireNonNull(ecole, "ecole");
+  }
+
   public Long getEcoleId() {
     return ecoleId;
   }

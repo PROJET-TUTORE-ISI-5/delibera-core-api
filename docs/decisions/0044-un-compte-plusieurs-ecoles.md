@@ -19,7 +19,7 @@ Un enseignant peut siéger au jury de deux écoles. Un compte appartient aujourd
    Les rôles et les jurys restent ceux de l'école. Une affectation ne vaut que dans l'école de son rôle.
 3. **École active** : à un instant donné, une session travaille dans une seule école. Le jeton d'accès porte cette école (`ecole`), et tout le cloisonnement en dépend comme aujourd'hui. Le journal d'audit et les notifications sont ceux de l'école active.
 4. **Connexion sur la dernière école utilisée** (`utilisateur.derniere_ecole_id`). Si elle n'est plus utilisable (rattachement retiré ou désactivé, école suspendue), la session s'ouvre sur la première école utilisable par ordre alphabétique. S'il n'y en a aucune, la connexion est refusée comme pour un compte désactivé.
-5. **Changement d'école** (`POST /api/v1/auth/ecole-active`) :
+5. **Changement d'école** (`POST /api/v1/moi/ecole-active`, route authentifiée) :
    - le serveur vérifie le rattachement actif et l'école active ;
    - il émet un nouveau jeton d'accès pour la même session, sans nouvelle double authentification ;
    - le changement est journalisé dans les deux écoles.
@@ -27,8 +27,15 @@ Un enseignant peut siéger au jury de deux écoles. Un compte appartient aujourd
    - Tant qu'elle n'a pas accepté, l'école B ne figure pas dans son sélecteur.
    - L'administrateur de B ne voit que son nom, son prénom, son e-mail et l'état « Invitation envoyée ». Il peut déjà lui préparer des affectations.
    - Elle peut refuser l'invitation. L'administrateur peut la renvoyer ou la retirer.
-7. **Retrait** : l'administrateur de B retire le rattachement, ce qui révoque les sessions ouvertes sur B. Le compte et les autres écoles ne changent pas.
-8. **L'école d'origine** (`utilisateur.ecole_id`) reste en base. Elle désigne l'école qui a créé le compte (administrateur initial, CU15) et ne limite plus l'accès. Un administrateur de la plateforme reste sans école et sans rattachement.
+7. **Ce qui reste propre à chaque école** :
+   - la désactivation (`desactiverDans`), qui ne ferme que les sessions ouvertes sur cette école ;
+   - le retrait d'un rôle.
+
+   Ce qui porte sur la personne :
+   - la double authentification est exigée dès que l'une de ses écoles accessibles l'exige ;
+   - l'identité (nom, prénom, e-mail) d'un compte rattaché à une autre école ne se modifie pas depuis l'écran des comptes (`COMPTE_PARTAGE`). Changer l'e-mail donnerait la main sur les autres écoles.
+8. **Retrait** : l'administrateur de B retire le rattachement, ce qui révoque les sessions ouvertes sur B. Le compte et les autres écoles ne changent pas.
+9. **L'école d'origine** (`utilisateur.ecole_id`) reste en base. Elle désigne l'école qui a créé le compte (administrateur initial, CU15) et ne limite plus l'accès. Un administrateur de la plateforme reste sans école et sans rattachement.
 
 ## Conséquences
 
@@ -39,7 +46,7 @@ Un enseignant peut siéger au jury de deux écoles. Un compte appartient aujourd
 ## Lots
 
 1. **API, modèle** : `rattachement_ecole`, école active de la session, dernière école ; comptes d'une école lus par les rattachements ; comportement inchangé.
-2. **API, connexion et changement d'école** : connexion sur la dernière école, liste des écoles dans `moi`, `POST /auth/ecole-active`, activation par école, audit.
+2. **API, connexion et changement d'école** : connexion sur la dernière école, liste des écoles dans `moi`, `POST /moi/ecole-active`, activation par école, audit.
 3. **API, invitation** : création ou invitation, e-mail, acceptation et refus, renvoi, retrait.
 4. **Web** : sélecteur dans la barre supérieure, page d'acceptation, écran des comptes (invitations).
 5. **Mobile** : sélecteur dans le profil, acceptation par la page web relais.

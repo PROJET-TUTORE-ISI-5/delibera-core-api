@@ -19,8 +19,10 @@ import com.delibera.securite.config.SecuriteConfig;
 import com.delibera.securite.config.SecuriteProprietes;
 import com.delibera.securite.domaine.CanalSession;
 import com.delibera.securite.domaine.TypePerimetre;
+import com.delibera.securite.service.ChangementEcoleService;
 import com.delibera.securite.service.CompteCourant;
 import com.delibera.securite.service.EchecAuthentificationException;
+import com.delibera.securite.service.EmetteurJetonAcces;
 import com.delibera.securite.service.EnrolementTotp;
 import com.delibera.securite.service.SessionOuverte;
 import com.delibera.securite.service.MonCompteService;
@@ -52,6 +54,8 @@ class MonCompteControllerTest {
   private MonCompteService monCompte;
   @MockitoBean
   private VerificationSession verification;
+  @MockitoBean
+  private ChangementEcoleService changementEcole;
 
   @Test
   void sansJetonLaRouteEstRefusee() throws Exception {
@@ -85,7 +89,8 @@ class MonCompteControllerTest {
             new CompteCourant.Perimetre(TypePerimetre.NIVEAU, 30L, "Niveau 3 · Cycle A"),
             LocalDate.of(2026, 9, 1), null)),
         List.of("DONNEES_IMPORTER", "STATS_CONSULTER"), List.of(), null,
-        new CompteCourant.DoubleAuthentification(true, null)));
+        new CompteCourant.DoubleAuthentification(true, null),
+        List.of(new CompteCourant.Ecole(4L, "Institut d'exemple", "IDE"))));
 
     // Quand / Alors
     mockMvc.perform(get("/api/v1/moi").with(jeton()))
@@ -99,8 +104,24 @@ class MonCompteControllerTest {
         .andExpect(jsonPath("$.roles[0].dateDebut").value("2026-09-01"))
         .andExpect(jsonPath("$.permissions[1]").value("STATS_CONSULTER"))
         .andExpect(jsonPath("$.jurys").isEmpty())
-        .andExpect(jsonPath("$.doubleAuthentification.exigee").value(true));
+        .andExpect(jsonPath("$.doubleAuthentification.exigee").value(true))
+        .andExpect(jsonPath("$.autresEcoles[0].sigle").value("IDE"));
     verify(verification).verifier(10L, 1L);
+  }
+
+  @Test
+  void changerDEcoleRenvoieUnJetonPourLaSessionDuJeton() throws Exception {
+    when(changementEcole.changer(1L, 10L, 4L))
+        .thenReturn(new EmetteurJetonAcces.JetonAcces("jeton-ecole-4", 900));
+
+    mockMvc.perform(post("/api/v1/moi/ecole-active").with(jeton())
+            .contentType(MediaType.APPLICATION_JSON).content("{\"ecoleId\": 4}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.jetonAcces").value("jeton-ecole-4"))
+        .andExpect(jsonPath("$.expireDans").value(900));
+    mockMvc.perform(post("/api/v1/moi/ecole-active").with(jeton())
+            .contentType(MediaType.APPLICATION_JSON).content("{}"))
+        .andExpect(status().isBadRequest());
   }
 
   // --- Actions de « Mon compte » ---
