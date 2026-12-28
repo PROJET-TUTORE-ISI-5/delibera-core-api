@@ -120,7 +120,8 @@ class GestionComptesIntegrationTest {
             .with(jeton(adminSji)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.content.length()").value(1))
-        .andExpect(jsonPath("$.content[0].roles[0]").value("Auditeur"));
+        .andExpect(jsonPath("$.content[0].roles[0]").value("Auditeur"))
+        .andExpect(jsonPath("$.content[0].partage").value(false));
     mockMvc.perform(patch("/api/v1/utilisateurs/" + id).with(jeton(adminSji))
             .contentType(MediaType.APPLICATION_JSON).content("{\"nom\":\"Mbida Essomba\"}"))
         .andExpect(status().isOk())
@@ -154,6 +155,7 @@ class GestionComptesIntegrationTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.statut").value("INVITATION_ENVOYEE"))
         .andExpect(jsonPath("$.nom").value("Nom"))
+        .andExpect(jsonPath("$.partage").value(true))
         .andExpect(jsonPath("$.creeLe").doesNotExist())
         .andExpect(jsonPath("$.affectations[0].roleCode").value("AUDITEUR"));
     // Tant qu'il n'a pas accepté, SJI ne lui est pas accessible

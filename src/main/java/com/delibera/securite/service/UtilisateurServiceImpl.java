@@ -121,7 +121,8 @@ class UtilisateurServiceImpl implements UtilisateurService {
             .map(a -> a.getRole().getLibelle())
             .distinct()
             .sorted()
-            .toList()));
+            .toList(),
+        u.estPartageHors(ecoleId)));
   }
 
   @Override
@@ -419,7 +420,8 @@ class UtilisateurServiceImpl implements UtilisateurService {
       // Invité : l'école ne voit que son nom, son e-mail et les rôles préparés (décision 0044)
       return new Fiche(utilisateur.getId(), utilisateur.getPrenom(), utilisateur.getNom(),
           utilisateur.getEmail(), StatutCompte.INVITATION_ENVOYEE, null, null, 0, null, 0,
-          ecole.map(InfosEcole::doubleAuthentification).orElse(false), null, liste, List.of());
+          ecole.map(InfosEcole::doubleAuthentification).orElse(false), null, liste, List.of(),
+          true);
     }
     return new Fiche(utilisateur.getId(), utilisateur.getPrenom(), utilisateur.getNom(),
         utilisateur.getEmail(), statut(utilisateur, maintenant, ecoleId),
@@ -428,7 +430,7 @@ class UtilisateurServiceImpl implements UtilisateurService {
         utilisateur.estVerrouille(maintenant) ? instant(utilisateur.getVerrouilleJusqua()) : null,
         sessionsOuvertes, ecole.map(InfosEcole::doubleAuthentification).orElse(false),
         instant(utilisateur.getTotpEnregistreLe()), liste,
-        jurys.designations(utilisateur.getId()));
+        jurys.designations(utilisateur.getId()), utilisateur.estPartageHors(ecoleId));
   }
 
   private Affectation affectation(AffectationRole a, Optional<InfosEcole> ecole,

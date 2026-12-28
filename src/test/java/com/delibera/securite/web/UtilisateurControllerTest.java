@@ -55,7 +55,7 @@ class UtilisateurControllerTest {
   private static final CompteVue.Fiche FICHE = new CompteVue.Fiche(12L, "Awa", "Ndongo",
       "a.ndongo@ecole.test", StatutCompte.EN_ATTENTE_ACTIVATION,
       Instant.parse("2026-12-07T08:00:00Z"), null, 0, null, 0, true, null,
-      List.of(AFFECTATION), List.of());
+      List.of(AFFECTATION), List.of(), false);
   private static final String CORPS_CREATION = """
       {"email":"a.ndongo@ecole.test","prenom":"Awa","nom":"Ndongo",
        "affectations":[{"roleId":3,"typePerimetre":"ECOLE","dateDebut":"2026-09-01"}]}
@@ -81,7 +81,7 @@ class UtilisateurControllerTest {
     avecPermission();
     when(utilisateurs.lister(eq("ndongo"), isNull(), any())).thenReturn(new PageImpl<>(List.of(
         new CompteVue.Resume(12L, "Awa", "Ndongo", "a.ndongo@ecole.test", StatutCompte.ACTIF,
-            null, List.of("Gestionnaire académique")))));
+            null, List.of("Gestionnaire académique"), false))));
 
     mockMvc.perform(get("/api/v1/utilisateurs").param("recherche", "ndongo").with(jeton()))
         .andExpect(status().isOk())

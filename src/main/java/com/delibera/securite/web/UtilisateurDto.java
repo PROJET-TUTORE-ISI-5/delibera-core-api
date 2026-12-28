@@ -29,11 +29,14 @@ final class UtilisateurDto {
       @Schema(description = "Dernière connexion réussie", nullable = true,
           example = "2026-12-07T08:00:00Z") Instant derniereConnexion,
       @Schema(description = "Libellés des rôles valables aujourd'hui",
-          example = "[\"Gestionnaire académique\"]") List<String> roles) {
+          example = "[\"Gestionnaire académique\"]") List<String> roles,
+      @Schema(description = "Compte aussi rattaché à une autre école (décision 0044) : identité "
+          + "en lecture seule, retrait de l'école possible", example = "false") boolean partage) {
 
     static UtilisateurResumeReponse de(CompteVue.Resume compte) {
       return new UtilisateurResumeReponse(compte.id(), compte.prenom(), compte.nom(),
-          compte.email(), compte.statut(), compte.derniereConnexion(), compte.roles());
+          compte.email(), compte.statut(), compte.derniereConnexion(), compte.roles(),
+          compte.partage());
     }
   }
 
@@ -61,14 +64,17 @@ final class UtilisateurDto {
       @Schema(description = "Affectations de rôles, échues comprises")
           List<AffectationReponse> affectations,
       @Schema(description = "Jurys où l'utilisateur est désigné, clôturés compris")
-          List<DesignationJury> jurys) {
+          List<DesignationJury> jurys,
+      @Schema(description = "Compte aussi rattaché à une autre école (décision 0044) : identité "
+          + "en lecture seule, retrait de l'école possible", example = "false") boolean partage) {
 
     static FicheUtilisateurReponse de(CompteVue.Fiche fiche) {
       return new FicheUtilisateurReponse(fiche.id(), fiche.prenom(), fiche.nom(), fiche.email(),
           fiche.statut(), fiche.creeLe(), fiche.derniereConnexion(), fiche.nbEchecs(),
           fiche.verrouilleJusqua(), fiche.sessionsOuvertes(),
           fiche.doubleAuthentificationExigee(), fiche.totpEnregistreLe(),
-          fiche.affectations().stream().map(AffectationReponse::de).toList(), fiche.jurys());
+          fiche.affectations().stream().map(AffectationReponse::de).toList(), fiche.jurys(),
+          fiche.partage());
     }
   }
 
