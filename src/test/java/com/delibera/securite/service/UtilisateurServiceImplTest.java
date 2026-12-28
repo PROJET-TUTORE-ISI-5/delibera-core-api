@@ -106,7 +106,7 @@ class UtilisateurServiceImplTest {
 
     service = new UtilisateurServiceImpl(new UtilisateurServiceImpl.Depots(utilisateurs, roles,
         affectations, sessions, jetons), mock(AppartenanceJury.class), ecoles, referentiel,
-        liens, audit,
+        liens, mock(EmissionInvitation.class), audit,
         ProprietesDeTest.SECURITE, new AuthServiceImplTest.HorlogeReglable(
             Instant.parse("2026-12-07T09:00:00Z")));
 

@@ -381,6 +381,29 @@ public class Utilisateur extends EntiteBase {
     this.derniereEcoleId = ecole;
   }
 
+  /**
+   * Retire le compte d'une école : son rattachement et ses rôles dans cette école (décision 0044).
+   * Le compte et ses autres écoles ne changent pas.
+   *
+   * @throws RegleMetierException {@code DERNIER_RATTACHEMENT} si c'est sa seule école : il se
+   *     désactive alors, il ne se retire pas
+   */
+  public void retirerDe(Long ecole) {
+    RattachementEcole rattachement = rattachement(ecole)
+        .orElseThrow(() -> new RegleMetierException("RATTACHEMENT_INTROUVABLE",
+            "Ce compte n'est pas rattaché à cette école."));
+    if (rattachements.size() == 1) {
+      throw new RegleMetierException("DERNIER_RATTACHEMENT", "C'est la seule école de ce "
+          + "compte : désactivez-le au lieu de le retirer.");
+    }
+    rattachements.remove(rattachement);
+    affectations.removeIf(a -> a.vautDans(ecole));
+    if (ecole.equals(derniereEcoleId)) {
+      derniereEcoleId = rattachements.stream().filter(RattachementEcole::estUtilisable)
+          .map(RattachementEcole::getEcoleId).findFirst().orElse(null);
+    }
+  }
+
   /** Indique si l'école est accessible : rattachement accepté et actif. */
   public boolean peutTravaillerDans(Long ecole) {
     return rattachement(ecole).filter(RattachementEcole::estUtilisable).isPresent();

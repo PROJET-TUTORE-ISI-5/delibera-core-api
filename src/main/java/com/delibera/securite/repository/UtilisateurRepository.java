@@ -70,6 +70,9 @@ public interface UtilisateurRepository extends JpaRepository<Utilisateur, Long> 
       where r.ecoleId = :ecoleId
         and (lower(u.nom) like :motif or lower(u.prenom) like :motif or u.email like :motif)
         and (
+          (:statut = 'INVITATION_ENVOYEE'
+              and r.statut = com.delibera.securite.domaine.StatutRattachement.INVITE)
+          or (r.statut = com.delibera.securite.domaine.StatutRattachement.ACTIF and (
           (:statut = 'DESACTIVE' and (u.actif = false or r.actif = false))
           or (:statut = 'EN_ATTENTE_ACTIVATION' and u.actif = true and r.actif = true
               and u.motDePasseHache is null)
@@ -78,7 +81,7 @@ public interface UtilisateurRepository extends JpaRepository<Utilisateur, Long> 
               and u.verrouilleJusqua is not null and u.verrouilleJusqua > :maintenant)
           or (:statut = 'ACTIF' and u.actif = true and r.actif = true
               and u.motDePasseHache is not null
-              and (u.verrouilleJusqua is null or u.verrouilleJusqua <= :maintenant)))
+              and (u.verrouilleJusqua is null or u.verrouilleJusqua <= :maintenant)))))
       """)
   Page<Utilisateur> filtrer(Long ecoleId, String motif, String statut, LocalDateTime maintenant,
       Pageable page);
