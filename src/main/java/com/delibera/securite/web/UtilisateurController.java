@@ -320,6 +320,9 @@ class UtilisateurController {
           + "compte à l'école, ses rôles dans l'école et ses sessions ouvertes sur elle, ou une "
           + "invitation en attente. Le compte et ses autres écoles ne changent pas.")
   @ApiResponse(responseCode = "204", description = "Compte retiré de l'école")
+  @ApiResponse(responseCode = "401", description = "Jeton absent, invalide ou expiré",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
   @ApiResponse(responseCode = "403",
       description = "ACCES_REFUSE : permission UTILISATEUR_GERER absente",
       content = @Content(mediaType = PROBLEME,
