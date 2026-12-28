@@ -14,6 +14,8 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.Objects;
 
 /**
@@ -164,10 +166,14 @@ public class Reclamation extends EntiteEcole {
    * Clôt la réclamation. {@code ACCEPTEE} : la délibération a été rouverte depuis le dépôt puis
    * clôturée à nouveau (la correction est faite) ; {@code REJETEE} : à tout moment.
    *
+   * <p>Les horodatages sont en UTC et la date de dépôt est un jour de l'école : la réouverture
+   * est ramenée au {@code fuseau} de l'école avant d'être comparée au dépôt.
+   *
    * @throws RegleMetierException {@code MOTIF_OBLIGATOIRE} (issue vide),
    *     {@code RECLAMATION_INVALIDE}
    */
-  public void cloturer(StatutReclamation nouveau, String issue, LocalDateTime date) {
+  public void cloturer(StatutReclamation nouveau, String issue, LocalDateTime date,
+      ZoneId fuseau) {
     if (issue == null || issue.isBlank()) {
       throw new RegleMetierException(DecisionJury.MOTIF_OBLIGATOIRE, "L'issue de la "
           + "réclamation est obligatoire.");
@@ -180,7 +186,7 @@ public class Reclamation extends EntiteEcole {
       throw new RegleMetierException(RECLAMATION_INVALIDE, "Une réclamation se clôt acceptée "
           + "ou rejetée.");
     }
-    if (nouveau == StatutReclamation.ACCEPTEE && !estCorrigee()) {
+    if (nouveau == StatutReclamation.ACCEPTEE && !estCorrigee(fuseau)) {
       throw new RegleMetierException(RECLAMATION_INVALIDE, "Acceptée seulement après une "
           + "réouverture postérieure au dépôt, suivie d'une nouvelle clôture.");
     }
@@ -189,11 +195,16 @@ public class Reclamation extends EntiteEcole {
     this.dateCloture = Objects.requireNonNull(date, "date");
   }
 
-  private boolean estCorrigee() {
+  private boolean estCorrigee(ZoneId fuseau) {
     LocalDateTime reouverture = deliberation.getDateReouverture();
     return deliberation.getStatut() == StatutDeliberation.CLOTUREE && reouverture != null
-        && !reouverture.toLocalDate().isBefore(dateDepot)
+        && !jourDans(reouverture, fuseau).isBefore(dateDepot)
         && deliberation.getDateCloture().isAfter(reouverture);
+  }
+
+  /** Jour, dans le fuseau de l'école, d'un horodatage UTC. */
+  private static LocalDate jourDans(LocalDateTime utc, ZoneId fuseau) {
+    return utc.atOffset(ZoneOffset.UTC).atZoneSameInstant(fuseau).toLocalDate();
   }
 
   private static void exigerMotif(String motif) {
