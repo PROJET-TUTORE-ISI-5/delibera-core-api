@@ -151,6 +151,50 @@ class UtilisateurTest {
   }
 
   @Test
+  void unCompteDEcoleEstRattacheASonEcoleQuiDevientSaDerniereEcole() {
+    Utilisateur paul = paul();
+
+    assertThat(paul.peutTravaillerDans(7L)).isTrue();
+    assertThat(paul.peutTravaillerDans(8L)).isFalse();
+    assertThat(paul.getDerniereEcoleId()).isEqualTo(7L);
+    assertThat(new Utilisateur("admin@delibera.cm", "A", "B", null).getRattachements()).isEmpty();
+  }
+
+  @Test
+  void uneInvitationNOuvreLEcoleQuApresAcceptation() {
+    Utilisateur paul = paul();
+    paul.inviter(8L, T0);
+
+    assertThat(paul.peutTravaillerDans(8L)).isFalse();
+    paul.accepterInvitation(8L, T0.plusDays(1));
+    assertThat(paul.peutTravaillerDans(8L)).isTrue();
+    assertThat(paul.rattachement(8L).orElseThrow().getAccepteLe()).isEqualTo(T0.plusDays(1));
+    assertThatThrownBy(() -> paul.inviter(8L, T0)).isInstanceOf(RegleMetierException.class)
+        .extracting("code").isEqualTo("DEJA_RATTACHE");
+    assertThatThrownBy(() -> paul.accepterInvitation(9L, T0))
+        .extracting("code").isEqualTo("INVITATION_INTROUVABLE");
+  }
+
+  @Test
+  void chaqueAffectationNeVautQueDansSonEcole() {
+    Utilisateur paul = paul();
+    paul.inviter(8L, T0);
+    Role auditeur = Role.predefini("AUDITEUR", "Auditeur", RoleTest.DOSSIER_CONSULTER);
+    Role president = Role.predefini("PRESIDENT", "Président", RoleTest.DOSSIER_CONSULTER);
+    LocalDate jour = LocalDate.of(2026, 12, 5);
+    paul.affecter(auditeur, TypePerimetre.ECOLE, null, jour, null);
+    // Préparée pendant l'invitation (décision 0044)
+    paul.affecterDans(8L, president, TypePerimetre.ECOLE, null, jour, null);
+
+    assertThat(paul.affectationsValides(jour, 7L)).extracting(a -> a.getRole().getCode())
+        .containsExactly("AUDITEUR");
+    assertThat(paul.affectationsValides(jour, 8L)).extracting(a -> a.getRole().getCode())
+        .containsExactly("PRESIDENT");
+    assertThatThrownBy(() -> paul.affecterDans(9L, auditeur, TypePerimetre.ECOLE, null, jour,
+        null)).extracting("code").isEqualTo("ROLE_HORS_ECOLE");
+  }
+
+  @Test
   void seulesLesAffectationsDuJourSontValides() {
     Utilisateur paul = paul();
     Role auditeur = Role.predefini("AUDITEUR", "Auditeur", RoleTest.DOSSIER_CONSULTER);

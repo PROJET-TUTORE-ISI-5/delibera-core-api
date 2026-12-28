@@ -61,6 +61,13 @@ public class SessionUtilisateur extends EntiteBase {
   @Column(nullable = false, updatable = false, length = 10)
   private CanalSession canal;
 
+  /**
+   * École active de la session (décision 0044), portée par le jeton d'accès ; nulle pour
+   * l'administrateur de la plateforme.
+   */
+  @Column(name = "ecole_id")
+  private Long ecoleId;
+
   /** Réservé à JPA. */
   protected SessionUtilisateur() {}
 
@@ -79,6 +86,7 @@ public class SessionUtilisateur extends EntiteBase {
         Objects.requireNonNull(empreinteJetonRenouvellement, "empreinteJetonRenouvellement");
     this.ouverteLe = Objects.requireNonNull(maintenant, "maintenant");
     this.derniereActivite = maintenant;
+    this.ecoleId = utilisateur.getDerniereEcoleId();
     this.adresseIp = adresseIp;
     this.appareil = appareil == null || appareil.length() <= TAILLE_APPAREIL
         ? appareil : appareil.substring(0, TAILLE_APPAREIL);
@@ -125,6 +133,10 @@ public class SessionUtilisateur extends EntiteBase {
   /** Ferme la session (déconnexion, désactivation, retrait de rôle, réemploi). */
   public void revoquer() {
     this.revoquee = true;
+  }
+
+  public Long getEcoleId() {
+    return ecoleId;
   }
 
   public Utilisateur getUtilisateur() {

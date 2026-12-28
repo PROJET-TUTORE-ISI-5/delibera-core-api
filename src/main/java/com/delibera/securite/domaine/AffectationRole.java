@@ -43,10 +43,14 @@ public class AffectationRole extends EntiteBase {
   @Column(name = "date_fin")
   private LocalDate dateFin;
 
+  /** École où vaut l'affectation (décision 0044) ; nulle pour l'administrateur de la plateforme. */
+  @Column(name = "ecole_id", updatable = false)
+  private Long ecoleId;
+
   /** Réservé à JPA. */
   protected AffectationRole() {}
 
-  AffectationRole(Utilisateur utilisateur, Role role, TypePerimetre typePerimetre,
+  AffectationRole(Utilisateur utilisateur, Role role, Long ecoleId, TypePerimetre typePerimetre,
       Long perimetreId, LocalDate dateDebut, LocalDate dateFin) {
     Objects.requireNonNull(typePerimetre, "typePerimetre");
     if ((typePerimetre == TypePerimetre.ECOLE) != (perimetreId == null)) {
@@ -64,10 +68,20 @@ public class AffectationRole extends EntiteBase {
     }
     this.utilisateur = utilisateur;
     this.role = role;
+    this.ecoleId = ecoleId;
     this.typePerimetre = typePerimetre;
     this.perimetreId = perimetreId;
     this.dateDebut = dateDebut;
     this.dateFin = dateFin;
+  }
+
+  /** Indique si l'affectation vaut dans l'école donnée (décision 0044). */
+  public boolean vautDans(Long ecole) {
+    return Objects.equals(ecoleId, ecole);
+  }
+
+  public Long getEcoleId() {
+    return ecoleId;
   }
 
   /** Indique si l'affectation vaut le jour donné (bornes comprises). */

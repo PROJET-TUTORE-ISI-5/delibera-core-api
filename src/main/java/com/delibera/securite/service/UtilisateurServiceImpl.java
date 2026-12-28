@@ -108,11 +108,11 @@ class UtilisateurServiceImpl implements UtilisateurService {
     Page<Utilisateur> comptes = statut != null
         ? utilisateurs.filtrer(ecoleId, motif, statut.name(), maintenant, page)
         : sansTexte
-            ? utilisateurs.findByEcoleId(ecoleId, page)
+            ? utilisateurs.rattaches(ecoleId, page)
             : utilisateurs.rechercher(ecoleId, motif, page);
     return comptes.map(u -> new Resume(u.getId(), u.getPrenom(), u.getNom(), u.getEmail(),
         statut(u, maintenant), instant(u.getDerniereConnexion()),
-        u.affectationsValides(jour).stream()
+        u.affectationsValides(jour, ecoleId).stream()
             .map(a -> a.getRole().getLibelle())
             .distinct()
             .sorted()
@@ -225,16 +225,16 @@ class UtilisateurServiceImpl implements UtilisateurService {
   public Affectation affecterRole(Long utilisateurId, NouvelleAffectation nouvelle) {
     Utilisateur utilisateur = compte(utilisateurId);
     AffectationRole affectation = affecter(utilisateur, nouvelle);
-    return affectation(affectation, ecoles.infos(utilisateur.getEcoleId()),
-        jour(utilisateur.getEcoleId()));
+    return affectation(affectation, ecoles.infos(ecole()), jour(ecole()));
   }
 
   @Override
   @Transactional
   public void retirerAffectation(Long utilisateurId, Long affectationId) {
     Utilisateur utilisateur = compte(utilisateurId);
+    Long ecole = ecole();
     AffectationRole affectation = utilisateur.getAffectations().stream()
-        .filter(a -> a.getId().equals(affectationId))
+        .filter(a -> a.vautDans(ecole) && a.getId().equals(affectationId))
         .findFirst()
         .orElseThrow(() -> new RessourceIntrouvableException("Affectation", affectationId));
     Map<String, Object> avant = etat(affectation);
@@ -250,11 +250,12 @@ class UtilisateurServiceImpl implements UtilisateurService {
     if (nouvelle == null || nouvelle.roleId() == null) {
       throw new RegleMetierException("ROLE_OBLIGATOIRE", "Choisissez le rôle à attribuer.");
     }
-    Role role = roles.visibleParId(nouvelle.roleId(), utilisateur.getEcoleId())
+    Long ecole = ecole();
+    Role role = roles.visibleParId(nouvelle.roleId(), ecole)
         .filter(r -> !r.accorde(Permission.ECOLE_GERER))
         .orElseThrow(() -> new RessourceIntrouvableException("Rôle", nouvelle.roleId()));
     exigerPerimetreDeLEcole(nouvelle.typePerimetre(), nouvelle.perimetreId());
-    AffectationRole affectation = utilisateur.affecter(role, nouvelle.typePerimetre(),
+    AffectationRole affectation = utilisateur.affecterDans(ecole, role, nouvelle.typePerimetre(),
         nouvelle.perimetreId(), nouvelle.dateDebut(), nouvelle.dateFin());
     affectations.save(affectation);
     audit.journaliser("ROLE_AFFECTE", ENTITE, utilisateur.getId(), null,
@@ -289,7 +290,7 @@ class UtilisateurServiceImpl implements UtilisateurService {
 
   /** Compte de l'école de l'administrateur ; 404 pour un compte d'une autre école. */
   private Utilisateur compte(Long utilisateurId) {
-    return utilisateurs.findByIdAndEcoleId(utilisateurId, ecole())
+    return utilisateurs.rattacheParId(utilisateurId, ecole())
         .orElseThrow(() -> new RessourceIntrouvableException("Utilisateur", utilisateurId));
   }
 
@@ -315,15 +316,18 @@ class UtilisateurServiceImpl implements UtilisateurService {
 
   private Fiche fiche(Utilisateur utilisateur) {
     LocalDateTime maintenant = maintenant();
-    Optional<InfosEcole> ecole = ecoles.infos(utilisateur.getEcoleId());
-    LocalDate jour = jour(utilisateur.getEcoleId());
+    Long ecoleId = ecole();
+    Optional<InfosEcole> ecole = ecoles.infos(ecoleId);
+    LocalDate jour = jour(ecoleId);
     int sessionsOuvertes = (int) sessions
         .findByUtilisateurIdAndRevoqueeFalseOrderByDerniereActiviteDesc(utilisateur.getId())
         .stream()
         .filter(s -> s.estActive(maintenant, proprietes.inactiviteMax(),
             proprietes.dureeMaxSession()))
         .count();
+    // Seules les affectations de cette école (décision 0044)
     List<Affectation> liste = utilisateur.getAffectations().stream()
+        .filter(a -> a.vautDans(ecoleId))
         .sorted(Comparator.comparing(AffectationRole::getDateDebut).reversed())
         .map(a -> affectation(a, ecole, jour))
         .toList();
