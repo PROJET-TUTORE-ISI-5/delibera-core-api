@@ -276,6 +276,9 @@ class MonCompteController {
   @ApiResponse(responseCode = "401", description = "SESSION_EXPIREE ou SESSION_REVOQUEE",
       content = @Content(mediaType = PROBLEME,
           schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "403", description = "Accès refusé",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
   @ApiResponse(responseCode = "422", description = "ECOLE_INACCESSIBLE",
       content = @Content(mediaType = PROBLEME,
           schema = @Schema(implementation = ProblemDetail.class)))

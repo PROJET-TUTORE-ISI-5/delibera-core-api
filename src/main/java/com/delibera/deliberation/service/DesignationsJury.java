@@ -56,7 +56,12 @@ class DesignationsJury {
 
   /** Date du jour dans le fuseau de l'école courante. */
   LocalDate aujourdhui() {
-    return LocalDate.now(horloge.withZone(zone(ecole())));
+    return LocalDate.now(horloge.withZone(fuseau()));
+  }
+
+  /** Fuseau de l'école courante (celui par défaut sans école). */
+  ZoneId fuseau() {
+    return zone(ecole());
   }
 
   /** Met dans la file d'envoi le courriel de désignation, dans la transaction de l'appelant. */
