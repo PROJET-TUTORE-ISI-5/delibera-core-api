@@ -66,15 +66,16 @@ public class VerificationSession {
       throw EchecAuthentificationException.sessionExpiree();
     }
     Utilisateur utilisateur = session.getUtilisateur();
+    Long ecole = session.getEcoleId();
     if (!utilisateur.isActif() || (!utilisateur.estAdministrateurPlateforme()
-        && !ecoles.estActive(utilisateur.getEcoleId()))) {
+        && (!utilisateur.peutTravaillerDans(ecole) || !ecoles.estActive(ecole)))) {
       session.revoquer();
       throw EchecAuthentificationException.sessionRevoquee();
     }
     sessions.enregistrerActivite(sessionId, maintenant);
-    LocalDate jour = FuseauEcole.jour(ecoles, proprietes, utilisateur.getEcoleId(),
-        horloge.instant());
-    return utilisateur.affectationsValides(jour).stream()
+    LocalDate jour = FuseauEcole.jour(ecoles, proprietes, ecole, horloge.instant());
+    // Seuls les rôles de l'école active comptent (décision 0044)
+    return utilisateur.affectationsValides(jour, ecole).stream()
         .flatMap(affectation -> affectation.getRole().getPermissions().stream())
         .map(Permission::getCode)
         .collect(Collectors.toUnmodifiableSet());

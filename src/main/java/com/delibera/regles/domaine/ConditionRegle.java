@@ -91,6 +91,10 @@ public class ConditionRegle extends EntiteEcole {
       throw new RegleMetierException(SEUIL_LIMITE_SANS_DEROGATION,
           rang + " : seule une condition dérogeable a un seuil limite.");
     }
+    if (seuilLimite != null && operateur == OperateurComparaison.DIFFERENT) {
+      throw new RegleMetierException(SEUIL_LIMITE_INVALIDE, rang + " : une condition « != » "
+          + "n'a pas de marge, donc pas de seuil limite (décision 0043).");
+    }
     if (seuilLimite != null && !operateur.seuilLimiteCoherent(valeur, seuilLimite)) {
       throw new RegleMetierException(SEUIL_LIMITE_INVALIDE, rang + " : le seuil limite ("
           + seuilLimite.toPlainString() + ") ne doit pas atteindre la valeur de la condition ("
@@ -138,12 +142,30 @@ public class ConditionRegle extends EntiteEcole {
   }
 
   /**
-   * Applique l'opérateur au seuil limite au lieu de la valeur : l'échec reste dans la marge du
-   * jury. Faux pour une condition non dérogeable ou sans seuil limite (aucune marge, T02).
+   * L'échec reste dans la marge du jury. Faux pour une condition non dérogeable ou sans seuil
+   * limite (aucune marge, T02).
+   *
+   * <ul>
+   *   <li>{@code >=}, {@code >}, {@code <=}, {@code <} : l'opérateur appliqué au seuil limite au
+   *       lieu de la valeur ;
+   *   <li>{@code =} : le sens vient du seuil limite (décision 0043) — en dessous de la valeur,
+   *       marge si {@code observée >= seuil limite} ; au-dessus, si {@code observée <= seuil
+   *       limite} ;
+   *   <li>{@code !=} : jamais de marge.
+   * </ul>
    */
   public boolean atteintSeuilLimite(ContexteEvaluation ctx) {
-    return derogeable && seuilLimite != null
-        && operateur.evaluer(valeurObservee(ctx), seuilLimite);
+    if (!derogeable || seuilLimite == null) {
+      return false;
+    }
+    BigDecimal observee = valeurObservee(ctx);
+    return switch (operateur) {
+      case EGAL -> OperateurComparaison.evaluerVers(observee, seuilLimite,
+          seuilLimite.compareTo(valeur) < 0 ? OperateurComparaison.SUP_EGAL
+              : OperateurComparaison.INF_EGAL);
+      case DIFFERENT -> false;
+      default -> operateur.evaluer(observee, seuilLimite);
+    };
   }
 
   public ReglePassage getRegle() {

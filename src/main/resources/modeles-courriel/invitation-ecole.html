@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width"><title>Délibéra</title></head>
+<body style="margin:0;padding:24px 0;background:#f3f4f6;font-family:Inter,Arial,Helvetica,sans-serif;color:#111827;">
+<table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" style="width:600px;max-width:100%;background:#ffffff;border-top:4px solid #2f5ae5;border-radius:12px;">
+<tr><td style="padding:32px 40px 0 40px;"><table th:replace="~{commun.html :: entete}"></table></td></tr>
+<tr><td style="padding:20px 40px 0 40px;"><div style="border-top:1px solid #e5e7eb;"></div></td></tr>
+<tr><td style="padding:20px 40px 0 40px;font-size:15px;line-height:1.5;">
+<h1 style="margin:0 0 20px 0;font-size:24px;line-height:1.25;color:#111827;">Vous êtes invité dans une école</h1>
+<p style="margin:0 0 20px 0;"> Bonjour <span th:text="${nomComplet}">Clarisse Fotso</span>,</p>
+<p style="margin:0 0 20px 0;"> <strong th:text="${nomEcole}">École d'exemple</strong> (<span th:text="${sigleEcole}">EDE</span>) vous invite à la rejoindre sur Délibéra avec votre compte actuel (<span th:text="${email}">e-mail</span>).</p>
+<div style="margin:0 0 20px 0;padding:12px 16px;background:#eef2ff;border-radius:8px;">
+<p style="margin:0 0 4px 0;font-size:14px;font-weight:bold;">Un seul compte pour vos écoles</p>
+<p style="margin:0;font-size:14px;line-height:1.5;">Vous garderez le même e-mail, le même mot de passe et la même double authentification. Vous passerez d’une école à l’autre depuis la barre supérieure. Tant que vous n’avez pas accepté, cette école ne voit que votre nom et votre e-mail.</p>
+</div>
+<div th:replace="~{commun.html :: bouton('Voir l’invitation', ${lien})}"></div>
+<p style="margin:0 0 20px 0;color:#4b5563;"> Le lien est valable jusqu’au <span th:text="${dateLimite}">4 janvier 2027 à 10 h 12</span>. Vous ne connaissez pas cette école ? Refusez l’invitation : votre compte ne change pas.</p>
+</td></tr>
+<tr><td style="padding:0 40px;"><div style="border-top:1px solid #e5e7eb;"></div></td></tr>
+<tr><td style="padding:20px 40px 32px 40px;"><div th:replace="~{commun.html :: pied}"></div></td></tr>
+</table>
+</body>
+</html>

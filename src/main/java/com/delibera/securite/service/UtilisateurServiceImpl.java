@@ -15,6 +15,7 @@ import com.delibera.securite.domaine.JetonUtilisateur;
 import com.delibera.securite.domaine.Permission;
 import com.delibera.securite.domaine.Role;
 import com.delibera.securite.domaine.SessionUtilisateur;
+import com.delibera.securite.domaine.StatutRattachement;
 import com.delibera.securite.domaine.TypeJeton;
 import com.delibera.securite.domaine.TypePerimetre;
 import com.delibera.securite.domaine.Utilisateur;
@@ -59,6 +60,7 @@ class UtilisateurServiceImpl implements UtilisateurService {
   private final EcoleService ecoles;
   private final ReferentielService referentiel;
   private final EmissionLienActivation liensActivation;
+  private final EmissionInvitation invitations;
   private final AuditService audit;
   private final SecuriteProprietes proprietes;
   private final AppartenanceJury jurys;
@@ -73,15 +75,16 @@ class UtilisateurServiceImpl implements UtilisateurService {
   UtilisateurServiceImpl(UtilisateurRepository utilisateurs, RoleRepository roles,
       AffectationRoleRepository affectations, SessionUtilisateurRepository sessions,
       JetonUtilisateurRepository jetons, EcoleService ecoles, ReferentielService referentiel,
-      EmissionLienActivation liensActivation, AuditService audit,
+      EmissionLienActivation liensActivation, EmissionInvitation invitations, AuditService audit,
       SecuriteProprietes proprietes, AppartenanceJury jurys) {
     this(new Depots(utilisateurs, roles, affectations, sessions, jetons), jurys, ecoles,
-        referentiel, liensActivation, audit, proprietes, Clock.systemUTC());
+        referentiel, liensActivation, invitations, audit, proprietes, Clock.systemUTC());
   }
 
   UtilisateurServiceImpl(Depots depots, AppartenanceJury jurys, EcoleService ecoles,
       ReferentielService referentiel, EmissionLienActivation liensActivation,
-      AuditService audit, SecuriteProprietes proprietes, Clock horloge) {
+      EmissionInvitation invitations, AuditService audit, SecuriteProprietes proprietes,
+      Clock horloge) {
     this.utilisateurs = depots.utilisateurs();
     this.roles = depots.roles();
     this.affectations = depots.affectations();
@@ -91,6 +94,7 @@ class UtilisateurServiceImpl implements UtilisateurService {
     this.ecoles = ecoles;
     this.referentiel = referentiel;
     this.liensActivation = liensActivation;
+    this.invitations = invitations;
     this.audit = audit;
     this.proprietes = proprietes;
     this.horloge = horloge;
@@ -108,11 +112,12 @@ class UtilisateurServiceImpl implements UtilisateurService {
     Page<Utilisateur> comptes = statut != null
         ? utilisateurs.filtrer(ecoleId, motif, statut.name(), maintenant, page)
         : sansTexte
-            ? utilisateurs.findByEcoleId(ecoleId, page)
+            ? utilisateurs.rattaches(ecoleId, page)
             : utilisateurs.rechercher(ecoleId, motif, page);
     return comptes.map(u -> new Resume(u.getId(), u.getPrenom(), u.getNom(), u.getEmail(),
-        statut(u, maintenant), instant(u.getDerniereConnexion()),
-        u.affectationsValides(jour).stream()
+        statut(u, maintenant, ecoleId),
+        estInvite(u, ecoleId) ? null : instant(u.getDerniereConnexion()),
+        u.affectationsValides(jour, ecoleId).stream()
             .map(a -> a.getRole().getLibelle())
             .distinct()
             .sorted()
@@ -132,6 +137,11 @@ class UtilisateurServiceImpl implements UtilisateurService {
       List<NouvelleAffectation> nouvelles) {
     Long ecoleId = ecole();
     Utilisateur utilisateur = new Utilisateur(email, prenom, nom, ecoleId);
+    Optional<Utilisateur> existant = utilisateurs.findByEmail(utilisateur.getEmail());
+    if (existant.isPresent() && !existant.get().estAdministrateurPlateforme()
+        && existant.get().rattachement(ecoleId).isEmpty()) {
+      return inviter(existant.get(), ecoleId, nouvelles);
+    }
     exigerEmailLibre(utilisateur.getEmail(), null);
     utilisateurs.save(utilisateur);
     journaliser("COMPTE_CREE", utilisateur, null, identite(utilisateur));
@@ -142,10 +152,60 @@ class UtilisateurServiceImpl implements UtilisateurService {
     return fiche(utilisateur);
   }
 
+  /**
+   * Invite un compte d'une autre école au lieu d'en créer un (décision 0044) : son identité ne
+   * change pas, ses rôles dans l'école peuvent être préparés, et l'école ne lui est accessible
+   * qu'après acceptation.
+   */
+  private Fiche inviter(Utilisateur utilisateur, Long ecoleId,
+      List<NouvelleAffectation> nouvelles) {
+    utilisateur.inviter(ecoleId, maintenant());
+    utilisateurs.save(utilisateur);
+    journaliser("INVITATION_ENVOYEE", utilisateur, null);
+    if (nouvelles != null) {
+      nouvelles.forEach(nouvelle -> affecter(utilisateur, nouvelle));
+    }
+    invitations.emettre(utilisateur, ecoleId);
+    return fiche(utilisateur);
+  }
+
+  @Override
+  @Transactional
+  public void retirerDeLEcole(Long utilisateurId) {
+    Utilisateur utilisateur = compte(utilisateurId);
+    Long ecole = ecole();
+    boolean invite = utilisateur.rattachement(ecole)
+        .filter(r -> r.getStatut() == StatutRattachement.INVITE).isPresent();
+    utilisateur.retirerDe(ecole);
+    invitations.revoquer(utilisateur, ecole);
+    int fermees = revoquerSessionsDans(utilisateur, ecole);
+    journaliser(invite ? "INVITATION_RETIREE" : "COMPTE_RETIRE", utilisateur,
+        fermees + " session(s) fermée(s)");
+  }
+
+  /** Les actions sur un compte invité attendent son acceptation (décision 0044). */
+  private void exigerRattachementAccepte(Utilisateur utilisateur) {
+    if (estInvite(utilisateur, ecole())) {
+      throw new ConflitException("INVITATION_EN_ATTENTE",
+          "Ce compte n'a pas encore accepté l'invitation de l'école.");
+    }
+  }
+
+  private static boolean estInvite(Utilisateur utilisateur, Long ecole) {
+    return utilisateur.rattachement(ecole)
+        .filter(r -> r.getStatut() == StatutRattachement.INVITE).isPresent();
+  }
+
   @Override
   @Transactional
   public Fiche modifier(Long utilisateurId, String email, String prenom, String nom) {
     Utilisateur utilisateur = compte(utilisateurId);
+    exigerRattachementAccepte(utilisateur);
+    if (utilisateur.estPartageHors(ecole())) {
+      // Changer l'e-mail d'un compte partagé donnerait la main sur les autres écoles (0044)
+      throw new RegleMetierException("COMPTE_PARTAGE", "Ce compte est aussi rattaché à une "
+          + "autre école : la personne modifie elle-même son identité.");
+    }
     Map<String, Object> avant = identite(utilisateur);
     String nouvelEmail =
         email == null ? utilisateur.getEmail() : Utilisateur.normaliserEmail(email);
@@ -165,9 +225,13 @@ class UtilisateurServiceImpl implements UtilisateurService {
   @Transactional
   public Fiche desactiver(Long utilisateurId) {
     Utilisateur utilisateur = compte(utilisateurId);
-    if (utilisateur.isActif()) {
-      utilisateur.desactiver();
-      int fermees = revoquerSessions(utilisateur);
+    exigerRattachementAccepte(utilisateur);
+    Long ecole = ecole();
+    if (utilisateur.estActifDans(ecole)) {
+      utilisateur.desactiverDans(ecole);
+      int fermees = revoquerSessionsDans(utilisateur, ecole);
+      jetons.findByUtilisateurIdAndTypeAndUtiliseFalse(utilisateur.getId(),
+          TypeJeton.ETAPE_CONNEXION).forEach(JetonUtilisateur::revoquer);
       journaliser("COMPTE_DESACTIVE", utilisateur, fermees + " session(s) fermée(s)");
     }
     return fiche(utilisateur);
@@ -177,8 +241,10 @@ class UtilisateurServiceImpl implements UtilisateurService {
   @Transactional
   public Fiche reactiver(Long utilisateurId) {
     Utilisateur utilisateur = compte(utilisateurId);
-    if (!utilisateur.isActif()) {
-      utilisateur.reactiver();
+    exigerRattachementAccepte(utilisateur);
+    Long ecole = ecole();
+    if (!utilisateur.estActifDans(ecole)) {
+      utilisateur.reactiverDans(ecole);
       journaliser("COMPTE_REACTIVE", utilisateur, null);
     }
     return fiche(utilisateur);
@@ -188,6 +254,7 @@ class UtilisateurServiceImpl implements UtilisateurService {
   @Transactional
   public Fiche deverrouiller(Long utilisateurId) {
     Utilisateur utilisateur = compte(utilisateurId);
+    exigerRattachementAccepte(utilisateur);
     if (!utilisateur.estVerrouille(maintenant())) {
       throw new ConflitException("COMPTE_NON_VERROUILLE", "Ce compte n'est pas verrouillé.");
     }
@@ -200,6 +267,7 @@ class UtilisateurServiceImpl implements UtilisateurService {
   @Transactional
   public Fiche reinitialiserDoubleAuthentification(Long utilisateurId) {
     Utilisateur utilisateur = compte(utilisateurId);
+    exigerRattachementAccepte(utilisateur);
     utilisateur.reinitialiserDoubleAuthentification();
     int fermees = revoquerSessions(utilisateur);
     journaliser("DOUBLE_AUTHENTIFICATION_REINITIALISEE", utilisateur,
@@ -211,6 +279,11 @@ class UtilisateurServiceImpl implements UtilisateurService {
   @Transactional
   public void renvoyerLienActivation(Long utilisateurId) {
     Utilisateur utilisateur = compte(utilisateurId);
+    if (estInvite(utilisateur, ecole())) {
+      invitations.emettre(utilisateur, ecole());
+      journaliser("INVITATION_RENVOYEE", utilisateur, null);
+      return;
+    }
     if (!utilisateur.estEnAttenteActivation()) {
       throw new ConflitException("COMPTE_DEJA_ACTIVE", "Ce compte est déjà activé.");
     }
@@ -225,21 +298,21 @@ class UtilisateurServiceImpl implements UtilisateurService {
   public Affectation affecterRole(Long utilisateurId, NouvelleAffectation nouvelle) {
     Utilisateur utilisateur = compte(utilisateurId);
     AffectationRole affectation = affecter(utilisateur, nouvelle);
-    return affectation(affectation, ecoles.infos(utilisateur.getEcoleId()),
-        jour(utilisateur.getEcoleId()));
+    return affectation(affectation, ecoles.infos(ecole()), jour(ecole()));
   }
 
   @Override
   @Transactional
   public void retirerAffectation(Long utilisateurId, Long affectationId) {
     Utilisateur utilisateur = compte(utilisateurId);
+    Long ecole = ecole();
     AffectationRole affectation = utilisateur.getAffectations().stream()
-        .filter(a -> a.getId().equals(affectationId))
+        .filter(a -> a.vautDans(ecole) && a.getId().equals(affectationId))
         .findFirst()
         .orElseThrow(() -> new RessourceIntrouvableException("Affectation", affectationId));
     Map<String, Object> avant = etat(affectation);
     utilisateur.retirerAffectation(affectation);
-    int fermees = revoquerSessions(utilisateur);
+    int fermees = revoquerSessionsDans(utilisateur, ecole);
     audit.journaliser("ROLE_RETIRE", ENTITE, utilisateur.getId(), null,
         affectation.getRole().getCode() + " retiré ; " + fermees + " session(s) fermée(s)",
         null, avant, null);
@@ -250,11 +323,12 @@ class UtilisateurServiceImpl implements UtilisateurService {
     if (nouvelle == null || nouvelle.roleId() == null) {
       throw new RegleMetierException("ROLE_OBLIGATOIRE", "Choisissez le rôle à attribuer.");
     }
-    Role role = roles.visibleParId(nouvelle.roleId(), utilisateur.getEcoleId())
+    Long ecole = ecole();
+    Role role = roles.visibleParId(nouvelle.roleId(), ecole)
         .filter(r -> !r.accorde(Permission.ECOLE_GERER))
         .orElseThrow(() -> new RessourceIntrouvableException("Rôle", nouvelle.roleId()));
     exigerPerimetreDeLEcole(nouvelle.typePerimetre(), nouvelle.perimetreId());
-    AffectationRole affectation = utilisateur.affecter(role, nouvelle.typePerimetre(),
+    AffectationRole affectation = utilisateur.affecterDans(ecole, role, nouvelle.typePerimetre(),
         nouvelle.perimetreId(), nouvelle.dateDebut(), nouvelle.dateFin());
     affectations.save(affectation);
     audit.journaliser("ROLE_AFFECTE", ENTITE, utilisateur.getId(), null,
@@ -289,7 +363,7 @@ class UtilisateurServiceImpl implements UtilisateurService {
 
   /** Compte de l'école de l'administrateur ; 404 pour un compte d'une autre école. */
   private Utilisateur compte(Long utilisateurId) {
-    return utilisateurs.findByIdAndEcoleId(utilisateurId, ecole())
+    return utilisateurs.rattacheParId(utilisateurId, ecole())
         .orElseThrow(() -> new RessourceIntrouvableException("Utilisateur", utilisateurId));
   }
 
@@ -300,6 +374,17 @@ class UtilisateurServiceImpl implements UtilisateurService {
           throw new ConflitException("EMAIL_DEJA_UTILISE",
               "Cette adresse e-mail est déjà utilisée par un autre compte.");
         });
+  }
+
+  /** Révoque les sessions ouvertes sur une école seulement (décision 0044). */
+  private int revoquerSessionsDans(Utilisateur utilisateur, Long ecole) {
+    List<SessionUtilisateur> ouvertes =
+        sessions.findByUtilisateurIdAndRevoqueeFalseOrderByDerniereActiviteDesc(
+            utilisateur.getId()).stream()
+            .filter(s -> ecole.equals(s.getEcoleId()))
+            .toList();
+    ouvertes.forEach(SessionUtilisateur::revoquer);
+    return ouvertes.size();
   }
 
   /** Révoque les sessions ouvertes et les jetons d'étape du compte (effet immédiat). */
@@ -315,20 +400,29 @@ class UtilisateurServiceImpl implements UtilisateurService {
 
   private Fiche fiche(Utilisateur utilisateur) {
     LocalDateTime maintenant = maintenant();
-    Optional<InfosEcole> ecole = ecoles.infos(utilisateur.getEcoleId());
-    LocalDate jour = jour(utilisateur.getEcoleId());
+    Long ecoleId = ecole();
+    Optional<InfosEcole> ecole = ecoles.infos(ecoleId);
+    LocalDate jour = jour(ecoleId);
     int sessionsOuvertes = (int) sessions
         .findByUtilisateurIdAndRevoqueeFalseOrderByDerniereActiviteDesc(utilisateur.getId())
         .stream()
         .filter(s -> s.estActive(maintenant, proprietes.inactiviteMax(),
             proprietes.dureeMaxSession()))
         .count();
+    // Seules les affectations de cette école (décision 0044)
     List<Affectation> liste = utilisateur.getAffectations().stream()
+        .filter(a -> a.vautDans(ecoleId))
         .sorted(Comparator.comparing(AffectationRole::getDateDebut).reversed())
         .map(a -> affectation(a, ecole, jour))
         .toList();
+    if (estInvite(utilisateur, ecoleId)) {
+      // Invité : l'école ne voit que son nom, son e-mail et les rôles préparés (décision 0044)
+      return new Fiche(utilisateur.getId(), utilisateur.getPrenom(), utilisateur.getNom(),
+          utilisateur.getEmail(), StatutCompte.INVITATION_ENVOYEE, null, null, 0, null, 0,
+          ecole.map(InfosEcole::doubleAuthentification).orElse(false), null, liste, List.of());
+    }
     return new Fiche(utilisateur.getId(), utilisateur.getPrenom(), utilisateur.getNom(),
-        utilisateur.getEmail(), statut(utilisateur, maintenant),
+        utilisateur.getEmail(), statut(utilisateur, maintenant, ecoleId),
         instant(utilisateur.getCreeLe()), instant(utilisateur.getDerniereConnexion()),
         utilisateur.getNbEchecs(),
         utilisateur.estVerrouille(maintenant) ? instant(utilisateur.getVerrouilleJusqua()) : null,
@@ -345,8 +439,13 @@ class UtilisateurServiceImpl implements UtilisateurService {
         a.estValide(jour));
   }
 
-  private static StatutCompte statut(Utilisateur utilisateur, LocalDateTime maintenant) {
-    if (!utilisateur.isActif()) {
+  /** État du compte dans l'école : désactivé s'il l'est dans cette école (décision 0044). */
+  private static StatutCompte statut(Utilisateur utilisateur, LocalDateTime maintenant,
+      Long ecole) {
+    if (estInvite(utilisateur, ecole)) {
+      return StatutCompte.INVITATION_ENVOYEE;
+    }
+    if (!utilisateur.estActifDans(ecole)) {
       return StatutCompte.DESACTIVE;
     }
     if (utilisateur.estEnAttenteActivation()) {

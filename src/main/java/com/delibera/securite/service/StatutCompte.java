@@ -9,5 +9,7 @@ public enum StatutCompte {
   /** Trop d'échecs : connexion impossible jusqu'à {@code verrouilleJusqua}. */
   VERROUILLE,
   /** Désactivé par l'administrateur. */
-  DESACTIVE
+  DESACTIVE,
+  /** Compte d'une autre école invité, pas encore accepté (décision 0044). */
+  INVITATION_ENVOYEE
 }

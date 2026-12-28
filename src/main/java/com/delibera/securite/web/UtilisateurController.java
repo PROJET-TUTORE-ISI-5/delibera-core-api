@@ -78,10 +78,12 @@ class UtilisateurController {
   }
 
   @Operation(
-      summary = "Créer un compte et envoyer son lien d'activation",
+      summary = "Créer un compte et envoyer son lien d'activation, ou inviter un compte existant",
       description = "CU12. Permission : UTILISATEUR_GERER. Le compte est créé dans l'école de "
           + "l'administrateur, "
-          + "avec ses premières affectations ; un lien d'activation valable 72 h part par e-mail.")
+          + "avec ses premières affectations ; un lien d'activation valable 72 h part par e-mail. "
+          + "Si l'e-mail est celui d'un compte d'une autre école, ce compte est invité "
+          + "(décision 0044) : statut INVITATION_ENVOYEE et lien d'acceptation de 7 jours.")
   @ApiResponse(responseCode = "201", description = "Compte créé",
       headers = @Header(name = HttpHeaders.LOCATION, description = "URI de la ressource créée"),
       content = @Content(schema = @Schema(implementation = FicheUtilisateurReponse.class)))
@@ -309,6 +311,35 @@ class UtilisateurController {
       @Parameter(description = "Identifiant du compte", example = "12")
           @PathVariable Long utilisateurId) {
     utilisateurs.renvoyerLienActivation(utilisateurId);
+    return ResponseEntity.noContent().build();
+  }
+
+  @Operation(
+      summary = "Retirer un compte de l'école",
+      description = "Décision 0044. Permission : UTILISATEUR_GERER. Retire le rattachement du "
+          + "compte à l'école, ses rôles dans l'école et ses sessions ouvertes sur elle, ou une "
+          + "invitation en attente. Le compte et ses autres écoles ne changent pas.")
+  @ApiResponse(responseCode = "204", description = "Compte retiré de l'école")
+  @ApiResponse(responseCode = "401", description = "Jeton absent, invalide ou expiré",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "403",
+      description = "ACCES_REFUSE : permission UTILISATEUR_GERER absente",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "404",
+      description = "RESSOURCE_INTROUVABLE : compte inconnu dans l'école",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "422",
+      description = "DERNIER_RATTACHEMENT : seule école du compte, à désactiver plutôt",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @DeleteMapping("/{utilisateurId}/rattachement")
+  ResponseEntity<Void> retirerDeLEcole(
+      @Parameter(description = "Identifiant du compte", example = "12")
+          @PathVariable Long utilisateurId) {
+    utilisateurs.retirerDeLEcole(utilisateurId);
     return ResponseEntity.noContent().build();
   }
 

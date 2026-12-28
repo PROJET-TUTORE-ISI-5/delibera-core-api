@@ -9,6 +9,7 @@ import static com.delibera.regles.domaine.OperateurComparaison.SUP_EGAL;
 import static com.delibera.regles.fixtures.ReferentielFictif.credits;
 import static com.delibera.regles.fixtures.ReferentielFictif.sansDette;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.delibera.regles.fixtures.ReferentielFictif;
 import java.math.BigDecimal;
@@ -93,6 +94,29 @@ class MoteurReglesTest {
     assertThat(condition.estSatisfaite(etudiant(42))).isFalse();
     assertThat(condition.atteintSeuilLimite(etudiant(42))).isTrue();
     assertThat(condition.atteintSeuilLimite(etudiant(41))).isFalse();
+  }
+
+  @Test
+  void laMargeDUneConditionEgaleSuitLeSensDuSeuilLimite() {
+    // « crédits = 120 (dér. 115) » : marge de 115 à 119 (décision 0043)
+    ConditionRegle egal = credits(1, EGAL, 120, true, 115);
+    assertThat(egal.estSatisfaite(etudiant(117))).isFalse();
+    assertThat(egal.atteintSeuilLimite(etudiant(117))).isTrue();
+    assertThat(egal.atteintSeuilLimite(etudiant(115))).isTrue();
+    assertThat(egal.atteintSeuilLimite(etudiant(114))).isFalse();
+    // Seuil limite au-dessus de la valeur : marge vers le haut
+    ConditionRegle versLeHaut = credits(1, EGAL, 6, true, 9);
+    assertThat(versLeHaut.atteintSeuilLimite(etudiant(8))).isTrue();
+    assertThat(versLeHaut.atteintSeuilLimite(etudiant(10))).isFalse();
+    // Les autres opérateurs gardent leur strictness
+    assertThat(credits(1, SUP, 45, true, 42).atteintSeuilLimite(etudiant(42))).isFalse();
+    assertThat(credits(1, INF_EGAL, 6, true, 9).atteintSeuilLimite(etudiant(9))).isTrue();
+  }
+
+  @Test
+  void uneConditionDifferenteNAPasDeSeuilLimite() {
+    assertThatThrownBy(() -> credits(1, DIFFERENT, 45, true, 42))
+        .extracting("code").isEqualTo(ConditionRegle.SEUIL_LIMITE_INVALIDE);
   }
 
   @Test

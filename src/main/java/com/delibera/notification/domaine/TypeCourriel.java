@@ -26,7 +26,13 @@ public enum TypeCourriel {
    * Désignation dans un jury (CU17). Variables propres : {@code qualite} (« président » ou
    * « membre »), {@code president} (booléen), {@code niveau}, {@code annee}, {@code lien}.
    */
-  DESIGNATION_JURY("designation-jury");
+  DESIGNATION_JURY("designation-jury"),
+  /**
+   * Invitation d'un compte existant dans une autre école (décision 0044). {@code nomEcole} et
+   * {@code sigleEcole} désignent l'école qui invite. Variables propres : {@code lien},
+   * {@code dateLimite}.
+   */
+  INVITATION_ECOLE("invitation-ecole");
 
   private final String modele;
 

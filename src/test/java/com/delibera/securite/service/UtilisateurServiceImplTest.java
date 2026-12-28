@@ -72,9 +72,9 @@ class UtilisateurServiceImplTest {
     when(utilisateurs.save(any())).thenAnswer(i -> enregistrer(i.getArgument(0)));
     when(utilisateurs.findByEmail(anyString())).thenAnswer(i -> comptesEnBase.stream()
         .filter(u -> u.getEmail().equals(i.getArgument(0))).findFirst());
-    when(utilisateurs.findByIdAndEcoleId(any(), any())).thenAnswer(i -> comptesEnBase.stream()
+    when(utilisateurs.rattacheParId(any(), any())).thenAnswer(i -> comptesEnBase.stream()
         .filter(u -> u.getId().equals(i.getArgument(0))
-            && i.getArgument(1).equals(u.getEcoleId()))
+            && u.rattachement(i.getArgument(1)).isPresent())
         .findFirst());
 
     RoleRepository roles = mock(RoleRepository.class);
@@ -106,7 +106,7 @@ class UtilisateurServiceImplTest {
 
     service = new UtilisateurServiceImpl(new UtilisateurServiceImpl.Depots(utilisateurs, roles,
         affectations, sessions, jetons), mock(AppartenanceJury.class), ecoles, referentiel,
-        liens, audit,
+        liens, mock(EmissionInvitation.class), audit,
         ProprietesDeTest.SECURITE, new AuthServiceImplTest.HorlogeReglable(
             Instant.parse("2026-12-07T09:00:00Z")));
 

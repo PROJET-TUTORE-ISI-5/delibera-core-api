@@ -357,7 +357,9 @@ class AuthServiceImpl implements AuthService {
       throw EchecAuthentificationException.sessionExpiree();
     }
     Utilisateur utilisateur = session.getUtilisateur();
-    if (!accesOuvert(utilisateur)) {
+    Long ecole = session.getEcoleId();
+    if (!accesOuvert(utilisateur) || ecole != null
+        && (!utilisateur.peutTravaillerDans(ecole) || !ecoles.estActive(ecole))) {
       session.revoquer();
       throw EchecAuthentificationException.sessionRevoquee();
     }
@@ -426,9 +428,10 @@ class AuthServiceImpl implements AuthService {
    * enregistrer une application ; l'administrateur de la plateforme n'y est pas soumis.
    */
   EtapeConnexion etapeSuivante(Utilisateur utilisateur, EtapeConnexion apres) {
+    // Exigée si l'une des écoles accessibles l'exige : changer d'école ne redemande rien (0044)
     boolean exigee = !utilisateur.estAdministrateurPlateforme()
-        && ecoles.infos(utilisateur.getEcoleId())
-            .map(InfosEcole::doubleAuthentification).orElse(false);
+        && ecolesAccessibles(utilisateur).stream()
+            .anyMatch(e -> ecoles.infos(e).map(InfosEcole::doubleAuthentification).orElse(false));
     for (EtapeConnexion etape : EtapeConnexion.values()) {
       if (apres != null && etape.ordinal() <= apres.ordinal()) {
         continue;
@@ -481,6 +484,7 @@ class AuthServiceImpl implements AuthService {
     utilisateur.reinitialiserEchecs();
     utilisateur.enregistrerConnexion(maintenant);
     revoquerJetonsEtape(utilisateur);
+    ecoleDeConnexion(utilisateur).ifPresent(utilisateur::choisirEcole);
     String jetonRenouvellement = JetonsAleatoires.nouveau();
     SessionUtilisateur session = sessions.save(new SessionUtilisateur(utilisateur,
         JetonsAleatoires.empreinte(jetonRenouvellement), maintenant, adresseIp,
@@ -538,18 +542,36 @@ class AuthServiceImpl implements AuthService {
   }
 
   private void verifierAcces(Utilisateur utilisateur) {
-    if (!utilisateur.isActif()) {
+    if (!utilisateur.isActif() || !utilisateur.estAdministrateurPlateforme()
+        && utilisateur.getRattachements().stream().noneMatch(r -> r.estUtilisable())) {
       throw EchecAuthentificationException.compteDesactive();
     }
-    if (!utilisateur.estAdministrateurPlateforme()
-        && !ecoles.estActive(utilisateur.getEcoleId())) {
+    if (!utilisateur.estAdministrateurPlateforme() && ecoleDeConnexion(utilisateur).isEmpty()) {
       throw EchecAuthentificationException.ecoleSuspendue();
     }
   }
 
   private boolean accesOuvert(Utilisateur utilisateur) {
     return utilisateur.isActif() && (utilisateur.estAdministrateurPlateforme()
-        || ecoles.estActive(utilisateur.getEcoleId()));
+        || ecoleDeConnexion(utilisateur).isPresent());
+  }
+
+  // --- Écoles du compte (décision 0044) ---
+
+  /** Écoles accessibles du compte (décision 0044). */
+  List<Long> ecolesAccessibles(Utilisateur utilisateur) {
+    return EcolesAccessibles.liste(utilisateur, ecoles).stream().map(InfosEcole::id).toList();
+  }
+
+  /** École où s'ouvre la session (décision 0044). */
+  Optional<Long> ecoleDeConnexion(Utilisateur utilisateur) {
+    return EcolesAccessibles.deConnexion(utilisateur, ecoles);
+  }
+
+  /** École des courriels, de l'identité et du journal : celle de la connexion, sinon l'origine. */
+  private Long ecoleDe(Utilisateur utilisateur) {
+    return utilisateur.estAdministrateurPlateforme() ? null
+        : ecoleDeConnexion(utilisateur).orElse(utilisateur.getEcoleId());
   }
 
   /** Un seul jeton d'étape actif par compte. */
@@ -569,14 +591,14 @@ class AuthServiceImpl implements AuthService {
   }
 
   private IdentiteConnexion identite(Utilisateur utilisateur) {
-    Optional<InfosEcole> ecole = ecoles.infos(utilisateur.getEcoleId());
+    Optional<InfosEcole> ecole = ecoles.infos(ecoleDe(utilisateur));
     return new IdentiteConnexion(utilisateur.getPrenom(), utilisateur.getNom(),
         utilisateur.getEmail(), ecole.map(InfosEcole::nom).orElse(null),
         ecole.map(InfosEcole::sigle).orElse(null));
   }
 
   private String emetteurTotp(Utilisateur utilisateur) {
-    return ecoles.infos(utilisateur.getEcoleId())
+    return ecoles.infos(ecoleDe(utilisateur))
         .map(ecole -> EMETTEUR_TOTP + " (" + ecole.sigle() + ")")
         .orElse(EMETTEUR_TOTP);
   }
@@ -584,7 +606,7 @@ class AuthServiceImpl implements AuthService {
   /** Courriel « Code de connexion » (décision 0038) ; le code n'est jamais journalisé. */
   private void envoyerCodeConnexion(Utilisateur utilisateur, String code,
       LocalDateTime demandeLe, LocalDateTime expireLe) {
-    Optional<InfosEcole> ecole = ecoles.infos(utilisateur.getEcoleId());
+    Optional<InfosEcole> ecole = ecoles.infos(ecoleDe(utilisateur));
     ZoneId zone = ZoneId.of(ecole.map(InfosEcole::fuseauHoraire)
         .orElse(proprietes.fuseauHorairePlateforme()));
     Map<String, Object> variables = new HashMap<>();
@@ -597,7 +619,7 @@ class AuthServiceImpl implements AuthService {
     variables.put("code", code);
     variables.put("demandeLe", FormatDates.dateHeure(demandeLe, zone));
     variables.put("heureLimite", FormatDates.heure(expireLe, zone));
-    ContexteEcole.executerPour(utilisateur.getEcoleId(), () -> {
+    ContexteEcole.executerPour(ecoleDe(utilisateur), () -> {
       notifications.envoyer(new DemandeCourriel(utilisateur.getEmail(),
           TypeCourriel.CODE_CONNEXION, variables));
       return null;
@@ -607,7 +629,7 @@ class AuthServiceImpl implements AuthService {
   /** Courriel « Réinitialisation du mot de passe » ; le jeton n'apparaît que dans le lien. */
   private void envoyerCourrielReinitialisation(Utilisateur utilisateur, String jeton,
       LocalDateTime demandeLe, LocalDateTime expireLe) {
-    Optional<InfosEcole> ecole = ecoles.infos(utilisateur.getEcoleId());
+    Optional<InfosEcole> ecole = ecoles.infos(ecoleDe(utilisateur));
     ZoneId zone = ZoneId.of(ecole.map(InfosEcole::fuseauHoraire)
         .orElse(proprietes.fuseauHorairePlateforme()));
     Map<String, Object> variables = new HashMap<>();
@@ -620,7 +642,7 @@ class AuthServiceImpl implements AuthService {
     variables.put("demandeLe", FormatDates.dateHeure(demandeLe, zone));
     variables.put("heureLimite", FormatDates.heure(expireLe, zone));
     variables.put("lien", LiensClient.vers(proprietes, "/reinitialisation?jeton=" + jeton));
-    ContexteEcole.executerPour(utilisateur.getEcoleId(), () -> {
+    ContexteEcole.executerPour(ecoleDe(utilisateur), () -> {
       notifications.envoyer(new DemandeCourriel(utilisateur.getEmail(),
           TypeCourriel.REINITIALISATION, variables));
       return null;
@@ -647,7 +669,7 @@ class AuthServiceImpl implements AuthService {
 
   private void ecrireJournal(Utilisateur utilisateur, Long auteurId, String action,
       String resume) {
-    Long ecoleId = utilisateur == null ? null : utilisateur.getEcoleId();
+    Long ecoleId = utilisateur == null ? null : ecoleDe(utilisateur);
     Long utilisateurId = utilisateur == null ? null : utilisateur.getId();
     ContexteEcole.executerPour(ecoleId, () -> {
       audit.journaliserPour(auteurId, action, ENTITE, utilisateurId, resume);

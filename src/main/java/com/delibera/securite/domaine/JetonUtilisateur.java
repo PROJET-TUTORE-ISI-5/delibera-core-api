@@ -48,6 +48,10 @@ public class JetonUtilisateur extends EntiteBase {
   @Column(name = "code_envoye_le", updatable = false)
   private LocalDateTime codeEnvoyeLe;
 
+  /** École qui invite, pour un jeton {@code INVITATION} (décision 0044) ; nulle sinon. */
+  @Column(name = "ecole_id", updatable = false)
+  private Long ecoleId;
+
   /** Vrai une fois le jeton consommé ou révoqué. */
   @Column(nullable = false)
   private boolean utilise;
@@ -73,6 +77,19 @@ public class JetonUtilisateur extends EntiteBase {
     this.etape = Objects.requireNonNull(etape, "etape");
     this.empreinte = Objects.requireNonNull(empreinte, "empreinte");
     this.expireLe = Objects.requireNonNull(expireLe, "expireLe");
+  }
+
+  /** Crée le jeton du lien d'acceptation d'une invitation dans une école (décision 0044). */
+  public static JetonUtilisateur invitation(Utilisateur utilisateur, Long ecoleId,
+      String empreinte, LocalDateTime expireLe) {
+    JetonUtilisateur jeton = new JetonUtilisateur(utilisateur, TypeJeton.INVITATION, empreinte,
+        expireLe);
+    jeton.ecoleId = Objects.requireNonNull(ecoleId, "ecoleId");
+    return jeton;
+  }
+
+  public Long getEcoleId() {
+    return ecoleId;
   }
 
   /** Crée un jeton d'étape de connexion, qui n'ouvre que l'étape donnée (décision 0001). */

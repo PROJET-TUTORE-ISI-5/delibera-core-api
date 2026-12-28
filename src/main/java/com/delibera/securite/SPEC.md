@@ -15,7 +15,7 @@ Paquetage : `com.delibera.securite`.
 
 | Code | Exigence |
 | --- | --- |
-| BF16 | Créer, désactiver et réactiver les comptes d'une école ; attribuer un ou plusieurs rôles, chacun avec un périmètre (école, cycle ou niveau) et une période. Un compte appartient à une seule école. |
+| BF16 | Créer, désactiver et réactiver les comptes d'une école ; attribuer un ou plusieurs rôles, chacun avec un périmètre (école, cycle ou niveau) et une période. Un compte peut être rattaché à plusieurs écoles ; chaque rôle ne vaut que dans son école et une session travaille dans une seule école à la fois (décision 0044). |
 | BF20 | Connexion par e-mail et mot de passe ; changement imposé à la première connexion ; réinitialisation par lien à usage unique ; déconnexion ; verrouillage après plusieurs échecs ; refus si compte désactivé ou école suspendue ; double authentification activable par école. |
 | BF21 | Six rôles prédéfinis ; rôles personnalisés construits en combinant des permissions élémentaires. Membre et président du jury sont traités comme des qualités de jury, pas comme des rôles : il reste quatre rôles prédéfinis (section 3, *décidé le 04/12/2026*). |
 | BNF05 | BCrypt ; mot de passe de 10 caractères au minimum ; verrouillage 15 min après 5 échecs consécutifs ; jeton JWT de 15 min, renouvelé tant que l'utilisateur est actif ; session fermée après 30 min d'inactivité ; HTTPS. **Toutes ces valeurs sont configurables.** |

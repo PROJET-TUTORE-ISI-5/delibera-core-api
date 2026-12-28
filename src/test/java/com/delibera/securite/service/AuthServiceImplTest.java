@@ -189,6 +189,62 @@ class AuthServiceImplTest {
         .isEqualTo(EtapeConnexion.CODE_EMAIL);
   }
 
+  // --- Plusieurs écoles (décision 0044) ---
+
+  private static final Long AUTRE = 8L;
+
+  private void rattacherAAutreEcole(boolean doubleAuthentificationAutre) {
+    when(ecoles.estActive(AUTRE)).thenReturn(true);
+    when(ecoles.infos(AUTRE)).thenReturn(Optional.of(new InfosEcole(AUTRE,
+        "Institut Polytechnique", "IP", "Africa/Douala", true, doubleAuthentificationAutre)));
+    paul.inviter(AUTRE, maintenant());
+    paul.accepterInvitation(AUTRE, maintenant());
+  }
+
+  private SessionUtilisateur connecterJusquALaSession() {
+    ResultatConnexion etape = service.connecter("paul@sji.cm", MOT_DE_PASSE, null);
+    assertThat(service.verifierCode(etape.jetonEtape(), dernierCodeEmail()).estOuverte())
+        .isTrue();
+    return sessionsEnBase.get(sessionsEnBase.size() - 1);
+  }
+
+  @Test
+  void laSessionSOuvreSurLaDerniereEcoleUtilisee() {
+    rattacherAAutreEcole(false);
+    paul.choisirEcole(AUTRE);
+
+    assertThat(connecterJusquALaSession().getEcoleId()).isEqualTo(AUTRE);
+  }
+
+  @Test
+  void uneDerniereEcoleInaccessibleCedeLaPlaceALaPremiereParNom() {
+    // Étant donné la dernière école (8) suspendue : il reste SJI
+    rattacherAAutreEcole(false);
+    paul.choisirEcole(AUTRE);
+    when(ecoles.estActive(AUTRE)).thenReturn(false);
+
+    assertThat(connecterJusquALaSession().getEcoleId()).isEqualTo(ECOLE);
+    assertThat(paul.getDerniereEcoleId()).isEqualTo(ECOLE);
+  }
+
+  @Test
+  void laDoubleAuthentificationEstExigeeSiUneDesEcolesLExige() {
+    rattacherAAutreEcole(true);
+
+    assertThat(service.etapeSuivante(paul, EtapeConnexion.CODE_EMAIL))
+        .isEqualTo(EtapeConnexion.ENROLEMENT_TOTP);
+  }
+
+  @Test
+  void sansEcoleAccessibleLeCompteEstRefuseCommeDesactive() {
+    // Étant donné Paul invité ailleurs mais désactivé dans SJI
+    when(ecoles.estActive(AUTRE)).thenReturn(true);
+    paul.inviter(AUTRE, maintenant());
+    paul.desactiverDans(ECOLE);
+
+    assertCode(() -> service.connecter("paul@sji.cm", MOT_DE_PASSE, null), "COMPTE_DESACTIVE");
+  }
+
   @Test
   void compteDesactiveOuEcoleSuspendueNeSontDitsQuApresLeMotDePasse() {
     when(ecoles.estActive(ECOLE)).thenReturn(false);

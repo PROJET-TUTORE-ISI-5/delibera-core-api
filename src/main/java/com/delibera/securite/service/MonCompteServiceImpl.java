@@ -6,6 +6,7 @@ import com.delibera.commun.erreur.ConflitException;
 import com.delibera.commun.erreur.ExceptionMetier;
 import com.delibera.commun.erreur.RegleMetierException;
 import com.delibera.commun.erreur.RessourceIntrouvableException;
+import com.delibera.commun.isolation.ContexteEcole;
 import com.delibera.ecole.service.EcoleService;
 import com.delibera.ecole.service.InfosEcole;
 import com.delibera.referentiel.service.ReferentielService;
@@ -99,11 +100,12 @@ class MonCompteServiceImpl implements MonCompteService {
   @Override
   public CompteCourant lire(Long utilisateurId) {
     Utilisateur utilisateur = compte(utilisateurId);
-    Optional<InfosEcole> ecole = ecoles.infos(utilisateur.getEcoleId());
+    Long ecoleActive = ecoleActive(utilisateur);
+    Optional<InfosEcole> ecole = ecoles.infos(ecoleActive);
     ZoneId zone = ZoneId.of(ecole.map(InfosEcole::fuseauHoraire)
         .orElse(proprietes.fuseauHorairePlateforme()));
-    List<AffectationRole> valides =
-        utilisateur.affectationsValides(LocalDate.ofInstant(horloge.instant(), zone));
+    List<AffectationRole> valides = utilisateur.affectationsValides(
+        LocalDate.ofInstant(horloge.instant(), zone), ecoleActive);
 
     List<Affectation> roles = valides.stream()
         .sorted(Comparator.comparing((AffectationRole a) -> a.getRole().getLibelle())
@@ -117,8 +119,10 @@ class MonCompteServiceImpl implements MonCompteService {
         .distinct()
         .sorted()
         .toList();
+    // Exigée si l'une des écoles accessibles l'exige (décision 0044)
     boolean exigee = !utilisateur.estAdministrateurPlateforme()
-        && ecole.map(InfosEcole::doubleAuthentification).orElse(false);
+        && EcolesAccessibles.liste(utilisateur, ecoles).stream()
+            .anyMatch(InfosEcole::doubleAuthentification);
 
     return new CompteCourant(utilisateur.getId(), utilisateur.getPrenom(), utilisateur.getNom(),
         utilisateur.getEmail(), instant(utilisateur.getCreeLe()),
@@ -126,7 +130,11 @@ class MonCompteServiceImpl implements MonCompteService {
         utilisateur.estAdministrateurPlateforme(), roles, permissions,
         jurys.designations(utilisateur.getId()),
         instant(utilisateur.getMotDePasseModifieLe()),
-        new DoubleAuthentification(exigee, instant(utilisateur.getTotpEnregistreLe())));
+        new DoubleAuthentification(exigee, instant(utilisateur.getTotpEnregistreLe())),
+        EcolesAccessibles.liste(utilisateur, ecoles).stream()
+            .filter(e -> !e.id().equals(ecoleActive))
+            .map(e -> new CompteCourant.Ecole(e.id(), e.nom(), e.sigle()))
+            .toList());
   }
 
   // --- Mot de passe ---
@@ -307,5 +315,15 @@ class MonCompteServiceImpl implements MonCompteService {
 
   private static Instant instant(LocalDateTime utc) {
     return utc == null ? null : utc.toInstant(ZoneOffset.UTC);
+  }
+
+  /** École active de la requête (jeton, décision 0044) ; à défaut, l'école d'origine. */
+  private static Long ecoleActive(Utilisateur utilisateur) {
+    if (utilisateur.estAdministrateurPlateforme()) {
+      return null;
+    }
+    return ContexteEcole.ecoleCourante()
+        .filter(e -> e != ContexteEcole.AUCUNE_ECOLE)
+        .orElse(utilisateur.getEcoleId());
   }
 }

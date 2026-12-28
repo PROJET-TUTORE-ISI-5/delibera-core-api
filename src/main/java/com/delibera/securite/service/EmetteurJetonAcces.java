@@ -15,8 +15,8 @@ import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.stereotype.Component;
 
 /**
- * Émet les jetons d'accès JWT (HS256, 15 min) : {@code sub} (utilisateur), {@code ecole} (absente
- * pour l'administrateur de la plateforme) et {@code sid} (session). Un jeton n'est jamais valable
+ * Émet les jetons d'accès JWT (HS256, 15 min) : {@code sub} (utilisateur), {@code ecole} (école active
+ * de la session, décision 0044 ; absente pour l'administrateur de la plateforme) et {@code sid} (session). Un jeton n'est jamais valable
  * au-delà de la fin de sa session.
  */
 @Component
@@ -49,8 +49,8 @@ public class EmetteurJetonAcces {
         .issuedAt(maintenant)
         .expiresAt(fin)
         .claim(CLAIM_SESSION, session.getId());
-    if (utilisateur.getEcoleId() != null) {
-      revendications.claim(ContexteEcoleFilter.CLAIM_ECOLE, utilisateur.getEcoleId());
+    if (session.getEcoleId() != null) {
+      revendications.claim(ContexteEcoleFilter.CLAIM_ECOLE, session.getEcoleId());
     }
     String valeur = encodeur.encode(JwtEncoderParameters.from(
         JwsHeader.with(MacAlgorithm.HS256).build(), revendications.build())).getTokenValue();

@@ -1,0 +1,13 @@
+Bonjour [[${nomComplet}]],
+
+[[${nomEcole}]] ([[${sigleEcole}]]) vous invite à la rejoindre sur Délibéra avec votre compte actuel ([[${email}]]).
+
+Si vous acceptez, vous garderez le même e-mail, le même mot de passe et la même double authentification. Vous passerez d’une école à l’autre depuis la barre supérieure. Tant que vous n’avez pas accepté, cette école ne voit que votre nom et votre e-mail.
+
+Accepter ou refuser l’invitation, avant le [[${dateLimite}]] :
+[[${lien}]]
+
+Vous ne connaissez pas cette école ? Refusez l’invitation : votre compte ne change pas.
+
+--
+Message automatique envoyé par Délibéra pour [[${nomEcole}]]. Ne répondez pas : cette adresse n’est pas lue.

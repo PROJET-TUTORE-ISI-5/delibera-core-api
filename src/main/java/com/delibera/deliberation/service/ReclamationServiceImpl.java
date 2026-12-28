@@ -157,7 +157,7 @@ class ReclamationServiceImpl implements ReclamationService {
     Reclamation r = trouver(reclamationId);
     d.acces().verifier(RECLAMATION_TRAITER, cible(r.getDeliberation()));
     StatutReclamation avant = r.getStatut();
-    r.cloturer(statut, issue, LocalDateTime.now(horloge));
+    r.cloturer(statut, issue, LocalDateTime.now(horloge), d.designations().fuseau());
     d.audit().journaliser("RECLAMATION_CLOTUREE", "Reclamation", r.getId(),
         r.getDeliberation().getId(), r.getNumero() + " : " + r.getStatut(), r.getIssue(),
         Map.of("statut", avant), Map.of("statut", r.getStatut()));
