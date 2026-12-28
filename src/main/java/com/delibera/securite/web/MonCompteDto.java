@@ -43,7 +43,10 @@ final class MonCompteDto {
       @Schema(description = "Dernier changement du mot de passe", example = "2026-09-02T10:15:00Z",
           nullable = true) Instant motDePasseModifieLe,
       @Schema(description = "État de la double authentification")
-          DoubleAuthentificationReponse doubleAuthentification) {
+          DoubleAuthentificationReponse doubleAuthentification,
+      @Schema(description = "Autres écoles du compte, par nom, vers lesquelles changer "
+          + "(décision 0044) ; vide pour un compte à une seule école")
+          List<EcoleReponse> autresEcoles) {
 
     static MonCompteReponse de(CompteCourant compte) {
       return new MonCompteReponse(compte.id(), compte.prenom(), compte.nom(), compte.email(),
@@ -54,7 +57,9 @@ final class MonCompteDto {
           compte.roles().stream().map(AffectationReponse::de).toList(),
           compte.permissions(), compte.jurys(), compte.motDePasseModifieLe(),
           new DoubleAuthentificationReponse(compte.doubleAuthentification().exigee(),
-              compte.doubleAuthentification().enregistreeLe()));
+              compte.doubleAuthentification().enregistreeLe()),
+          compte.autresEcoles().stream()
+              .map(e -> new EcoleReponse(e.id(), e.nom(), e.sigle())).toList());
     }
   }
 
@@ -109,6 +114,11 @@ final class MonCompteDto {
       @Schema(description = "Nouveau mot de passe", example = "Nouveau2026Mdp")
           @NotNull(message = "Le nouveau mot de passe est obligatoire.")
           String nouveauMotDePasse) {}
+
+  @Schema(description = "École où faire travailler la session (décision 0044)")
+  record EcoleActiveRequete(
+      @Schema(description = "Identifiant de l'école", example = "3")
+          @NotNull(message = "Choisissez l'école.") Long ecoleId) {}
 
   @Schema(description = "Code à 6 chiffres d'une application d'authentification")
   record CodeTotpRequete(

@@ -111,7 +111,7 @@ class UtilisateurServiceImpl implements UtilisateurService {
             ? utilisateurs.rattaches(ecoleId, page)
             : utilisateurs.rechercher(ecoleId, motif, page);
     return comptes.map(u -> new Resume(u.getId(), u.getPrenom(), u.getNom(), u.getEmail(),
-        statut(u, maintenant), instant(u.getDerniereConnexion()),
+        statut(u, maintenant, ecoleId), instant(u.getDerniereConnexion()),
         u.affectationsValides(jour, ecoleId).stream()
             .map(a -> a.getRole().getLibelle())
             .distinct()
@@ -146,6 +146,11 @@ class UtilisateurServiceImpl implements UtilisateurService {
   @Transactional
   public Fiche modifier(Long utilisateurId, String email, String prenom, String nom) {
     Utilisateur utilisateur = compte(utilisateurId);
+    if (utilisateur.estPartageHors(ecole())) {
+      // Changer l'e-mail d'un compte partagé donnerait la main sur les autres écoles (0044)
+      throw new RegleMetierException("COMPTE_PARTAGE", "Ce compte est aussi rattaché à une "
+          + "autre école : la personne modifie elle-même son identité.");
+    }
     Map<String, Object> avant = identite(utilisateur);
     String nouvelEmail =
         email == null ? utilisateur.getEmail() : Utilisateur.normaliserEmail(email);
@@ -165,9 +170,12 @@ class UtilisateurServiceImpl implements UtilisateurService {
   @Transactional
   public Fiche desactiver(Long utilisateurId) {
     Utilisateur utilisateur = compte(utilisateurId);
-    if (utilisateur.isActif()) {
-      utilisateur.desactiver();
-      int fermees = revoquerSessions(utilisateur);
+    Long ecole = ecole();
+    if (utilisateur.estActifDans(ecole)) {
+      utilisateur.desactiverDans(ecole);
+      int fermees = revoquerSessionsDans(utilisateur, ecole);
+      jetons.findByUtilisateurIdAndTypeAndUtiliseFalse(utilisateur.getId(),
+          TypeJeton.ETAPE_CONNEXION).forEach(JetonUtilisateur::revoquer);
       journaliser("COMPTE_DESACTIVE", utilisateur, fermees + " session(s) fermée(s)");
     }
     return fiche(utilisateur);
@@ -177,8 +185,9 @@ class UtilisateurServiceImpl implements UtilisateurService {
   @Transactional
   public Fiche reactiver(Long utilisateurId) {
     Utilisateur utilisateur = compte(utilisateurId);
-    if (!utilisateur.isActif()) {
-      utilisateur.reactiver();
+    Long ecole = ecole();
+    if (!utilisateur.estActifDans(ecole)) {
+      utilisateur.reactiverDans(ecole);
       journaliser("COMPTE_REACTIVE", utilisateur, null);
     }
     return fiche(utilisateur);
@@ -239,7 +248,7 @@ class UtilisateurServiceImpl implements UtilisateurService {
         .orElseThrow(() -> new RessourceIntrouvableException("Affectation", affectationId));
     Map<String, Object> avant = etat(affectation);
     utilisateur.retirerAffectation(affectation);
-    int fermees = revoquerSessions(utilisateur);
+    int fermees = revoquerSessionsDans(utilisateur, ecole);
     audit.journaliser("ROLE_RETIRE", ENTITE, utilisateur.getId(), null,
         affectation.getRole().getCode() + " retiré ; " + fermees + " session(s) fermée(s)",
         null, avant, null);
@@ -303,6 +312,17 @@ class UtilisateurServiceImpl implements UtilisateurService {
         });
   }
 
+  /** Révoque les sessions ouvertes sur une école seulement (décision 0044). */
+  private int revoquerSessionsDans(Utilisateur utilisateur, Long ecole) {
+    List<SessionUtilisateur> ouvertes =
+        sessions.findByUtilisateurIdAndRevoqueeFalseOrderByDerniereActiviteDesc(
+            utilisateur.getId()).stream()
+            .filter(s -> ecole.equals(s.getEcoleId()))
+            .toList();
+    ouvertes.forEach(SessionUtilisateur::revoquer);
+    return ouvertes.size();
+  }
+
   /** Révoque les sessions ouvertes et les jetons d'étape du compte (effet immédiat). */
   private int revoquerSessions(Utilisateur utilisateur) {
     List<SessionUtilisateur> ouvertes =
@@ -332,7 +352,7 @@ class UtilisateurServiceImpl implements UtilisateurService {
         .map(a -> affectation(a, ecole, jour))
         .toList();
     return new Fiche(utilisateur.getId(), utilisateur.getPrenom(), utilisateur.getNom(),
-        utilisateur.getEmail(), statut(utilisateur, maintenant),
+        utilisateur.getEmail(), statut(utilisateur, maintenant, ecoleId),
         instant(utilisateur.getCreeLe()), instant(utilisateur.getDerniereConnexion()),
         utilisateur.getNbEchecs(),
         utilisateur.estVerrouille(maintenant) ? instant(utilisateur.getVerrouilleJusqua()) : null,
@@ -349,8 +369,10 @@ class UtilisateurServiceImpl implements UtilisateurService {
         a.estValide(jour));
   }
 
-  private static StatutCompte statut(Utilisateur utilisateur, LocalDateTime maintenant) {
-    if (!utilisateur.isActif()) {
+  /** État du compte dans l'école : désactivé s'il l'est dans cette école (décision 0044). */
+  private static StatutCompte statut(Utilisateur utilisateur, LocalDateTime maintenant,
+      Long ecole) {
+    if (!utilisateur.estActifDans(ecole)) {
       return StatutCompte.DESACTIVE;
     }
     if (utilisateur.estEnAttenteActivation()) {

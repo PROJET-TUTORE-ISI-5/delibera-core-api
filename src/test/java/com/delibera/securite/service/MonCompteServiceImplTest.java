@@ -43,6 +43,7 @@ class MonCompteServiceImplTest {
     utilisateurs = mock(UtilisateurRepository.class);
     ecoles = mock(EcoleService.class);
     referentiel = mock(ReferentielService.class);
+    when(ecoles.estActive(ECOLE)).thenReturn(true);
     when(ecoles.infos(ECOLE)).thenAnswer(i -> Optional.of(new InfosEcole(ECOLE,
         "Saint Jean Ingénieur", "SJI", "Africa/Douala", true, doubleAuthentification)));
     when(referentiel.cycle(20L)).thenReturn(Optional.of(new CycleResume(20L, "ING", "Ingénieur")));

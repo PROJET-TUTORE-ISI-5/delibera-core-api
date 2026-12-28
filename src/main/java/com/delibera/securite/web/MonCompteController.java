@@ -4,12 +4,14 @@ import static com.delibera.securite.web.DocumentationSecurite.PROBLEME;
 import static com.delibera.securite.web.DocumentationSecurite.TAG;
 import static com.delibera.securite.web.DocumentationSecurite.TAG_DESCRIPTION;
 
+import com.delibera.securite.service.ChangementEcoleService;
 import com.delibera.securite.service.EchecAuthentificationException;
 import com.delibera.securite.service.EmetteurJetonAcces;
 import com.delibera.securite.service.MonCompteService;
 import com.delibera.securite.web.MonCompteDto.ApplicationReponse;
 import com.delibera.securite.web.MonCompteDto.ChangerMotDePasseRequete;
 import com.delibera.securite.web.MonCompteDto.CodeTotpRequete;
+import com.delibera.securite.web.MonCompteDto.EcoleActiveRequete;
 import com.delibera.securite.web.MonCompteDto.FermetureReponse;
 import com.delibera.securite.web.MonCompteDto.MonCompteReponse;
 import com.delibera.securite.web.MonCompteDto.SessionReponse;
@@ -46,9 +48,11 @@ import org.springframework.web.bind.annotation.RestController;
 class MonCompteController {
 
   private final MonCompteService monCompte;
+  private final ChangementEcoleService changementEcole;
 
-  MonCompteController(MonCompteService monCompte) {
+  MonCompteController(MonCompteService monCompte, ChangementEcoleService changementEcole) {
     this.monCompte = monCompte;
+    this.changementEcole = changementEcole;
   }
 
   @Operation(
@@ -260,6 +264,27 @@ class MonCompteController {
       @Valid @RequestBody CodeTotpRequete requete) {
     monCompte.confirmerChangementApplication(utilisateur(jeton), requete.code());
     return ResponseEntity.noContent().build();
+  }
+
+  @Operation(
+      summary = "Changer d'école",
+      description = "Décision 0044. Permission : authentifié. Fait travailler la session dans "
+          + "une autre école du compte (rattachement accepté et actif, école active) et renvoie "
+          + "un jeton d'accès pour elle, sans nouvelle double authentification. Le cookie de "
+          + "renouvellement ne change pas ; l'école devient celle de la prochaine connexion.")
+  @ApiResponse(responseCode = "200", description = "Jeton d'accès pour l'école choisie")
+  @ApiResponse(responseCode = "401", description = "SESSION_EXPIREE ou SESSION_REVOQUEE",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "422", description = "ECOLE_INACCESSIBLE",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @PostMapping("/ecole-active")
+  AuthDto.JetonsReponse changerEcole(@AuthenticationPrincipal Jwt jeton,
+      @Valid @RequestBody EcoleActiveRequete requete) {
+    EmetteurJetonAcces.JetonAcces acces =
+        changementEcole.changer(utilisateur(jeton), session(jeton), requete.ecoleId());
+    return new AuthDto.JetonsReponse(acces.valeur(), acces.expireDans());
   }
 
   private static Long session(Jwt jeton) {

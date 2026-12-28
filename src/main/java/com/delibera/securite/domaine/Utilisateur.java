@@ -341,6 +341,46 @@ public class Utilisateur extends EntiteBase {
         .accepter(maintenant);
   }
 
+  /**
+   * Désactive le compte dans une école seulement (décision 0044). Le compte reste actif tant
+   * qu'un autre de ses rattachements l'est.
+   */
+  public void desactiverDans(Long ecole) {
+    rattachement(ecole).ifPresent(r -> r.activer(false));
+    this.actif = rattachements.stream().anyMatch(RattachementEcole::isActif);
+  }
+
+  /** Réactive le compte dans une école (décision 0044). */
+  public void reactiverDans(Long ecole) {
+    rattachement(ecole).ifPresent(r -> {
+      r.activer(true);
+      this.actif = true;
+    });
+  }
+
+  /** Indique si le compte est actif dans l'école (compte et rattachement actifs). */
+  public boolean estActifDans(Long ecole) {
+    return actif && rattachement(ecole).filter(RattachementEcole::isActif).isPresent();
+  }
+
+  /** Indique si le compte est rattaché à une autre école que celle-ci, même sur invitation. */
+  public boolean estPartageHors(Long ecole) {
+    return rattachements.stream().anyMatch(r -> !r.getEcoleId().equals(ecole));
+  }
+
+  /**
+   * Retient l'école où travaille la session (décision 0044) : la prochaine connexion s'y ouvrira.
+   *
+   * @throws RegleMetierException {@code ECOLE_INACCESSIBLE} si l'école n'est pas accessible
+   */
+  public void choisirEcole(Long ecole) {
+    if (!peutTravaillerDans(ecole)) {
+      throw new RegleMetierException("ECOLE_INACCESSIBLE",
+          "Ce compte n'a pas accès à cette école.");
+    }
+    this.derniereEcoleId = ecole;
+  }
+
   /** Indique si l'école est accessible : rattachement accepté et actif. */
   public boolean peutTravaillerDans(Long ecole) {
     return rattachement(ecole).filter(RattachementEcole::estUtilisable).isPresent();

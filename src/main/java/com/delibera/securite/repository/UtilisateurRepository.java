@@ -57,7 +57,8 @@ public interface UtilisateurRepository extends JpaRepository<Utilisateur, Long> 
   Page<Utilisateur> rechercher(Long ecoleId, String motif, Pageable page);
 
   /**
-   * Comptes d'une école dans un état donné (décision 0036), dont le nom, le prénom ou l'e-mail
+   * Comptes rattachés à une école dans un état donné, désactivation dans l'école comprise
+   * (décisions 0036 et 0044), dont le nom, le prénom ou l'e-mail
    * contient le motif. L'état se déduit comme {@code StatutCompte} : désactivé, puis en attente
    * d'activation (sans mot de passe), puis verrouillé jusqu'à une date future, sinon actif.
    *
@@ -65,16 +66,18 @@ public interface UtilisateurRepository extends JpaRepository<Utilisateur, Long> 
    * @param statut nom d'une valeur de {@code StatutCompte}
    */
   @Query("""
-      select u from Utilisateur u
-      where exists (select 1 from RattachementEcole r where r.utilisateur = u and r.ecoleId = :ecoleId)
+      select u from Utilisateur u join RattachementEcole r on r.utilisateur = u
+      where r.ecoleId = :ecoleId
         and (lower(u.nom) like :motif or lower(u.prenom) like :motif or u.email like :motif)
         and (
-          (:statut = 'DESACTIVE' and u.actif = false)
-          or (:statut = 'EN_ATTENTE_ACTIVATION' and u.actif = true
+          (:statut = 'DESACTIVE' and (u.actif = false or r.actif = false))
+          or (:statut = 'EN_ATTENTE_ACTIVATION' and u.actif = true and r.actif = true
               and u.motDePasseHache is null)
-          or (:statut = 'VERROUILLE' and u.actif = true and u.motDePasseHache is not null
+          or (:statut = 'VERROUILLE' and u.actif = true and r.actif = true
+              and u.motDePasseHache is not null
               and u.verrouilleJusqua is not null and u.verrouilleJusqua > :maintenant)
-          or (:statut = 'ACTIF' and u.actif = true and u.motDePasseHache is not null
+          or (:statut = 'ACTIF' and u.actif = true and r.actif = true
+              and u.motDePasseHache is not null
               and (u.verrouilleJusqua is null or u.verrouilleJusqua <= :maintenant)))
       """)
   Page<Utilisateur> filtrer(Long ecoleId, String motif, String statut, LocalDateTime maintenant,
