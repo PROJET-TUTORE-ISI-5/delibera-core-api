@@ -34,10 +34,12 @@ public interface UtilisateurService {
 
   /**
    * Crée un compte dans l'école, avec ses premières affectations, et envoie le lien d'activation
-   * (72 h).
+   * (72 h). Si l'e-mail est celui d'un compte d'une autre école, ce compte est invité au lieu
+   * d'être créé (décision 0044) : son identité ne change pas, les affectations sont préparées et
+   * un lien d'acceptation (7 jours) lui est envoyé.
    *
-   * @throws com.delibera.commun.erreur.ConflitException {@code EMAIL_DEJA_UTILISE}, sur toute la
-   *     plateforme et sans tenir compte de la casse
+   * @throws com.delibera.commun.erreur.ConflitException {@code EMAIL_DEJA_UTILISE} si le compte
+   *     est déjà dans l'école ou est celui de la plateforme
    */
   @PreAuthorize("hasAuthority('UTILISATEUR_GERER')")
   Fiche creer(String email, String prenom, String nom, List<NouvelleAffectation> affectations);
@@ -74,12 +76,24 @@ public interface UtilisateurService {
   Fiche reinitialiserDoubleAuthentification(Long utilisateurId);
 
   /**
-   * Envoie un nouveau lien d'activation (72 h) ; les précédents ne sont plus valables.
+   * Envoie un nouveau lien d'activation (72 h) ; les précédents ne sont plus valables. Pour un
+   * compte invité, renvoie le lien d'acceptation de l'invitation (décision 0044).
    *
    * @throws com.delibera.commun.erreur.ConflitException {@code COMPTE_DEJA_ACTIVE}
    */
   @PreAuthorize("hasAuthority('UTILISATEUR_GERER')")
   void renvoyerLienActivation(Long utilisateurId);
+
+  /**
+   * Retire le compte de l'école (décision 0044) : son rattachement, ses rôles dans l'école et ses
+   * sessions ouvertes sur elle ; retire aussi une invitation en attente. Ses autres écoles ne
+   * changent pas.
+   *
+   * @throws com.delibera.commun.erreur.RegleMetierException {@code DERNIER_RATTACHEMENT} si
+   *     c'est sa seule école
+   */
+  @PreAuthorize("hasAuthority('UTILISATEUR_GERER')")
+  void retirerDeLEcole(Long utilisateurId);
 
   /**
    * Attribue un rôle sur un périmètre et une période. Le cycle ou le niveau doit appartenir à

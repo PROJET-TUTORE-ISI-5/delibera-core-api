@@ -66,6 +66,8 @@ class GestionComptesIntegrationTest {
   RoleRepository roles;
   @Autowired
   EntityManager entityManager;
+  @Autowired
+  com.delibera.securite.repository.JetonUtilisateurRepository jetons;
 
   Long sji;
   Long sjm;
@@ -130,12 +132,116 @@ class GestionComptesIntegrationTest {
   }
 
   @Test
-  void uneAdresseDejaPriseDansUneAutreEcoleEstRefusee() throws Exception {
+  void uneAdresseDejaPriseDansLEcoleEstRefusee() throws Exception {
     mockMvc.perform(post("/api/v1/utilisateurs").with(jeton(adminSji))
             .contentType(MediaType.APPLICATION_JSON)
-            .content("{\"email\":\"ADMIN.SJM@ecole.test\",\"prenom\":\"A\",\"nom\":\"B\"}"))
+            .content("{\"email\":\"SANS.ROLE@ecole.test\",\"prenom\":\"A\",\"nom\":\"B\"}"))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("EMAIL_DEJA_UTILISE"));
+  }
+
+  // --- Décision 0044 : un compte, plusieurs écoles ---
+
+  @Test
+  void uneEcoleInviteUnCompteDUneAutreQuiAccepteEtChangeDEcole() throws Exception {
+    // Quand SJI saisit l'e-mail de l'administrateur de SJM, avec un rôle préparé
+    Long id = creerCompte(adminSji, "ADMIN.SJM@ecole.test", "{\"roleId\":"
+        + idRole("AUDITEUR") + ",\"typePerimetre\":\"ECOLE\",\"dateDebut\":\"2026-09-01\"}");
+
+    // Alors le compte existant est invité, sans création ni changement d'identité
+    assertThat(id).isEqualTo(adminSjm.getUtilisateur().getId());
+    mockMvc.perform(get("/api/v1/utilisateurs/" + id).with(jeton(adminSji)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.statut").value("INVITATION_ENVOYEE"))
+        .andExpect(jsonPath("$.nom").value("Nom"))
+        .andExpect(jsonPath("$.creeLe").doesNotExist())
+        .andExpect(jsonPath("$.affectations[0].roleCode").value("AUDITEUR"));
+    // Tant qu'il n'a pas accepté, SJI ne lui est pas accessible
+    mockMvc.perform(get("/api/v1/moi").with(jeton(adminSjm)))
+        .andExpect(jsonPath("$.autresEcoles").isEmpty());
+    changerEcole(adminSjm, sji).andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("ECOLE_INACCESSIBLE"));
+    mockMvc.perform(post("/api/v1/utilisateurs/" + id + "/desactivation")
+            .with(jeton(adminSji)))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("INVITATION_EN_ATTENTE"));
+
+    // Quand il accepte par le lien reçu
+    String lien = lienInvitation(id, sji);
+    mockMvc.perform(post("/api/v1/auth/invitation/contexte")
+            .contentType(MediaType.APPLICATION_JSON).content("{\"jeton\":\"" + lien + "\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.sigleEcole").value("SJI"));
+    mockMvc.perform(post("/api/v1/auth/invitation/acceptation")
+            .contentType(MediaType.APPLICATION_JSON).content("{\"jeton\":\"" + lien + "\"}"))
+        .andExpect(status().isOk());
+    entityManager.flush();
+    entityManager.clear();
+
+    // Alors SJI apparaît dans son sélecteur et il peut y travailler
+    mockMvc.perform(get("/api/v1/moi").with(jeton(adminSjm)))
+        .andExpect(jsonPath("$.ecole.sigle").value("SJM"))
+        .andExpect(jsonPath("$.autresEcoles[0].sigle").value("SJI"));
+    changerEcole(adminSjm, sji).andExpect(status().isOk())
+        .andExpect(jsonPath("$.jetonAcces").isNotEmpty());
+    assertThat(sessions.findById(adminSjm.getId()).orElseThrow().getEcoleId()).isEqualTo(sji);
+    // Le lien ne sert qu'une fois
+    mockMvc.perform(post("/api/v1/auth/invitation/acceptation")
+            .contentType(MediaType.APPLICATION_JSON).content("{\"jeton\":\"" + lien + "\"}"))
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("INVITATION_INVALIDE"));
+    // Son identité ne se modifie plus depuis SJI
+    mockMvc.perform(patch("/api/v1/utilisateurs/" + id).with(jeton(adminSji))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"email\":\"autre@ecole.test\"}"))
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("COMPTE_PARTAGE"));
+
+    // Quand SJI le retire, SJM ne change pas
+    mockMvc.perform(delete("/api/v1/utilisateurs/" + id + "/rattachement")
+            .with(jeton(adminSji)))
+        .andExpect(status().isNoContent());
+    entityManager.flush();
+    entityManager.clear();
+    Utilisateur retire = utilisateurs.findById(id).orElseThrow();
+    assertThat(retire.rattachement(sji)).isEmpty();
+    assertThat(retire.peutTravaillerDans(sjm)).isTrue();
+    assertThat(retire.affectationsValides(LocalDate.now(), sji)).isEmpty();
+  }
+
+  @Test
+  void refuserUneInvitationRetireLeRattachementPrepare() throws Exception {
+    Long id = creerCompte(adminSji, "admin.sjm@ecole.test", "");
+    String lien = lienInvitation(id, sji);
+
+    mockMvc.perform(post("/api/v1/auth/invitation/refus")
+            .contentType(MediaType.APPLICATION_JSON).content("{\"jeton\":\"" + lien + "\"}"))
+        .andExpect(status().isOk());
+    entityManager.flush();
+    entityManager.clear();
+
+    assertThat(utilisateurs.findById(id).orElseThrow().rattachement(sji)).isEmpty();
+    mockMvc.perform(get("/api/v1/utilisateurs/" + id).with(jeton(adminSji)))
+        .andExpect(status().isNotFound());
+  }
+
+  private org.springframework.test.web.servlet.ResultActions changerEcole(
+      SessionUtilisateur session, Long ecole) throws Exception {
+    return mockMvc.perform(post("/api/v1/moi/ecole-active").with(jeton(session))
+        .contentType(MediaType.APPLICATION_JSON).content("{\"ecoleId\":" + ecole + "}"));
+  }
+
+  /**
+   * Lien d'invitation connu du test : le vrai ne part que par e-mail. Un nouveau jeton remplace
+   * celui de l'invitation, comme un renvoi.
+   */
+  private String lienInvitation(Long utilisateurId, Long ecole) {
+    String lien = "lien-invitation-" + utilisateurId + "-" + ecole;
+    jetons.save(com.delibera.securite.domaine.JetonUtilisateur.invitation(
+        utilisateurs.findById(utilisateurId).orElseThrow(), ecole,
+        com.delibera.securite.service.JetonsAleatoires.empreinte(lien),
+        LocalDateTime.now(ZoneOffset.UTC).plusDays(7)));
+    entityManager.flush();
+    return lien;
   }
 
   @Test
@@ -453,8 +559,8 @@ class GestionComptesIntegrationTest {
     return jwt().jwt(j -> {
       j.subject(utilisateur.getId().toString())
           .claim(EmetteurJetonAcces.CLAIM_SESSION, session.getId());
-      if (utilisateur.getEcoleId() != null) {
-        j.claim(ContexteEcoleFilter.CLAIM_ECOLE, utilisateur.getEcoleId());
+      if (session.getEcoleId() != null) {
+        j.claim(ContexteEcoleFilter.CLAIM_ECOLE, session.getEcoleId());
       }
     });
   }
