@@ -22,6 +22,11 @@ public interface ReclamationRepository extends JpaRepository<Reclamation, Long> 
       order by r.dateDepot desc, r.id desc""")
   List<Reclamation> deLaDeliberation(@Param("deliberationId") Long deliberationId);
 
+  /** Réclamations d'un étudiant, les plus récentes d'abord (portail, décision 0048). */
+  @Query("select r from Reclamation r where r.inscriptionAnnuelle.etudiant.id = :etudiantId "
+      + "order by r.dateDepot desc, r.id desc")
+  List<Reclamation> deLEtudiant(@Param("etudiantId") Long etudiantId);
+
   @EntityGraph(attributePaths = {"deliberation", "inscriptionAnnuelle",
       "inscriptionAnnuelle.etudiant", "resultatEC", "resultatEC.inscriptionPedagogique",
       "resultatEC.inscriptionPedagogique.enseignement",

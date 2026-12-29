@@ -432,3 +432,6 @@ Nouvelle question (lot 2) :
 9. ~~Note corrigée pendant la réouverture ?~~ Recalcul du dossier (`POST /situations/{id}/recalcul`), décision 0023.
 10. ~~Réouverture sans réclamation ?~~ Non, toujours liée à une réclamation, décision 0023.
 11. ~~Qui enregistre une réclamation ?~~ Le gestionnaire seul, décision 0023.
+
+
+- Décision 0048 : un étudiant dépose sa réclamation sur le portail (`ReclamationService.deposerParEtudiant`), pendant le délai seulement (`RECLAMATION_HORS_DELAI`), sans auteur parmi le personnel (`deposeeParEtudiant`).

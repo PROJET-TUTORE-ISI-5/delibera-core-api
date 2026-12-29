@@ -68,6 +68,13 @@ public interface DocumentService {
   FichierDocument releve(Long situationId, Integer version);
 
   /**
+   * Relevé en vigueur pour le portail étudiant (décision 0048) : le portail a vérifié que la
+   * situation est celle de l'étudiant connecté et que ses résultats sont publiés.
+   */
+  @PreAuthorize("hasAuthority('ETUDIANT')")
+  FichierDocument releveEtudiant(Long situationId);
+
+  /**
    * Statistiques des délibérations pré-délibérées (CU10, décision 0028), sur celles où
    * l'utilisateur a STATS_CONSULTER, filtrées par année, niveau et filière. Sans donnée
    * nominative ; provisoires si une délibération n'est pas clôturée.

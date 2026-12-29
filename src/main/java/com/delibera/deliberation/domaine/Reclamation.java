@@ -65,8 +65,12 @@ public class Reclamation extends EntiteEcole {
   @Column(name = "date_cloture")
   private LocalDateTime dateCloture;
 
-  @Column(name = "enregistree_par", nullable = false, updatable = false)
+  /** Nul pour une réclamation déposée par l'étudiant sur le portail (décision 0048). */
+  @Column(name = "enregistree_par", updatable = false)
   private Long enregistreePar;
+
+  @Column(name = "deposee_par_etudiant", nullable = false, updatable = false)
+  private boolean deposeeParEtudiant;
 
   @Column(name = "motif_demande", length = 1000)
   private String motifDemande;
@@ -93,6 +97,8 @@ public class Reclamation extends EntiteEcole {
    * Enregistre la réclamation ; hors délai (dépôt après la publication + délai), elle est close
    * aussitôt avec le statut {@code HORS_DELAI}.
    *
+   * @param auteur compte du personnel qui l'enregistre ; nul si l'étudiant la dépose lui-même
+   *     sur le portail (décision 0048)
    * @throws RegleMetierException {@code RECLAMATION_INVALIDE} (objet ou motif vide,
    *     délibération non publiée)
    */
@@ -114,7 +120,8 @@ public class Reclamation extends EntiteEcole {
     this.objet = objet.strip();
     this.motif = motif.strip();
     this.dateDepot = Objects.requireNonNull(dateDepot, "dateDepot");
-    this.enregistreePar = Objects.requireNonNull(auteur, "auteur");
+    this.enregistreePar = auteur;
+    this.deposeeParEtudiant = auteur == null;
     int delai = deliberation.getParametres().getDelaiReclamationJours();
     if (estDansLeDelai(deliberation.getDatePublication(), delai)) {
       this.statut = StatutReclamation.RECUE;
@@ -252,6 +259,11 @@ public class Reclamation extends EntiteEcole {
 
   public LocalDateTime getDateCloture() {
     return dateCloture;
+  }
+
+  /** Déposée par l'étudiant sur le portail (décision 0048), sans auteur parmi le personnel. */
+  public boolean isDeposeeParEtudiant() {
+    return deposeeParEtudiant;
   }
 
   public Long getEnregistreePar() {

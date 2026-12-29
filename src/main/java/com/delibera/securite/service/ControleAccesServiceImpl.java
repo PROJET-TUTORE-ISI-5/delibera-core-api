@@ -78,6 +78,19 @@ class ControleAccesServiceImpl implements ControleAccesService {
         .orElse(false);
   }
 
+  @Override
+  public java.util.List<Long> titulaires(String permission, Cible cible) {
+    Objects.requireNonNull(permission, "permission");
+    Long ecole = Objects.requireNonNull(cible.ecoleId(), "ecoleId");
+    LocalDate jour = FuseauEcole.jour(ecoles, proprietes, ecole, horloge.instant());
+    return utilisateurs.rattachesParNom(ecole).stream()
+        .filter(u -> u.isActif() && u.peutTravaillerDans(ecole))
+        .filter(u -> u.affectationsValides(jour, ecole).stream()
+            .anyMatch(a -> a.getRole().accorde(permission) && a.couvre(cible)))
+        .map(Utilisateur::getId)
+        .toList();
+  }
+
   /** École active pour une cible sans école. */
   private static Cible completer(Cible cible, Utilisateur utilisateur) {
     Long ecole = ecoleActive(utilisateur);
