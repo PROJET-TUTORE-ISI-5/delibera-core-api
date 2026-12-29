@@ -369,6 +369,79 @@ class DeliberationIntegrationTest {
   }
 
   @Test
+  void laSimulationReevalueLesPropositionsSansRienEnregistrer() throws Exception {
+    // Étant donné une séance ouverte : la règle figée et les propositions actuelles
+    Seance seance = seanceOuverte();
+    String simulation = "/api/v1/deliberations/" + seance.id() + "/simulation";
+    JsonNode actuelle = lireJson(mockMvc.perform(get(simulation).with(jeton(seance.membre())))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.regles[0].conditions[0].variable").value("CREDITS_ANNUELS"))
+        .andExpect(jsonPath("$.changements", hasSize(0))));
+    long condition = actuelle.get("regles").get(0).get("conditions").get(0).get("id").asLong();
+    String alice = situation(seance.id(), "ETU-0001").get("etatPropose").asText();
+
+    // Quand le jury simule un seuil inatteignable, sans marge
+    mockMvc.perform(post(simulation).with(jeton(seance.membre()))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"seuils\":[{\"conditionId\":" + condition + ",\"valeur\":1000}]}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.apres.ADMIS").doesNotExist())
+        .andExpect(jsonPath("$.changements[?(@.matricule == 'ETU-0001')].apres")
+            .value("AJOURNE"))
+        .andExpect(jsonPath("$.changements[?(@.matricule == 'ETU-0001')].avant").value(alice));
+
+    // Alors rien n'est enregistré ; un seuil incohérent ou étranger est refusé
+    assertThat(situation(seance.id(), "ETU-0001").get("etatPropose").asText()).isEqualTo(alice);
+    mockMvc.perform(post(simulation).with(jeton(seance.membre()))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"seuils\":[{\"conditionId\":" + condition
+                + ",\"valeur\":10,\"seuilLimite\":12}]}"))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("SEUIL_LIMITE_INVALIDE"));
+    mockMvc.perform(post(simulation).with(jeton(seance.membre()))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"seuils\":[{\"conditionId\":999999,\"valeur\":10}]}"))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("CONDITION_INCONNUE"));
+    SessionUtilisateur intrus = session(sansRole("intrus@dlb.test", "Ivan"));
+    mockMvc.perform(get(simulation).with(jeton(intrus))).andExpect(status().isForbidden());
+  }
+
+  @Test
+  void laSimulationAttendLaSeance() throws Exception {
+    Long id = lireId(creer(gestionnaire).andReturn().getResponse().getContentAsString());
+    lancer(id, gestionnaire).andExpect(status().isOk());
+    mockMvc.perform(get("/api/v1/deliberations/" + id + "/simulation").with(jeton(consultant)))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("TRANSITION_INTERDITE"));
+  }
+
+  @Test
+  void laSyntheseCompareALaDeliberationClotureeDeLAnneePrecedente() throws Exception {
+    Long id = lireId(creer(gestionnaire).andReturn().getResponse().getContentAsString());
+    lancer(id, gestionnaire).andExpect(status().isOk());
+    String synthese = "/api/v1/deliberations/" + id + "/synthese";
+    mockMvc.perform(get(synthese).with(jeton(consultant)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.anneePrecedente").doesNotExist());
+
+    // Étant donné la délibération ING1 de 2025-2026, clôturée, avec Alice admise
+    ContexteEcole.definir(ecole);
+    AnneeAcademique a2025 = persister(new AnneeAcademique("2025-2026",
+        LocalDate.of(2025, 10, 1), LocalDate.of(2026, 7, 31)));
+    Deliberation d2025 = clotureeAnterieure(a2025, ing1);
+    situationAnterieure(d2025, inscriptionAnterieure("ETU-0001", a2025, ing1));
+    em.flush();
+
+    mockMvc.perform(get(synthese).with(jeton(consultant)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.anneePrecedente.deliberationId").value(d2025.getId()))
+        .andExpect(jsonPath("$.anneePrecedente.anneeCode").value("2025-2026"))
+        .andExpect(jsonPath("$.anneePrecedente.situations").value(1))
+        .andExpect(jsonPath("$.anneePrecedente.parResultat.ADMIS").value(1));
+  }
+
+  @Test
   void leRattrapageNeChangePlusUneFoisLaSeanceOuverte() throws Exception {
     Seance seance = seanceOuverte();
     String rattrapage = "/api/v1/deliberations/" + seance.id() + "/rattrapage";

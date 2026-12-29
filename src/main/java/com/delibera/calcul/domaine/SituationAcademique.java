@@ -22,6 +22,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import org.hibernate.annotations.BatchSize;
 
@@ -179,6 +180,25 @@ public class SituationAcademique extends EntiteEcole {
         .forEach(r -> uesValidees.add(r.getMaquetteUE().getUe().getId()));
     return new ContexteEvaluation(creditsAnnuels, creditsCumules, dettesParNiveau, moyenne,
         uesValidees);
+  }
+
+  /**
+   * Contexte sans les notes de rattrapage, d'après ce que la situation a retenu (décision 0031) :
+   * crédits annuels et UE validées en session normale ; crédits cumulés corrigés d'autant. La
+   * moyenne, non retenue, reste celle de la situation. Vide pour une situation qui n'a rien
+   * retenu.
+   */
+  public Optional<ContexteEvaluation> versContexteSessionNormale() {
+    if (creditsAnnuelsSessionNormale == null) {
+      return Optional.empty();
+    }
+    ContexteEvaluation avec = versContexte();
+    Set<Long> uesValidees = new HashSet<>();
+    resultatsUE.stream().filter(r -> Boolean.TRUE.equals(r.getValideSessionNormale()))
+        .forEach(r -> uesValidees.add(r.getMaquetteUE().getUe().getId()));
+    return Optional.of(new ContexteEvaluation(creditsAnnuelsSessionNormale,
+        creditsCumules - creditsAnnuels + creditsAnnuelsSessionNormale, avec.dettesParNiveau(),
+        moyenne, uesValidees));
   }
 
   /** Des notes manquent : le dossier est signalé incomplet (CU04). */
