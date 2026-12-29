@@ -317,6 +317,7 @@ public interface ReclamationService {
 | POST | `/api/v1/deliberations/{id}/decisions` (propositions, motif commun) | `DOSSIER_STATUER` (décision 0019) |
 | POST | `/api/v1/resultats-ec/{id}/relevement` (avec le `verrou` de la situation) | `DOSSIER_STATUER` |
 | GET | `/api/v1/deliberations/{id}/synthese` | `DOSSIER_CONSULTER` (décision 0022) |
+| GET | `/api/v1/deliberations/{id}/controles` (« Prêt à clôturer ? », décision 0046) | `DOSSIER_CONSULTER` ou `PV_GENERER` |
 | POST | `/api/v1/deliberations/{id}/validation` | `DELIB_VALIDER` |
 | POST | `/api/v1/deliberations/{id}/publication` | `PV_GENERER` (décision 0019) |
 | GET | `/api/v1/deliberations/{id}/pv/donnees` | `PV_GENERER` (décisions 0019, 0022) |
@@ -348,6 +349,9 @@ Codes d'erreur à prévoir :
 | --- | --- |
 | `DELIBERATION_NON_MODIFIABLE` | 422 |
 | `DOSSIERS_EN_ATTENTE` | 422, avec la liste des dossiers |
+| `NOTES_SIGNALEES` | 422 : notes de rattrapage signalées non traitées, à l'ouverture de la séance (décision 0046) |
+| `JURY_INACTIF` | 422 : membre du jury au compte désactivé ou détaché, à la validation (décision 0046) |
+| `PV_NON_SIGNE` | 422 : dernière version du PV non signée ou périmée, à la publication (décision 0046) |
 | `MOTIF_OBLIGATOIRE` | 422 |
 | `UE_EXIGEES_INCOHERENTES` | 422 |
 | `JURY_INVALIDE` | 422 |
