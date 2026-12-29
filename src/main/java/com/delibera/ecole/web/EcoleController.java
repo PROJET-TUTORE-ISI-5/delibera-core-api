@@ -203,8 +203,8 @@ class EcoleController {
   @Operation(summary = "Fiche d'une école (console)",
       description = "CU15. Permission : ECOLE_GERER. Informations, administrateurs (0045), "
           + "utilisation (comptes, connexions des 30 derniers jours) et historique des actions "
-          + "ECOLE_*. Des volumes seulement (BNF13). Délibérations et volume des documents "
-          + "valent 0 tant que M7 et M8 ne sont pas livrés (sourcesEnAttente).")
+          + "ECOLE_*. Des volumes seulement (BNF13) : délibérations par statut, octets des PV "
+          + "stockés. sourcesEnAttente est désormais vide.")
   @ApiResponse(responseCode = "200", description = "Fiche",
       content = @Content(schema = @Schema(implementation = VuesEcole.FicheEcole.class)))
   @ApiResponse(responseCode = "401", description = REFUS_401,

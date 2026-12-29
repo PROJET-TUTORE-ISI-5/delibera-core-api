@@ -290,4 +290,4 @@ Appelé par : M6 (`ReglePassage.evaluer` et `ResolutionService`) et M7 (figer le
 3. Règles réelles de SJI et SJM (document du président du jury) pour les tests d'acceptation.
 4. Une condition `MOYENNE_ANNUELLE` peut-elle être dérogeable avec un seuil limite ? A5 n'ouvre la marge qu'aux crédits.
 5. Pour une condition `=` ou `≠` dérogeable, quel sens donner au seuil limite ? L'API exige seulement qu'il diffère de la valeur.
-6. Champ `deliberations` des vues : 0 tant que M7 n'existe pas ; à brancher sur les délibérations qui figent la version.
+6. Champ `deliberations` des vues : nombre de délibérations qui figent la version.

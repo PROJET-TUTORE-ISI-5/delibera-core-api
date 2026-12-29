@@ -240,7 +240,8 @@ class EcoleIntegrationTest {
         .andExpect(jsonPath("$.ecoles[0].comptes.actifs").value(0))
         .andExpect(jsonPath("$.ecoles[0].comptes.enAttenteActivation").value(1))
         .andExpect(jsonPath("$.ecoles[0].connexionsParMois[2]").value(1))
-        .andExpect(jsonPath("$.sourcesEnAttente.length()").value(2))
+        .andExpect(jsonPath("$.sourcesEnAttente.length()").value(0))
+        .andExpect(jsonPath("$.ecoles[0].deliberationsEnCours").value(0))
         .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
 
     // Alors aucune identité de compte ni donnée académique

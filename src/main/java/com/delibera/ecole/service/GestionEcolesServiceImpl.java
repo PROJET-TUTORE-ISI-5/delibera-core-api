@@ -5,6 +5,8 @@ import com.delibera.audit.service.StatistiquesAudit;
 import com.delibera.commun.erreur.ConflitException;
 import com.delibera.commun.erreur.RegleMetierException;
 import com.delibera.commun.erreur.RessourceIntrouvableException;
+import com.delibera.deliberation.service.VolumesDeliberations;
+import com.delibera.documents.service.VolumesDocuments;
 import com.delibera.ecole.domaine.Ecole;
 import com.delibera.ecole.domaine.StatutEcole;
 import com.delibera.ecole.repository.EcoleRepository;
@@ -57,21 +59,28 @@ class GestionEcolesServiceImpl implements GestionEcolesService {
   private final AuditService audit;
   private final StatistiquesAudit statistiques;
   private final LogosEcole logos;
+  private final Volumes volumes;
   private final Clock horloge;
+
+  /** Volumes de M7 et M8 pour la console : des nombres seulement (BNF13). */
+  record Volumes(VolumesDeliberations deliberations, VolumesDocuments documents) {}
 
   @Autowired
   GestionEcolesServiceImpl(EcoleRepository ecoles, ComptesEcoles comptes, AuditService audit,
-      StatistiquesAudit statistiques, LogosEcole logos) {
-    this(ecoles, comptes, audit, statistiques, logos, Clock.systemUTC());
+      StatistiquesAudit statistiques, LogosEcole logos, VolumesDeliberations deliberations,
+      VolumesDocuments documents) {
+    this(ecoles, comptes, audit, statistiques, logos, new Volumes(deliberations, documents),
+        Clock.systemUTC());
   }
 
   GestionEcolesServiceImpl(EcoleRepository ecoles, ComptesEcoles comptes, AuditService audit,
-      StatistiquesAudit statistiques, LogosEcole logos, Clock horloge) {
+      StatistiquesAudit statistiques, LogosEcole logos, Volumes volumes, Clock horloge) {
     this.ecoles = ecoles;
     this.comptes = comptes;
     this.audit = audit;
     this.statistiques = statistiques;
     this.logos = logos;
+    this.volumes = volumes;
     this.horloge = horloge;
   }
 
@@ -224,7 +233,9 @@ class GestionEcolesServiceImpl implements GestionEcolesService {
     Comptes nombres = compter(ecole);
     Utilisation utilisation = new Utilisation(nombres,
         statistiques.connexions(ecole.getId(), LocalDateTime.now(horloge).minusDays(30)),
-        Map.of(), 0, VuesEcole.SOURCES_EN_ATTENTE);
+        volumes.deliberations().parEcoleEtStatut().getOrDefault(ecole.getId(), Map.of()),
+        volumes.documents().octetsParEcole().getOrDefault(ecole.getId(), 0L),
+        VuesEcole.SOURCES_EN_ATTENTE);
     List<Historique> historique = statistiques.historique(ENTITE, ecole.getId(), "ECOLE_")
         .stream()
         .map(e -> new Historique(e.action(), e.date(), e.auteurId(), e.resume(), e.motif()))
@@ -248,13 +259,15 @@ class GestionEcolesServiceImpl implements GestionEcolesService {
     Map<Long, Map<YearMonth, Long>> connexions = statistiques.connexionsParEcoleEtMois(
         mois.getFirst().atDay(1).atStartOfDay());
     Map<Long, NombreComptes> parEcole = comptes.comptesParEcole();
+    Map<Long, Map<String, Long>> deliberations = volumes.deliberations().parEcoleEtStatut();
     Map<StatutEcole, Long> parStatut = new EnumMap<>(StatutEcole.class);
     for (StatutEcole statut : StatutEcole.values()) {
       parStatut.put(statut, ecoles.countByStatut(statut));
     }
     List<UtilisationEcole> lignes = ecoles.findAll(Sort.by("code")).stream()
         .map(e -> new UtilisationEcole(e.getId(), e.getCode(), e.getNom(), e.getStatut(),
-            comptes(parEcole.getOrDefault(e.getId(), NombreComptes.AUCUN)), 0,
+            comptes(parEcole.getOrDefault(e.getId(), NombreComptes.AUCUN)),
+            VolumesDeliberations.enCours(deliberations.getOrDefault(e.getId(), Map.of())),
             mois.stream()
                 .map(m -> connexions.getOrDefault(e.getId(), Map.of()).getOrDefault(m, 0L))
                 .toList()))

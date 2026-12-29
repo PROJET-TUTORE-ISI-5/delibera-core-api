@@ -85,4 +85,4 @@ M3 : `ReferentielService` gagne `anneeParId`, `cycleParId`, `niveauParId`, `fili
 | `ReglesParametresIntegrationTest` | PostgreSQL : 401, 403, lecture seule de `DOSSIER_CONSULTER`, cycle de vie complet d'une règle et d'un jeu, codes d'erreur, A2 de bout en bout, `/applicable`, journal, isolation SJI/SJM |
 
 ## Écarts avec le SPEC.md
-Voir la décision 0007 : statut à trois valeurs au lieu de `active`, routes `PUT` et champs du front-office, signatures simplifiées de `ResolutionService`. Le champ `deliberations` vaut 0 tant que M7 n'existe pas.
+Voir la décision 0007 : statut à trois valeurs au lieu de `active`, routes `PUT` et champs du front-office, signatures simplifiées de `ResolutionService`. Le champ `deliberations` compte les délibérations qui figent la version.

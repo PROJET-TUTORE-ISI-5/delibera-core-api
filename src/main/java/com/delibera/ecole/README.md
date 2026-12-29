@@ -9,7 +9,7 @@ Spécification : [`SPEC.md`](SPEC.md).
 | Fonctionnalité | Cas d'utilisation | État | Branche |
 | --- | --- | --- | --- |
 | Modèle de l'école et lecture de son état (active, double authentification) pour M1 | CU15, CU00 | Terminée | feature/ecole-modele |
-| Créer, suspendre, réactiver une école ; console de la plateforme | CU15 | Terminée (délibérations et documents à 0 en attendant M7 et M8) | feature/ecole-gestion |
+| Créer, suspendre, réactiver une école ; console de la plateforme | CU15 | Terminée | feature/ecole-gestion |
 | Paramétrer son école | — | Terminée | feature/ecole-parametres |
 | Logo de l'école : dépôt, lecture, retrait (école et console) ; PDF et e-mails | CU15 | Terminée (décision 0034) | feature/ecole-logo |
 
@@ -61,7 +61,7 @@ Toute `EcoleReponse` (liste, lecture, création, modification, suspension, réac
 - Code mis en majuscules, unique sur la plateforme. Fuseau par défaut `Africa/Douala` (décision du 08/12/2026). Date d'adhésion : le jour courant dans le fuseau de l'école.
 - Suspension : sessions ouvertes et jetons d'étape de tous les comptes de l'école révoqués aussitôt ; A8 refuse ensuite toute requête de l'école. Suspendre une école déjà suspendue, ou réactiver une école active, ne fait rien.
 - Paramétrer son école : seul l'administrateur d'école (`PARAM_GERER`) modifie ; code et statut restent à la plateforme. Activer la double authentification ne ferme pas les sessions : le code est demandé à la connexion suivante (M1 lit le réglage à chaque connexion). `nombreComptesActifs` compte les comptes non désactivés, activés ou non.
-- Console : des volumes seulement (BNF13). Délibérations et volume des documents valent 0 et `sourcesEnAttente` les signale, tant que M7 et M8 ne sont pas livrés (décision du 08/12/2026). Pas de suppression définitive d'une école.
+- Console : des volumes seulement (BNF13). Délibérations par statut (`VolumesDeliberations`, M7) et octets des PV stockés (`VolumesDocuments`, M8), lus par des requêtes groupées natives : la plateforme n'a pas d'école et le filtre d'isolation ne lui montrerait rien. `sourcesEnAttente` est désormais vide (le champ reste pour les clients). Le tableau de bord compte les délibérations non clôturées. Pas de suppression définitive d'une école.
 - Suspension : motif obligatoire (CU15). Le motif ira au journal d'audit (M9), pas dans la table.
 - Une école suspendue ou inconnue n'est pas active : M1 refuse la connexion de ses utilisateurs.
 
@@ -93,7 +93,7 @@ Toute `EcoleReponse` (liste, lecture, création, modification, suspension, réac
 - [Proposition] de M2 validées telles qu'écrites par l'utilisateur le 08/12/2026.
 - Logo (décision 0034) : en base et non dans le stockage des documents ; retrait par `DELETE` (le SPEC ne prévoyait que le remplacement) ; e-mails avec le logo en PNG.
 - Les méthodes de CU15 sont dans `GestionEcolesService`, pas dans `EcoleService` (cycle entre beans, voir plus haut). Elles renvoient des vues (`VuesEcole`), pas l'entité `Ecole`.
-- Délibérations et documents à 0 dans la console jusqu'à M7 et M8 (décisions du 08/12/2026). Le logo est fait (décision 0034).
+- Délibérations et documents de la console branchés sur M7 et M8 (29/12/2026). Le logo est fait (décision 0034).
 - Fiche : « connexions réussies sur 30 jours ou depuis la suspension » est réduit à « sur 30 jours ».
 - `FUSEAU_HORAIRE_INVALIDE`, `SIGLE_INVALIDE`, `NOM_OBLIGATOIRE` et `NOMBRE_DE_MOIS_INVALIDE` sont ajoutés (le SPEC ne nomme pas ces refus).
 - `EcoleService` ne contient que la lecture de l'état. `estActive` reprend la signature proposée ; `exigeDoubleAuthentification` est ajoutée pour répondre au besoin de M1 (« double authentification exigée », `securite/SPEC.md`, Dépendances). L'interface du SPEC est une **[Proposition]** de M2, non encore validée.
