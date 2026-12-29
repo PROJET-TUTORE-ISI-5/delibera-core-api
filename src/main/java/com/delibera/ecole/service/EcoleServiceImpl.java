@@ -50,6 +50,19 @@ class EcoleServiceImpl implements EcoleService {
   }
 
   @Override
+  public Optional<Long> idParCode(String code) {
+    if (code == null || code.isBlank()) {
+      return Optional.empty();
+    }
+    return ecoles.findByCodeIgnoreCase(code.strip()).map(Ecole::getId);
+  }
+
+  @Override
+  public Optional<String> code(Long ecoleId) {
+    return ecoleId == null ? Optional.empty() : ecoles.findById(ecoleId).map(Ecole::getCode);
+  }
+
+  @Override
   public Optional<InfosEcole> infos(Long ecoleId) {
     if (ecoleId == null) {
       return Optional.empty();

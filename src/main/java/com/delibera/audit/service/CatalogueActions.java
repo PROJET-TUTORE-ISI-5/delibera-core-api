@@ -52,6 +52,11 @@ final class CatalogueActions {
     autre("MOT_DE_PASSE_REINITIALISE", "Mot de passe réinitialisé");
     autre("LIEN_ACTIVATION_RENVOYE", "Lien d'activation renvoyé");
     autre("SESSION_FERMEE", "Session fermée");
+    // M10 – Portail étudiant (décision 0048)
+    securite("CONNEXION_ETUDIANT_ECHOUEE", "Connexion d'un étudiant échouée");
+    autre("CODE_ACCES_ETUDIANT_EMIS", "Code d'accès étudiant émis");
+    autre("CODES_ACCES_ETUDIANTS_EMIS", "Codes d'accès étudiants émis");
+    autre("COMPTE_ETUDIANT_ACTIVE", "Accès étudiant activé");
     // M2 – Écoles clientes
     autre("ECOLE_CREEE", "École créée");
     autre("ECOLE_MODIFIEE", "École modifiée");

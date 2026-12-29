@@ -1,8 +1,10 @@
 package com.delibera.securite.config;
 
+import com.delibera.commun.erreur.AccesRefuseException;
 import com.delibera.commun.erreur.ExceptionMetier;
 import com.delibera.securite.service.EchecAuthentificationException;
 import com.delibera.securite.service.EmetteurJetonAcces;
+import com.delibera.securite.service.SessionsEtudiants;
 import com.delibera.securite.service.VerificationSession;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -40,10 +42,13 @@ public class VerificationSessionFilter extends OncePerRequestFilter {
   private static final String ROUTES_AUTH = "/api/v1/auth/";
 
   private final VerificationSession verification;
+  private final SessionsEtudiants etudiants;
   private final JsonMapper json;
 
-  public VerificationSessionFilter(VerificationSession verification, JsonMapper json) {
+  public VerificationSessionFilter(VerificationSession verification,
+      SessionsEtudiants etudiants, JsonMapper json) {
     this.verification = verification;
+    this.etudiants = etudiants;
     this.json = json;
   }
 
@@ -53,8 +58,19 @@ public class VerificationSessionFilter extends OncePerRequestFilter {
     if (SecurityContextHolder.getContext().getAuthentication() instanceof JwtAuthenticationToken j
         && !requete.getRequestURI().startsWith(requete.getContextPath() + ROUTES_AUTH)) {
       try {
-        SecurityContextHolder.getContext().setAuthentication(avecPermissions(j, verifier(j)));
-      } catch (EchecAuthentificationException refus) {
+        // Décision 0048 : un jeton étudiant ne sert que sur le portail, et inversement.
+        boolean routeEtudiant = requete.getRequestURI()
+            .startsWith(requete.getContextPath() + SessionsEtudiants.ROUTES);
+        boolean jetonEtudiant = SessionsEtudiants.TYPE.equals(
+            j.getToken().getClaims().get(SessionsEtudiants.CLAIM_TYPE));
+        if (routeEtudiant != jetonEtudiant) {
+          throw new AccesRefuseException(jetonEtudiant
+              ? "Cette page n'est pas accessible depuis le portail étudiant."
+              : "Cette page est réservée au portail étudiant.");
+        }
+        Set<String> autorites = jetonEtudiant ? verifierEtudiant(j) : verifier(j);
+        SecurityContextHolder.getContext().setAuthentication(avecPermissions(j, autorites));
+      } catch (EchecAuthentificationException | AccesRefuseException refus) {
         SecurityContextHolder.clearContext();
         ecrire(requete, reponse, refus);
         return;
@@ -70,6 +86,23 @@ public class VerificationSessionFilter extends OncePerRequestFilter {
         .<GrantedAuthority>map(SimpleGrantedAuthority::new)
         .toList();
     return new JwtAuthenticationToken(jeton.getToken(), autorites, jeton.getName());
+  }
+
+  private Set<String> verifierEtudiant(JwtAuthenticationToken jeton) {
+    Object session = jeton.getToken().getClaims().get(EmetteurJetonAcces.CLAIM_SESSION);
+    String sujet = jeton.getToken().getSubject();
+    if (!(session instanceof Number sessionId) || sujet == null
+        || !sujet.startsWith(SessionsEtudiants.PREFIXE_SUJET)) {
+      throw EchecAuthentificationException.sessionRevoquee();
+    }
+    long compteId;
+    try {
+      compteId = Long.parseLong(sujet.substring(SessionsEtudiants.PREFIXE_SUJET.length()));
+    } catch (NumberFormatException e) {
+      throw EchecAuthentificationException.sessionRevoquee();
+    }
+    etudiants.verifier(sessionId.longValue(), compteId);
+    return Set.of(SessionsEtudiants.AUTORITE);
   }
 
   private Set<String> verifier(JwtAuthenticationToken jeton) {
