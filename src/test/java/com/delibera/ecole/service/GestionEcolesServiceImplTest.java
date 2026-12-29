@@ -16,6 +16,8 @@ import com.delibera.audit.service.AuditService;
 import com.delibera.audit.service.StatistiquesAudit;
 import com.delibera.commun.erreur.ConflitException;
 import com.delibera.commun.erreur.ExceptionMetier;
+import com.delibera.deliberation.service.VolumesDeliberations;
+import com.delibera.documents.service.VolumesDocuments;
 import com.delibera.ecole.domaine.Ecole;
 import com.delibera.ecole.domaine.StatutEcole;
 import com.delibera.ecole.repository.EcoleRepository;
@@ -53,6 +55,7 @@ class GestionEcolesServiceImplTest {
   private ComptesEcoles comptes;
   private AuditService audit;
   private StatistiquesAudit statistiques;
+  private VolumesDeliberations deliberations;
   private GestionEcolesServiceImpl service;
 
   @BeforeEach
@@ -67,8 +70,11 @@ class GestionEcolesServiceImplTest {
     when(comptes.comptes(any())).thenReturn(NombreComptes.AUCUN);
     audit = mock(AuditService.class);
     statistiques = mock(StatistiquesAudit.class);
+    deliberations = mock(VolumesDeliberations.class);
     service = new GestionEcolesServiceImpl(ecoles, comptes, audit, statistiques,
-        mock(LogosEcole.class), Clock.fixed(MAINTENANT, ZoneOffset.UTC));
+        mock(LogosEcole.class),
+        new GestionEcolesServiceImpl.Volumes(deliberations, mock(VolumesDocuments.class)),
+        Clock.fixed(MAINTENANT, ZoneOffset.UTC));
   }
 
   @Test
@@ -183,6 +189,8 @@ class GestionEcolesServiceImplTest {
     when(comptes.comptesParEcole()).thenReturn(Map.of(5L, new NombreComptes(2, 1, 0)));
     when(statistiques.connexionsParEcoleEtMois(any())).thenReturn(
         Map.of(5L, Map.of(YearMonth.of(2026, 12), 7L, YearMonth.of(2026, 10), 2L)));
+    when(deliberations.parEcoleEtStatut()).thenReturn(
+        Map.of(5L, Map.of("EN_SEANCE", 2L, "ROUVERTE", 1L, "CLOTUREE", 4L)));
 
     UtilisationPlateforme utilisation = service.utilisationPlateforme(3);
 
@@ -193,7 +201,7 @@ class GestionEcolesServiceImplTest {
     assertThat(utilisation.ecoles()).singleElement().satisfies(e -> {
       assertThat(e.connexionsParMois()).containsExactly(2L, 0L, 7L);
       assertThat(e.comptes().total()).isEqualTo(3);
-      assertThat(e.deliberationsEnCours()).isZero();
+      assertThat(e.deliberationsEnCours()).isEqualTo(3); // les clôturées ne comptent pas
     });
     verify(statistiques).connexionsParEcoleEtMois(
         LocalDate.of(2026, 10, 1).atStartOfDay());

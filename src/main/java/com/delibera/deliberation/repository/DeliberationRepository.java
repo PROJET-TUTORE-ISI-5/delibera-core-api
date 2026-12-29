@@ -37,4 +37,14 @@ public interface DeliberationRepository extends JpaRepository<Deliberation, Long
       order by d.annee.dateDebut desc, d.niveau.numero asc""")
   List<Deliberation> filtrer(@Param("anneeId") Long anneeId, @Param("niveauId") Long niveauId,
       @Param("statut") StatutDeliberation statut);
+
+  /**
+   * {@code [ecoleId, statut, nombre]} pour toutes les écoles (console de la plateforme, CU15).
+   * Requête native : la plateforme n'a pas d'école et le filtre d'isolation ne lui montrerait
+   * rien ; seuls des nombres sortent (BNF13).
+   */
+  @Query(value = """
+      select ecole_id, statut, count(*) from deliberation group by ecole_id, statut
+      """, nativeQuery = true)
+  List<Object[]> compterParEcoleEtStatut();
 }

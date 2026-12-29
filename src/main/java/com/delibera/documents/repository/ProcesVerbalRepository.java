@@ -18,4 +18,13 @@ public interface ProcesVerbalRepository extends JpaRepository<ProcesVerbal, Long
   /** Numéros déjà attribués dans l'école avec ce préfixe (filtre de l'école actif). */
   @Query("select count(distinct p.numero) from ProcesVerbal p where p.numero like :prefixe%")
   long numerosAvecPrefixe(@Param("prefixe") String prefixe);
+
+  /**
+   * {@code [ecoleId, octets]} des PV stockés, pour toutes les écoles (console, CU15). Requête
+   * native : la plateforme n'a pas d'école et le filtre d'isolation ne lui montrerait rien.
+   */
+  @Query(value = """
+      select ecole_id, coalesce(sum(taille), 0) from proces_verbal group by ecole_id
+      """, nativeQuery = true)
+  List<Object[]> octetsParEcole();
 }
