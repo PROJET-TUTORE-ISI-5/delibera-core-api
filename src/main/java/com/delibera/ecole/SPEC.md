@@ -130,10 +130,13 @@ Le cahier de conception ne détaille pas l'interface de M2. Signatures proposée
 ```java
 public interface EcoleService {
     Ecole creer(String code, String nom, String sigle, String fuseauHoraire, boolean doubleAuthentification,
-            AdministrateurInitial administrateur);   // crée aussi le compte (M1) et envoie l'activation
+            NouvelAdministrateur administrateur);    // crée aussi le compte (M1) et envoie l'activation (ou invite, 0045)
+    Administrateur inviterAdministrateur(Long ecoleId, NouvelAdministrateur administrateur);       // 0045
+    Administrateur remplacerAdministrateur(Long ecoleId, Long utilisateurId, NouvelAdministrateur a); // 0045 : en attente seulement
+    Administrateur renvoyerLienAdministrateur(Long ecoleId, Long utilisateurId);                    // 0045
     Ecole changerLogo(Long ecoleId, byte[] contenu, String nomFichier); // ECOLE_GERER : à la création ou plus tard
     UtilisationPlateforme utilisationPlateforme(int nombreDeMois);      // ECOLE_GERER : tableau de bord de la console
-    FicheEcole fiche(Long ecoleId);                                     // ECOLE_GERER : informations, administrateur, utilisation, historique
+    FicheEcole fiche(Long ecoleId);                                     // ECOLE_GERER : informations, administrateurs, utilisation, historique
     Ecole modifier(Long ecoleId, String nom, String fuseauHoraire, boolean doubleAuthentification);
     void suspendre(Long ecoleId, String motif);       // révoque les sessions de l'école
     void reactiver(Long ecoleId);
@@ -147,7 +150,7 @@ public interface EcoleService {
 }
 ```
 
-`AdministrateurInitial` (nom, prénom, e-mail), `ParametresEcole` (nom, sigle, fuseau horaire, double authentification), `Logo` (contenu, type), `UtilisationPlateforme` et `FicheEcole` (voir ci-dessous) sont des `record`.
+`NouvelAdministrateur` (nom, prénom, e-mail), `ParametresEcole` (nom, sigle, fuseau horaire, double authentification), `Logo` (contenu, type), `UtilisationPlateforme` et `FicheEcole` (voir ci-dessous) sont des `record`.
 
 ### Console de la plateforme : volumes d'utilisation [Proposition]
 

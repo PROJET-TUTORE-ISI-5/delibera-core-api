@@ -6,6 +6,7 @@ import static com.delibera.ecole.web.DocumentationEcole.TAG_DESCRIPTION;
 
 import com.delibera.ecole.service.GestionEcolesService;
 import com.delibera.ecole.service.VuesEcole;
+import com.delibera.ecole.web.EcoleDto.AdministrateurRequete;
 import com.delibera.ecole.web.EcoleDto.CreerEcoleRequete;
 import com.delibera.ecole.web.EcoleDto.EcoleReponse;
 import com.delibera.ecole.web.EcoleDto.ModifierEcoleRequete;
@@ -23,12 +24,14 @@ import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -68,7 +71,8 @@ class EcoleController {
   @Operation(summary = "Créer une école et son premier administrateur",
       description = "CU15. Permission : ECOLE_GERER. L'école est créée active ; son "
           + "administrateur reçoit le rôle « Administrateur d'école » et un lien d'activation "
-          + "valable 72 h. Si l'adresse est déjà prise, rien n'est créé.")
+          + "valable 72 h. Si l'adresse est celle d'un compte d'une autre école, ce compte est "
+          + "invité (décision 0045). Si c'est celle de la plateforme, rien n'est créé.")
   @ApiResponse(responseCode = "201", description = "École créée",
       headers = @Header(name = HttpHeaders.LOCATION, description = "URI de l'école"),
       content = @Content(schema = @Schema(implementation = EcoleReponse.class)))
@@ -93,8 +97,7 @@ class EcoleController {
     EcoleReponse ecole = EcoleReponse.de(ecoles.creer(
         new VuesEcole.NouvelleEcole(requete.code(), requete.nom(), requete.sigle(),
             requete.fuseauHoraire(), requete.doubleAuthentification()),
-        new VuesEcole.AdministrateurInitial(requete.administrateur().email(),
-            requete.administrateur().prenom(), requete.administrateur().nom())));
+        nouvel(requete.administrateur())));
     URI emplacement = ServletUriComponentsBuilder.fromCurrentRequest()
         .path("/{id}").buildAndExpand(ecole.id()).toUri();
     return ResponseEntity.created(emplacement).body(ecole);
@@ -198,7 +201,7 @@ class EcoleController {
   }
 
   @Operation(summary = "Fiche d'une école (console)",
-      description = "CU15. Permission : ECOLE_GERER. Informations, administrateur initial, "
+      description = "CU15. Permission : ECOLE_GERER. Informations, administrateurs (0045), "
           + "utilisation (comptes, connexions des 30 derniers jours) et historique des actions "
           + "ECOLE_*. Des volumes seulement (BNF13). Délibérations et volume des documents "
           + "valent 0 tant que M7 et M8 ne sont pas livrés (sourcesEnAttente).")
@@ -218,6 +221,107 @@ class EcoleController {
       @Parameter(description = "Identifiant de l'école", example = "3")
           @PathVariable Long ecoleId) {
     return ecoles.fiche(ecoleId);
+  }
+
+  @Operation(summary = "Inviter un administrateur de l'école",
+      description = "Décision 0045. Permission : ECOLE_GERER. Rôle « Administrateur d'école » "
+          + "sur toute l'école, à tout moment. Adresse libre : compte de l'école créé, lien "
+          + "d'activation de 72 h. Adresse d'un compte d'une autre école : invitation de 7 jours, "
+          + "l'identité du compte ne change pas.")
+  @ApiResponse(responseCode = "201", description = "Administrateur invité",
+      content = @Content(schema = @Schema(implementation = VuesEcole.Administrateur.class)))
+  @ApiResponse(responseCode = "400", description = "Données invalides",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "401", description = REFUS_401,
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "403", description = REFUS_403,
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "404", description = "RESSOURCE_INTROUVABLE",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "409", description = "EMAIL_DEJA_UTILISE (adresse de la "
+      + "plateforme), COMPTE_DEJA_DANS_L_ECOLE",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @PostMapping("/ecoles/{ecoleId}/administrateurs")
+  ResponseEntity<VuesEcole.Administrateur> inviterAdministrateur(
+      @Parameter(description = "Identifiant de l'école", example = "3")
+          @PathVariable Long ecoleId,
+      @Valid @RequestBody AdministrateurRequete requete) {
+    return ResponseEntity.status(HttpStatus.CREATED)
+        .body(ecoles.inviterAdministrateur(ecoleId, nouvel(requete)));
+  }
+
+  @Operation(summary = "Remplacer un administrateur en attente",
+      description = "Décision 0045. Permission : ECOLE_GERER. Seulement s'il n'a pas encore "
+          + "rejoint l'école (compte jamais activé, invitation non acceptée) : mauvaise adresse, "
+          + "lien jamais ouvert. Adresse libre ou inchangée : le compte prend la nouvelle "
+          + "identité et un nouveau lien ; l'ancien ne vaut plus. Adresse d'un autre compte : "
+          + "le compte en attente est supprimé (ou l'invitation retirée) et ce compte est "
+          + "invité. La réponse donne le nouvel administrateur.")
+  @ApiResponse(responseCode = "200", description = "Administrateur remplacé",
+      content = @Content(schema = @Schema(implementation = VuesEcole.Administrateur.class)))
+  @ApiResponse(responseCode = "400", description = "Données invalides",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "401", description = REFUS_401,
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "403", description = REFUS_403,
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "404", description = "RESSOURCE_INTROUVABLE : école, ou compte "
+      + "qui n'en est pas administrateur",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "409", description = "ADMINISTRATEUR_DEJA_ACTIF, "
+      + "EMAIL_DEJA_UTILISE, COMPTE_DEJA_DANS_L_ECOLE",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "422", description = "COMPTE_PARTAGE",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @PutMapping("/ecoles/{ecoleId}/administrateurs/{utilisateurId}")
+  VuesEcole.Administrateur remplacerAdministrateur(
+      @Parameter(description = "Identifiant de l'école", example = "3")
+          @PathVariable Long ecoleId,
+      @Parameter(description = "Identifiant du compte à remplacer", example = "12")
+          @PathVariable Long utilisateurId,
+      @Valid @RequestBody AdministrateurRequete requete) {
+    return ecoles.remplacerAdministrateur(ecoleId, utilisateurId, nouvel(requete));
+  }
+
+  @Operation(summary = "Renvoyer le lien d'un administrateur en attente",
+      description = "Décision 0045. Permission : ECOLE_GERER. Lien d'activation (72 h) ou "
+          + "d'invitation (7 jours) ; les liens précédents ne valent plus.")
+  @ApiResponse(responseCode = "200", description = "Lien renvoyé",
+      content = @Content(schema = @Schema(implementation = VuesEcole.Administrateur.class)))
+  @ApiResponse(responseCode = "401", description = REFUS_401,
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "403", description = REFUS_403,
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "404", description = "RESSOURCE_INTROUVABLE",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "409", description = "ADMINISTRATEUR_DEJA_ACTIF",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @PostMapping("/ecoles/{ecoleId}/administrateurs/{utilisateurId}/lien")
+  VuesEcole.Administrateur renvoyerLienAdministrateur(
+      @Parameter(description = "Identifiant de l'école", example = "3")
+          @PathVariable Long ecoleId,
+      @Parameter(description = "Identifiant de l'administrateur", example = "12")
+          @PathVariable Long utilisateurId) {
+    return ecoles.renvoyerLienAdministrateur(ecoleId, utilisateurId);
+  }
+
+  private static VuesEcole.NouvelAdministrateur nouvel(AdministrateurRequete requete) {
+    return new VuesEcole.NouvelAdministrateur(requete.email(), requete.prenom(), requete.nom());
   }
 
   @Operation(summary = "Tableau de bord de la plateforme",

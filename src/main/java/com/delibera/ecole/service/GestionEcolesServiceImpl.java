@@ -9,16 +9,17 @@ import com.delibera.ecole.domaine.Ecole;
 import com.delibera.ecole.domaine.StatutEcole;
 import com.delibera.ecole.repository.EcoleRepository;
 import com.delibera.ecole.service.VuesEcole.Administrateur;
-import com.delibera.ecole.service.VuesEcole.AdministrateurInitial;
 import com.delibera.ecole.service.VuesEcole.Comptes;
 import com.delibera.ecole.service.VuesEcole.EcoleVue;
 import com.delibera.ecole.service.VuesEcole.FicheEcole;
 import com.delibera.ecole.service.VuesEcole.Historique;
+import com.delibera.ecole.service.VuesEcole.NouvelAdministrateur;
 import com.delibera.ecole.service.VuesEcole.NouvelleEcole;
 import com.delibera.ecole.service.VuesEcole.Utilisation;
 import com.delibera.ecole.service.VuesEcole.UtilisationEcole;
 import com.delibera.ecole.service.VuesEcole.UtilisationPlateforme;
 import com.delibera.securite.service.ComptesEcoles;
+import com.delibera.securite.service.ComptesEcoles.AdministrateurEcole;
 import com.delibera.securite.service.ComptesEcoles.NombreComptes;
 import java.time.Clock;
 import java.time.DateTimeException;
@@ -99,13 +100,13 @@ class GestionEcolesServiceImpl implements GestionEcolesService {
 
   @Override
   @Transactional
-  public EcoleVue creer(NouvelleEcole nouvelle, AdministrateurInitial administrateur) {
+  public EcoleVue creer(NouvelleEcole nouvelle, NouvelAdministrateur administrateur) {
     String code = nouvelle.code() == null ? "" : nouvelle.code().strip().toUpperCase(Locale.ROOT);
     if (ecoles.existsByCode(code)) {
       throw new ConflitException("CODE_ECOLE_DEJA_UTILISE",
           "Le code d'école " + code + " est déjà utilisé.");
     }
-    comptes.exigerAdresseLibre(administrateur.email());
+    comptes.exigerAdresseAdministrateur(administrateur.email());
     String fuseau = nouvelle.fuseauHoraire() == null || nouvelle.fuseauHoraire().isBlank()
         ? VuesEcole.FUSEAU_PAR_DEFAUT : nouvelle.fuseauHoraire();
     Ecole ecole = ecoles.saveAndFlush(new Ecole(code, nouvelle.nom(), nouvelle.sigle(), fuseau,
@@ -115,6 +116,40 @@ class GestionEcolesServiceImpl implements GestionEcolesService {
     comptes.creerAdministrateurInitial(ecole.getId(), administrateur.email(),
         administrateur.prenom(), administrateur.nom());
     return vue(ecole, compter(ecole), logos.existe(ecole.getId()));
+  }
+
+  @Override
+  @Transactional
+  public Administrateur inviterAdministrateur(Long ecoleId, NouvelAdministrateur nouvel) {
+    Ecole ecole = ecole(ecoleId);
+    AdministrateurEcole invite = comptes.inviterAdministrateur(ecole.getId(), nouvel.email(),
+        nouvel.prenom(), nouvel.nom());
+    audit.journaliser("ECOLE_ADMINISTRATEUR_INVITE", ENTITE, ecole.getId(), null,
+        resume(invite), null, null, null);
+    return administrateur(invite);
+  }
+
+  @Override
+  @Transactional
+  public Administrateur remplacerAdministrateur(Long ecoleId, Long utilisateurId,
+      NouvelAdministrateur nouvel) {
+    Ecole ecole = ecole(ecoleId);
+    AdministrateurEcole remplacant = comptes.remplacerAdministrateur(ecole.getId(),
+        utilisateurId, nouvel.email(), nouvel.prenom(), nouvel.nom());
+    audit.journaliser("ECOLE_ADMINISTRATEUR_REMPLACE", ENTITE, ecole.getId(), null,
+        resume(remplacant), null, null, null);
+    return administrateur(remplacant);
+  }
+
+  @Override
+  @Transactional
+  public Administrateur renvoyerLienAdministrateur(Long ecoleId, Long utilisateurId) {
+    Ecole ecole = ecole(ecoleId);
+    AdministrateurEcole administrateur =
+        comptes.renvoyerLienAdministrateur(ecole.getId(), utilisateurId);
+    audit.journaliser("ECOLE_LIEN_ADMINISTRATEUR_RENVOYE", ENTITE, ecole.getId(), null,
+        resume(administrateur), null, null, null);
+    return administrateur(administrateur);
   }
 
   @Override
@@ -183,10 +218,9 @@ class GestionEcolesServiceImpl implements GestionEcolesService {
   @Override
   public FicheEcole fiche(Long ecoleId) {
     Ecole ecole = ecole(ecoleId);
-    Administrateur administrateur = comptes.administrateurInitial(ecole.getId())
-        .map(a -> new Administrateur(a.id(), a.prenom(), a.nom(), a.email(), a.statut().name(),
-            a.derniereConnexion(), a.applicationEnregistree()))
-        .orElse(null);
+    List<Administrateur> administrateurs = comptes.administrateurs(ecole.getId()).stream()
+        .map(GestionEcolesServiceImpl::administrateur)
+        .toList();
     Comptes nombres = compter(ecole);
     Utilisation utilisation = new Utilisation(nombres,
         statistiques.connexions(ecole.getId(), LocalDateTime.now(horloge).minusDays(30)),
@@ -195,7 +229,8 @@ class GestionEcolesServiceImpl implements GestionEcolesService {
         .stream()
         .map(e -> new Historique(e.action(), e.date(), e.auteurId(), e.resume(), e.motif()))
         .toList();
-    return new FicheEcole(vue(ecole, nombres, logos.existe(ecole.getId())), administrateur,
+    return new FicheEcole(vue(ecole, nombres, logos.existe(ecole.getId())),
+        administrateurs.isEmpty() ? null : administrateurs.getFirst(), administrateurs,
         utilisation, historique);
   }
 
@@ -239,6 +274,16 @@ class GestionEcolesServiceImpl implements GestionEcolesService {
     } catch (DateTimeException e) {
       return LocalDate.now(horloge);
     }
+  }
+
+  private static Administrateur administrateur(AdministrateurEcole a) {
+    return new Administrateur(a.id(), a.prenom(), a.nom(), a.email(), a.statut().name(),
+        a.derniereConnexion(), a.applicationEnregistree(), a.enAttente());
+  }
+
+  /** Compte et état, sans l'adresse : l'historique de la fiche reste fait de volumes. */
+  private static String resume(AdministrateurEcole a) {
+    return "Compte " + a.id() + " ; " + a.statut().name();
   }
 
   private Comptes compter(Ecole ecole) {

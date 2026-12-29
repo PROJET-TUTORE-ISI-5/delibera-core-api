@@ -42,6 +42,7 @@ final class CatalogueActions {
     autre("COMPTE_DESACTIVE", "Compte désactivé");
     autre("COMPTE_REACTIVE", "Compte réactivé");
     autre("COMPTE_DEVERROUILLE", "Compte déverrouillé");
+    autre("COMPTE_SUPPRIME", "Compte supprimé");
     autre("ROLE_CREE", "Rôle créé");
     autre("ROLE_MODIFIE", "Rôle modifié");
     autre("ROLE_SUPPRIME", "Rôle supprimé");
@@ -56,6 +57,9 @@ final class CatalogueActions {
     autre("ECOLE_MODIFIEE", "École modifiée");
     autre("ECOLE_SUSPENDUE", "École suspendue");
     autre("ECOLE_REACTIVEE", "École réactivée");
+    autre("ECOLE_ADMINISTRATEUR_INVITE", "Administrateur invité");
+    autre("ECOLE_ADMINISTRATEUR_REMPLACE", "Administrateur remplacé");
+    autre("ECOLE_LIEN_ADMINISTRATEUR_RENVOYE", "Lien de l'administrateur renvoyé");
     // M4 – Règles et paramètres
     autre("REGLE_CREEE", "Règle créée");
     autre("REGLE_MODIFIEE", "Règle modifiée");
