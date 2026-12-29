@@ -22,6 +22,14 @@ public interface DossierService {
   @PreAuthorize("isAuthenticated()")
   DonneesReleve donneesReleve(Long situationId, Integer version);
 
+  /**
+   * Données du relevé en vigueur pour le portail étudiant (décision 0048), sans permission du
+   * personnel : le portail a vérifié que la situation est celle de l'étudiant connecté et que ses
+   * résultats sont publiés.
+   */
+  @PreAuthorize("hasAuthority('ETUDIANT')")
+  DonneesReleve donneesRelevePourEtudiant(Long situationId);
+
   /** Une version de la situation d'un étudiant, avec tout son détail (DOSSIER_CONSULTER). */
   @PreAuthorize("isAuthenticated()")
   DossierVue dossier(Long situationId);

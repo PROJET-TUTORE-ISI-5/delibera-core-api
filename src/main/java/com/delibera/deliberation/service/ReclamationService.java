@@ -26,6 +26,23 @@ public interface ReclamationService {
       String objet, String motif);
 
   /**
+   * Réclamation déposée par l'étudiant sur le portail (décision 0048), pendant le délai qui suit
+   * la publication : même circuit qu'au guichet, sans auteur parmi le personnel. Le portail a
+   * vérifié que la situation est celle de l'étudiant connecté. Le président du jury et les
+   * gestionnaires du niveau (RECLAMATION_TRAITER) sont prévenus. Journal RECLAMATION_ENREGISTREE.
+   *
+   * @throws com.delibera.commun.erreur.RegleMetierException {@code RECLAMATION_INVALIDE},
+   *     {@code RECLAMATION_HORS_DELAI}
+   */
+  @PreAuthorize("hasAuthority('ETUDIANT')")
+  ReclamationVue deposerParEtudiant(Long deliberationId, Long inscriptionAnnuelleId,
+      Long resultatEcId, String objet, String motif);
+
+  /** Réclamations d'un étudiant, les plus récentes d'abord (portail, décision 0048). */
+  @PreAuthorize("hasAuthority('ETUDIANT')")
+  List<ReclamationVue> deLEtudiant(Long etudiantId);
+
+  /**
    * Le gestionnaire demande la réouverture (RECLAMATION_TRAITER) : la réclamation passe
    * {@code EN_INSTRUCTION}. Journal REOUVERTURE_DEMANDEE.
    */

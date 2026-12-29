@@ -113,6 +113,26 @@ class DesignationsJury {
             + r.getObjet(), r.getDeliberation().getId());
   }
 
+  /**
+   * Réclamation déposée par l'étudiant sur le portail (décision 0048) : les gestionnaires du
+   * niveau, qui la traitent ; le président est déjà prévenu par {@link #reclamationEnregistree}.
+   */
+  void reclamationDeposeeParEtudiant(Reclamation r, java.util.Collection<Long> gestionnaires) {
+    if (r.getStatut() == StatutReclamation.HORS_DELAI) {
+      return;
+    }
+    Long president = president(r.getDeliberation());
+    var e = r.getInscriptionAnnuelle().getEtudiant();
+    for (Long gestionnaire : gestionnaires) {
+      if (!gestionnaire.equals(president)) {
+        cloche.notifier(gestionnaire, TypeNotification.RECLAMATION_ENREGISTREE,
+            "Réclamation déposée par un étudiant", r.getNumero() + " : " + e.getNomComplet()
+                + " (" + e.getMatricule() + ") sur " + libelle(r.getDeliberation()) + " : "
+                + r.getObjet(), r.getDeliberation().getId());
+      }
+    }
+  }
+
   /** Réouverture demandée : le président du jury, seul à pouvoir l'autoriser. */
   void reouvertureDemandee(Reclamation r) {
     cloche.notifier(president(r.getDeliberation()), TypeNotification.REOUVERTURE_DEMANDEE,

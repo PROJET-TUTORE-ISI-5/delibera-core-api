@@ -33,7 +33,9 @@ public record ReclamationVue(
     String motifReouverture,
     LocalDateTime dateReouverture,
     String autoriseePar,
-    @Schema(description = "Verrou optimiste") int verrou) {
+    @Schema(description = "Verrou optimiste") int verrou,
+    @Schema(description = "Déposée par l'étudiant sur le portail (décision 0048)")
+        boolean deposeeParEtudiant) {
 
   static ReclamationVue de(Reclamation r, Map<Long, String> noms) {
     var e = r.getInscriptionAnnuelle().getEtudiant();
@@ -44,6 +46,7 @@ public record ReclamationVue(
         r.getObjet(), r.getMotif(), r.getDateDepot(), r.getStatut(), r.getIssue(),
         r.getDateCloture(), noms.get(r.getEnregistreePar()), r.getMotifDemande(),
         r.getDateDemande(), noms.get(r.getDemandeePar()), r.getMotifReouverture(),
-        r.getDateReouverture(), noms.get(r.getAutoriseePar()), r.getVerrou());
+        r.getDateReouverture(), noms.get(r.getAutoriseePar()), r.getVerrou(),
+        r.isDeposeeParEtudiant());
   }
 }

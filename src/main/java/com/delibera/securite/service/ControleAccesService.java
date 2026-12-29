@@ -30,4 +30,13 @@ public interface ControleAccesService {
    * l'utilisateur connecté peut voir. Faux sans utilisateur connecté.
    */
   boolean estAutorise(String permission, Cible cible);
+
+  /**
+   * Comptes actifs de l'école de la cible dont un rôle valable aujourd'hui accorde la permission
+   * sur un périmètre qui la couvre (sans les qualités de jury) : pour prévenir, par exemple, les
+   * gestionnaires d'un niveau (décision 0048).
+   *
+   * @param cible avec son école
+   */
+  java.util.List<Long> titulaires(String permission, Cible cible);
 }

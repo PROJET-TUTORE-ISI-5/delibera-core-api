@@ -102,6 +102,19 @@ class DossierServiceImpl implements DossierService {
         .orElseThrow(() -> new RessourceIntrouvableException("Situation", situationId));
     Deliberation deliberation = charger(lue.getDeliberationId());
     d.acces().verifier(DOSSIER_CONSULTER, cible(deliberation));
+    return donneesReleve(lue, deliberation, version);
+  }
+
+  @Override
+  public DonneesReleve donneesRelevePourEtudiant(Long situationId) {
+    SituationAcademique lue = d.situations().parId(situationId)
+        .orElseThrow(() -> new RessourceIntrouvableException("Situation", situationId));
+    return donneesReleve(lue, charger(lue.getDeliberationId()), null);
+  }
+
+  private DonneesReleve donneesReleve(SituationAcademique lue, Deliberation deliberation,
+      Integer version) {
+    Long situationId = lue.getId();
     InscriptionAnnuelle ia = lue.getInscriptionAnnuelle();
     SituationAcademique s = d.situations().versions(deliberation.getId(), ia.getId()).stream()
         .filter(v -> version == null ? v.isEnVigueur() : v.getNumeroVersion() == version)

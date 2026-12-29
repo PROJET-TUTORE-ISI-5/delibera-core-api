@@ -269,7 +269,15 @@ class DocumentServiceImpl implements DocumentService {
 
   @Override
   public FichierDocument releve(Long situationId, Integer version) {
-    DonneesReleve donnees = d.dossiers().donneesReleve(situationId, version);
+    return releve(d.dossiers().donneesReleve(situationId, version));
+  }
+
+  @Override
+  public FichierDocument releveEtudiant(Long situationId) {
+    return releve(d.dossiers().donneesRelevePourEtudiant(situationId));
+  }
+
+  private FichierDocument releve(DonneesReleve donnees) {
     Optional<ProcesVerbal> pv = d.pvs()
         .findByDeliberationIdOrderByVersionDesc(donnees.deliberationId()).stream()
         .filter(ProcesVerbal::estSigne).findFirst();

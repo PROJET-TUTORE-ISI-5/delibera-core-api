@@ -15,6 +15,19 @@ Décision 0048. Lot 1 : comptes, codes d'activation, connexion. Lot 2 : résulta
 | POST | `/api/v1/auth/etudiant/deconnexion` `{jetonRenouvellement}` | public |
 | GET | `/api/v1/etudiant/moi` | jeton étudiant |
 
+## Routes du lot 2 (jeton étudiant)
+
+| Méthode | Route | Contenu |
+|---|---|---|
+| GET | `/api/v1/etudiant/parcours` | années, les plus récentes d'abord ; `publication` NON_PUBLIE, PUBLIE ou EN_REVISION ; `resultat` (état retenu, crédits, moyenne, notes d'EC, délai de réclamation) seulement si PUBLIE |
+| GET | `/api/v1/etudiant/situations/{id}/releve` | relevé PDF d'un résultat publié de l'étudiant |
+| GET | `/api/v1/etudiant/dettes` | dettes du dernier résultat publié |
+| GET | `/api/v1/etudiant/reclamations` | réclamations de l'étudiant et leur suivi |
+| POST | `/api/v1/etudiant/reclamations` `{situationId, resultatEcId?, objet, motif}` | dépôt pendant le délai (201) |
+
+- **Visibilité.** Un résultat est visible quand la délibération est publiée et `CLOTUREE`. Pendant une réouverture, l'année passe « en révision » et le résultat disparaît.
+- **Dépôt.** Une situation d'un autre étudiant, ou d'une année non publiée, est introuvable (404). La réclamation déposée n'a pas d'auteur parmi le personnel (`deposeeParEtudiant`, `V37`). Le président du jury et les comptes qui ont `RECLAMATION_TRAITER` sur le niveau sont prévenus par la cloche.
+
 ## Codes d'erreur
 
 | Code | Statut | Cas |
@@ -24,6 +37,8 @@ Décision 0048. Lot 1 : comptes, codes d'activation, connexion. Lot 2 : résulta
 | `ECOLE_SUSPENDUE` | 403 | secret juste, école suspendue |
 | `MOT_DE_PASSE_NON_CONFORME` | 422 | politique M1 ; le code reste valable |
 | `AUCUN_CODE_A_EMETTRE` | 422 | sans `tous`, tous les inscrits ont un accès actif ou un code en attente |
+| `RECLAMATION_HORS_DELAI` | 422 | dépôt après le dernier jour du délai |
+| `RECLAMATION_INVALIDE` | 422 | EC d'une autre situation, résultats en révision |
 | `ACCES_REFUSE` | 403 | jeton étudiant hors du portail, ou jeton du personnel sur `/api/v1/etudiant/**` |
 
 ## Modèle
