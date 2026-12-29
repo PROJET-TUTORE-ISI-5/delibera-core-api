@@ -1,8 +1,9 @@
 package com.delibera.ecole.service;
 
-import com.delibera.ecole.service.VuesEcole.AdministrateurInitial;
+import com.delibera.ecole.service.VuesEcole.Administrateur;
 import com.delibera.ecole.service.VuesEcole.EcoleVue;
 import com.delibera.ecole.service.VuesEcole.FicheEcole;
+import com.delibera.ecole.service.VuesEcole.NouvelAdministrateur;
 import com.delibera.ecole.service.VuesEcole.NouvelleEcole;
 import com.delibera.ecole.service.VuesEcole.UtilisationPlateforme;
 import org.springframework.data.domain.Page;
@@ -16,15 +17,46 @@ import org.springframework.security.access.prepost.PreAuthorize;
 public interface GestionEcolesService {
 
   /**
-   * Crée une école active et son premier administrateur, qui reçoit un lien d'activation (72 h).
+   * Crée une école active et son premier administrateur, qui reçoit un lien d'activation (72 h),
+   * ou une invitation (7 jours) si l'adresse est celle d'un compte d'une autre école (0045).
    *
    * @throws com.delibera.commun.erreur.ConflitException {@code CODE_ECOLE_DEJA_UTILISE},
-   *     {@code EMAIL_DEJA_UTILISE} (rien n'est créé)
+   *     {@code EMAIL_DEJA_UTILISE} pour l'adresse de la plateforme (rien n'est créé)
    * @throws com.delibera.commun.erreur.RegleMetierException {@code FUSEAU_HORAIRE_INVALIDE},
    *     {@code SIGLE_INVALIDE}
    */
   @PreAuthorize("hasAuthority('ECOLE_GERER')")
-  EcoleVue creer(NouvelleEcole ecole, AdministrateurInitial administrateur);
+  EcoleVue creer(NouvelleEcole ecole, NouvelAdministrateur administrateur);
+
+  /**
+   * Donne un administrateur de plus à l'école (décision 0045), même après l'activation du
+   * premier : compte créé avec un lien d'activation, ou compte d'une autre école invité.
+   *
+   * @throws com.delibera.commun.erreur.ConflitException {@code EMAIL_DEJA_UTILISE},
+   *     {@code COMPTE_DEJA_DANS_L_ECOLE}
+   */
+  @PreAuthorize("hasAuthority('ECOLE_GERER')")
+  Administrateur inviterAdministrateur(Long ecoleId, NouvelAdministrateur administrateur);
+
+  /**
+   * Remplace un administrateur qui n'a pas encore rejoint l'école (décision 0045) : mauvaise
+   * adresse, lien jamais ouvert. L'ancien lien ne vaut plus.
+   *
+   * @throws com.delibera.commun.erreur.ConflitException {@code ADMINISTRATEUR_DEJA_ACTIF},
+   *     {@code EMAIL_DEJA_UTILISE}, {@code COMPTE_DEJA_DANS_L_ECOLE}
+   * @throws com.delibera.commun.erreur.RegleMetierException {@code COMPTE_PARTAGE}
+   */
+  @PreAuthorize("hasAuthority('ECOLE_GERER')")
+  Administrateur remplacerAdministrateur(Long ecoleId, Long utilisateurId,
+      NouvelAdministrateur administrateur);
+
+  /**
+   * Renvoie son lien à un administrateur qui n'a pas encore rejoint l'école (décision 0045).
+   *
+   * @throws com.delibera.commun.erreur.ConflitException {@code ADMINISTRATEUR_DEJA_ACTIF}
+   */
+  @PreAuthorize("hasAuthority('ECOLE_GERER')")
+  Administrateur renvoyerLienAdministrateur(Long ecoleId, Long utilisateurId);
 
   /** Écoles de la plateforme. */
   @PreAuthorize("hasAuthority('ECOLE_GERER')")
@@ -73,7 +105,7 @@ public interface GestionEcolesService {
   @PreAuthorize("hasAuthority('ECOLE_GERER')")
   Logo logo(Long ecoleId);
 
-  /** Informations, administrateur initial, utilisation et historique {@code ECOLE_*}. */
+  /** Informations, administrateurs, utilisation et historique {@code ECOLE_*}. */
   @PreAuthorize("hasAuthority('ECOLE_GERER')")
   FicheEcole fiche(Long ecoleId);
 

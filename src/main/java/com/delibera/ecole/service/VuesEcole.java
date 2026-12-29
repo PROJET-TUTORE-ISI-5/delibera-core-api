@@ -40,8 +40,11 @@ public final class VuesEcole {
   public record NouvelleEcole(String code, String nom, String sigle, String fuseauHoraire,
       boolean doubleAuthentification) {}
 
-  /** Premier administrateur de l'école, qui reçoit un lien d'activation. */
-  public record AdministrateurInitial(String email, String prenom, String nom) {}
+  /**
+   * Administrateur donné à l'école par la console : lien d'activation pour une adresse libre,
+   * invitation pour le compte d'une autre école (décision 0045).
+   */
+  public record NouvelAdministrateur(String email, String prenom, String nom) {}
 
   /** Comptes d'une école par état. */
   public record Comptes(long actifs, long enAttenteActivation, long desactives, long total) {}
@@ -49,15 +52,22 @@ public final class VuesEcole {
   /**
    * Fiche d'une école.
    *
-   * @param administrateur nul si l'école n'a encore aucun compte
+   * @param administrateur le plus ancien des administrateurs ; nul s'il n'y en a aucun
+   * @param administrateurs administrateurs de l'école, du plus ancien au plus récent (0045)
    * @param historique actions {@code ECOLE_*}, de la plus récente à la plus ancienne
    */
-  public record FicheEcole(EcoleVue ecole, Administrateur administrateur, Utilisation utilisation,
+  public record FicheEcole(EcoleVue ecole, Administrateur administrateur,
+      List<Administrateur> administrateurs, Utilisation utilisation,
       List<Historique> historique) {}
 
-  /** Administrateur initial vu dans la fiche. */
+  /**
+   * Administrateur de l'école vu dans la fiche.
+   *
+   * @param statut ACTIF, EN_ATTENTE_ACTIVATION, INVITATION_ENVOYEE, VERROUILLE ou DESACTIVE
+   * @param enAttente n'a pas encore rejoint l'école : il peut être remplacé et son lien renvoyé
+   */
   public record Administrateur(Long id, String prenom, String nom, String email, String statut,
-      Instant derniereConnexion, boolean applicationEnregistree) {}
+      Instant derniereConnexion, boolean applicationEnregistree, boolean enAttente) {}
 
   /**
    * Utilisation d'une école.
