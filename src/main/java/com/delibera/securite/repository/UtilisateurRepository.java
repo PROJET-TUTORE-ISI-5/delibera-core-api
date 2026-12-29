@@ -86,8 +86,17 @@ public interface UtilisateurRepository extends JpaRepository<Utilisateur, Long> 
   Page<Utilisateur> filtrer(Long ecoleId, String motif, String statut, LocalDateTime maintenant,
       Pageable page);
 
-  /** Premier compte créé dans l'école : son administrateur initial (CU15). */
-  Optional<Utilisateur> findFirstByEcoleIdOrderByIdAsc(Long ecoleId);
+  /**
+   * Comptes rattachés à l'école, même sur invitation, qui portent le rôle prédéfini dans cette
+   * école à une date quelconque (décision 0045). Le service garde les affectations valables.
+   */
+  @Query("""
+      select distinct u from Utilisateur u join u.affectations a
+      where a.ecoleId = :ecoleId and a.role.ecoleId is null and a.role.code = :codeRole
+        and exists (select 1 from RattachementEcole r where r.utilisateur = u and r.ecoleId = :ecoleId)
+      order by u.id
+      """)
+  List<Utilisateur> porteursDuRole(Long ecoleId, String codeRole);
 
   /**
    * Comptes rattachés à chaque école par état (CU15, décision 0044) : {@code [ecoleId, actif, activé, nombre]}. Des

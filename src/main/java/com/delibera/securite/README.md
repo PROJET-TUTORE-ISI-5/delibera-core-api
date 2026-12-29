@@ -151,11 +151,14 @@ Objet de valeur `Cible(ecoleId, cycleId, niveauId, deliberationId)` ; énumérat
 
 ## Comptes vus de M2 (CU15, paramétrage de l'école)
 `ComptesEcoles` (`ECOLE_GERER`, sauf mention), appelée par M2 seulement, sans route :
-- `exigerAdresseLibre(email)` puis `creerAdministrateurInitial(ecoleId, email, prenom, nom)` : rôle prédéfini `ADMIN_ECOLE` sur toute l'école, dès le jour même (fuseau de l'école), sans fin ; lien d'activation (`EmissionLienActivation`) ; `COMPTE_CREE` et `ROLE_AFFECTE` au journal de l'école.
+- `exigerAdresseAdministrateur(email)` puis `creerAdministrateurInitial(ecoleId, email, prenom, nom)`, qui passe par `inviterAdministrateur` (décision 0045).
+- `inviterAdministrateur(ecoleId, email, prenom, nom)` : rôle prédéfini `ADMIN_ECOLE` sur toute l'école, dès le jour même (fuseau de l'école), sans fin. Adresse libre : compte de l'école, lien d'activation (`EmissionLienActivation`), `COMPTE_CREE` et `ROLE_AFFECTE` au journal de l'école. Compte d'une autre école : rattachement `INVITE`, lien d'invitation (`EmissionInvitation`), `INVITATION_ENVOYEE` et `ROLE_AFFECTE`. Refus : `EMAIL_DEJA_UTILISE` (plateforme), `COMPTE_DEJA_DANS_L_ECOLE`.
+- `remplacerAdministrateur(ecoleId, utilisateurId, email, prenom, nom)` : seulement pour un administrateur qui n'a pas rejoint l'école (`ADMINISTRATEUR_DEJA_ACTIF` sinon). Adresse libre ou inchangée : identité corrigée (`COMPTE_MODIFIE`), nouveau lien, l'ancien est annulé. Adresse d'un autre compte : le compte en attente est supprimé (`COMPTE_SUPPRIME`, jetons compris), puis invitation. Administrateur invité : invitation retirée (`INVITATION_RETIREE`), puis invitation de la nouvelle adresse.
+- `renvoyerLienAdministrateur(ecoleId, utilisateurId)` : lien d'activation ou d'invitation (`LIEN_ACTIVATION_RENVOYE`, `INVITATION_RENVOYEE`).
 - `revoquerSessions(ecoleId)` : sessions non révoquées et jetons d'étape de tous les comptes de l'école (suspension).
 - `comptesParEcole()`, `comptes(ecoleId)` : nombres de comptes actifs, en attente d'activation, désactivés (requête groupée, aucune entité renvoyée).
 - `nombreComptesActifsEcoleCourante()` (`PARAM_GERER`) : comptes non désactivés de l'école du jeton, pour « Paramétrer son école ».
-- `administrateurInitial(ecoleId)` : le premier compte créé dans l'école (identité, statut, dernière connexion, application enregistrée ou non).
+- `administrateurs(ecoleId)` : comptes rattachés, même invités, qui ont `ADMIN_ECOLE` aujourd'hui dans l'école, par ancienneté (identité, statut, dernière connexion, application enregistrée ou non, `enAttente`).
 
 ## Noms des auteurs pour M9 (CU11)
 `AnnuaireUtilisateurs.nomsComplets(ids)`, appelée par M9 seulement, après son contrôle de `AUDIT_CONSULTER`, sans route : « Prénom Nom » de chaque compte connu, pour la colonne « Auteur » du journal et de son export. Rien d'autre n'est renvoyé.

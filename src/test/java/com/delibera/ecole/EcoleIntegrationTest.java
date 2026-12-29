@@ -150,7 +150,8 @@ class EcoleIntegrationTest {
         .andExpect(jsonPath("$.code").value("CODE_ECOLE_DEJA_UTILISE"));
     mockMvc.perform(post("/api/v1/ecoles").with(jeton(plateforme))
             .contentType(MediaType.APPLICATION_JSON)
-            .content(CREATION.formatted("SJI", "", "ADMIN.SJM@ecole.test")))
+            .content(CREATION.formatted("SJI", "", "PLATEFORME@delibera.test")))
+        // L'adresse d'un compte d'une autre école l'invite (0045) ; celle de la plateforme non
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("EMAIL_DEJA_UTILISE"));
     assertThat(ecoles.existsByCode("SJI")).isFalse();

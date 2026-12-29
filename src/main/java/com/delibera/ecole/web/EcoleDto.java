@@ -42,10 +42,11 @@ final class EcoleDto {
     }
   }
 
-  @Schema(description = "Premier administrateur de l'école ; il reçoit un lien d'activation "
-      + "valable 72 h")
+  @Schema(description = "Administrateur de l'école. Adresse libre : un compte est créé et reçoit "
+      + "un lien d'activation valable 72 h. Adresse d'un compte d'une autre école : ce compte est "
+      + "invité (lien de 7 jours) et garde son identité (décision 0045).")
   record AdministrateurRequete(
-      @Schema(description = "Adresse e-mail, unique sur la plateforme",
+      @Schema(description = "Adresse e-mail",
           example = "admin@sji.test")
           @NotBlank(message = "L'adresse e-mail de l'administrateur est obligatoire.")
           @Email(message = "L'adresse e-mail n'est pas valide.")

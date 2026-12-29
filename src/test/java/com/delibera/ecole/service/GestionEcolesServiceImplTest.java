@@ -19,7 +19,7 @@ import com.delibera.commun.erreur.ExceptionMetier;
 import com.delibera.ecole.domaine.Ecole;
 import com.delibera.ecole.domaine.StatutEcole;
 import com.delibera.ecole.repository.EcoleRepository;
-import com.delibera.ecole.service.VuesEcole.AdministrateurInitial;
+import com.delibera.ecole.service.VuesEcole.NouvelAdministrateur;
 import com.delibera.ecole.service.VuesEcole.EcoleVue;
 import com.delibera.ecole.service.VuesEcole.NouvelleEcole;
 import com.delibera.ecole.service.VuesEcole.UtilisationPlateforme;
@@ -46,8 +46,8 @@ class GestionEcolesServiceImplTest {
 
   /** 7 décembre 2026, 23 h 30 UTC : déjà le 8 décembre à Douala (UTC+1). */
   private static final Instant MAINTENANT = Instant.parse("2026-12-07T23:30:00Z");
-  private static final AdministrateurInitial ADMIN =
-      new AdministrateurInitial("admin@sji.test", "Awa", "Ndongo");
+  private static final NouvelAdministrateur ADMIN =
+      new NouvelAdministrateur("admin@sji.test", "Awa", "Ndongo");
 
   private EcoleRepository ecoles;
   private ComptesEcoles comptes;
@@ -80,7 +80,7 @@ class GestionEcolesServiceImplTest {
     assertThat(ecole.statut()).isEqualTo(StatutEcole.ACTIVE);
     assertThat(ecole.fuseauHoraire()).isEqualTo(VuesEcole.FUSEAU_PAR_DEFAUT);
     assertThat(ecole.dateAdhesion()).isEqualTo(LocalDate.of(2026, 12, 8));
-    verify(comptes).exigerAdresseLibre("admin@sji.test");
+    verify(comptes).exigerAdresseAdministrateur("admin@sji.test");
     verify(comptes).creerAdministrateurInitial(3L, "admin@sji.test", "Awa", "Ndongo");
     verify(audit).journaliser(eq("ECOLE_CREEE"), eq("Ecole"), eq(3L), isNull(), eq("SJI"),
         isNull(), isNull(), any());
@@ -95,7 +95,7 @@ class GestionEcolesServiceImplTest {
             e -> assertThat(e.getCode()).isEqualTo("CODE_ECOLE_DEJA_UTILISE"));
 
     doThrow(new ConflitException("EMAIL_DEJA_UTILISE", "pris"))
-        .when(comptes).exigerAdresseLibre(anyString());
+        .when(comptes).exigerAdresseAdministrateur(anyString());
     assertThatThrownBy(() -> service.creer(
         new NouvelleEcole("SJM", "Saint-Jean", "SJM", null, false), ADMIN))
         .isInstanceOf(ConflitException.class);

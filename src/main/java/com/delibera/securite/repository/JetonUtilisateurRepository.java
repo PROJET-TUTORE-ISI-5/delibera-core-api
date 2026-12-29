@@ -15,6 +15,9 @@ public interface JetonUtilisateurRepository extends JpaRepository<JetonUtilisate
   List<JetonUtilisateur> findByUtilisateurIdAndTypeAndUtiliseFalse(Long utilisateurId,
       TypeJeton type);
 
+  /** Supprime tous les jetons d'un compte, avant de supprimer un compte jamais activé (0045). */
+  void deleteByUtilisateurId(Long utilisateurId);
+
   /** Jetons encore utilisables, d'un type donné, des comptes d'une école (suspension, CU15). */
   List<JetonUtilisateur> findByUtilisateurEcoleIdAndTypeAndUtiliseFalse(Long ecoleId,
       TypeJeton type);
