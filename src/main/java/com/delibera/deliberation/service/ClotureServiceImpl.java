@@ -98,7 +98,7 @@ class ClotureServiceImpl implements ClotureService {
   public SyntheseDeliberation synthese(Long deliberationId) {
     Deliberation deliberation = charger(deliberationId);
     d.acces().verifier(DossierServiceImpl.DOSSIER_CONSULTER, cible(deliberation));
-    return synthese(deliberation, lire(deliberation));
+    return synthese(deliberation, lire(deliberation), anneePrecedente(deliberation));
   }
 
   @Override
@@ -152,7 +152,7 @@ class ClotureServiceImpl implements ClotureService {
   private void controlesCloture(Deliberation deliberation,
       List<ControlesDeliberation.Controle> controles) {
     Etat etat = lire(deliberation);
-    SyntheseDeliberation synthese = synthese(deliberation, etat);
+    SyntheseDeliberation synthese = synthese(deliberation, etat, null);
     controles.add(bloquant(DOSSIERS_EN_ATTENTE, synthese.enAttente().size(),
         "Dossiers à délibérer sans décision du jury."));
     controles.add(bloquant("INSCRITS_SANS_SITUATION", synthese.sansSituation().size(),
@@ -191,7 +191,7 @@ class ClotureServiceImpl implements ClotureService {
     d.acces().verifier("DELIB_VALIDER", cible(deliberation));
     deliberation.exigerEnSeance();
     Etat etat = lire(deliberation);
-    SyntheseDeliberation synthese = synthese(deliberation, etat);
+    SyntheseDeliberation synthese = synthese(deliberation, etat, null);
     if (!synthese.validable()) {
       throw new RegleMetierException(DOSSIERS_EN_ATTENTE, "Validation impossible : "
           + synthese.enAttente().size() + " dossier(s) à délibérer sans décision du jury, "
@@ -320,7 +320,29 @@ class ClotureServiceImpl implements ClotureService {
             .collect(Collectors.toMap(x -> x.getProposition().getId(), Function.identity()));
   }
 
-  private SyntheseDeliberation synthese(Deliberation deliberation, Etat etat) {
+  /**
+   * Délibération clôturée la plus récente du même niveau, d'une année antérieure (décision 0047)
+   * : sa répartition par résultat retenu.
+   */
+  private SyntheseDeliberation.AnneePrecedente anneePrecedente(Deliberation deliberation) {
+    Long niveauId = deliberation.getNiveau().getId();
+    return d.deliberations().clotureesAvant(deliberation.getAnnee().getDateDebut()).stream()
+        .filter(x -> x.getNiveau().getId().equals(niveauId))
+        .max(Comparator.comparing((Deliberation x) -> x.getAnnee().getDateDebut())
+            .thenComparing(Deliberation::getId))
+        .map(x -> {
+          List<SituationAcademique> situations = d.situations().enVigueur(x.getId());
+          Etat etat = new Etat(List.of(), situations, decisions(situations));
+          Map<EtatDecision, Integer> parResultat = new EnumMap<>(EtatDecision.class);
+          situations.forEach(s -> parResultat.merge(etat.retenu(s), 1, Integer::sum));
+          return new SyntheseDeliberation.AnneePrecedente(x.getId(), x.getAnnee().getCode(),
+              situations.size(), parResultat);
+        })
+        .orElse(null);
+  }
+
+  private SyntheseDeliberation synthese(Deliberation deliberation, Etat etat,
+      SyntheseDeliberation.AnneePrecedente anneePrecedente) {
     Map<EtatDecision, Integer> parResultat = new EnumMap<>(EtatDecision.class);
     List<SyntheseDeliberation.Etudiant> enAttente = new ArrayList<>();
     Set<Long> avecSituation = new HashSet<>();
@@ -343,7 +365,8 @@ class ClotureServiceImpl implements ClotureService {
         && sansSituation.isEmpty();
     return new SyntheseDeliberation(deliberation.getId(), deliberation.getStatut(),
         etat.inscrites().size(), etat.situations().size(), parResultat,
-        etat.decisions().size(), relevements, enAttente, sansSituation, validable);
+        etat.decisions().size(), relevements, enAttente, sansSituation, validable,
+        anneePrecedente);
   }
 
   /**

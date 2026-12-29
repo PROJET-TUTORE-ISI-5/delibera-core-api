@@ -131,6 +131,15 @@ public class ConditionRegle extends EntiteEcole {
         ue);
   }
 
+  /**
+   * Copie détachée à ces seuils, pour une simulation (décision 0047) : contrôlée comme une saisie
+   * ({@code SEUIL_LIMITE_INVALIDE}, {@code SEUIL_LIMITE_SANS_DEROGATION}), jamais enregistrée.
+   */
+  public ConditionRegle avecSeuils(BigDecimal nouvelleValeur, BigDecimal nouveauSeuilLimite) {
+    return new ConditionRegle(ordre, variable, operateur, nouvelleValeur, derogeable,
+        nouveauSeuilLimite, niveau, ue);
+  }
+
   /** Valeur de la variable pour l'étudiant. */
   public BigDecimal valeurObservee(ContexteEvaluation ctx) {
     return ctx.valeurDe(variable, Entites.id(niveau), Entites.id(ue));
