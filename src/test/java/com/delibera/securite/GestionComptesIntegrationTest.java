@@ -409,8 +409,9 @@ class GestionComptesIntegrationTest {
         .andExpect(jsonPath("$[?(@.code == 'MEMBRE_JURY')]").isEmpty());
     mockMvc.perform(get("/api/v1/permissions").with(jeton(adminSji)))
         .andExpect(status().isOk())
-        // 19 permissions (dont NOTE_SAISIR, V19), moins ECOLE_GERER réservée à la plateforme
-        .andExpect(jsonPath("$.length()").value(18))
+        // 20 permissions (dont NOTE_SAISIR, V19, et ETUDIANT_ACCES_GERER, V36), moins ECOLE_GERER
+        // réservée à la plateforme
+        .andExpect(jsonPath("$.length()").value(19))
         .andExpect(jsonPath("$[?(@.code == 'ECOLE_GERER')]").isEmpty());
   }
 

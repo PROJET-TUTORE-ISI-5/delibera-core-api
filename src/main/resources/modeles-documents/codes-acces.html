@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<!--
+  Codes d'activation du portail étudiant (décision 0048) : une ligne par étudiant, à découper ou
+  à afficher. Une école peut avoir le sien : modeles-documents/<SIGLE>/codes-acces.html.
+  XHTML bien formé (OpenHTMLtoPDF) : balises vides fermées, entités numériques seulement.
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head>
+<meta charset="UTF-8"/>
+<title th:text="'Codes d&#8217;accès ' + ${d.niveau} + ' ' + ${d.annee}">Codes</title>
+<style>
+  @page {
+    size: A4 portrait;
+    margin: 18mm 15mm 18mm 15mm;
+    @bottom-right { content: "Page " counter(page) " / " counter(pages); font-size: 8pt; color: #444; }
+  }
+  body { font-family: Helvetica, Arial, sans-serif; font-size: 10pt; color: #111; }
+  h1 { font-size: 14pt; margin: 0 0 1mm 0; }
+  .sous-titre { font-size: 10pt; margin-bottom: 3mm; }
+  .consigne { border: 0.5pt solid #777; background: #f3f5f8; padding: 2mm 3mm; margin-bottom: 4mm; font-size: 9pt; }
+  table { width: 100%; border-collapse: collapse; -fs-table-paginate: paginate; }
+  th, td { border: 0.5pt dashed #777; padding: 2.5mm 2mm; text-align: left; }
+  th { background: #e8ecf1; font-size: 9pt; border-style: solid; }
+  tr { page-break-inside: avoid; }
+  .code { font-family: "Courier New", Courier, monospace; font-size: 13pt; font-weight: bold; letter-spacing: 1pt; }
+</style>
+</head>
+<body>
+<h1 th:text="${d.ecole}">École</h1>
+<div class="sous-titre" th:text="'Accès au portail étudiant · ' + ${d.niveau} + ' · ' + ${d.annee}">Accès</div>
+<div class="consigne">
+  Pour ouvrir votre espace : code de l&#8217;école <b th:text="${d.codeEcole}">SJI</b>, votre
+  matricule et le code ci-dessous. Vous choisirez alors votre mot de passe. Chaque code ne sert
+  qu&#8217;une fois et expire le <b th:text="${d.expireLe}">01/01/2027</b>. Ne le communiquez à
+  personne.
+</div>
+<table>
+  <thead><tr><th>Matricule</th><th>Nom et prénom</th><th>Code d&#8217;activation</th></tr></thead>
+  <tbody>
+    <tr th:each="l : ${d.lignes}">
+      <td th:text="${l.matricule}">FX25-0001</td>
+      <td th:text="${l.nom} + ' ' + ${l.prenom}">NOM Prénom</td>
+      <td class="code" th:text="${l.code}">ABCD-EFGH</td>
+    </tr>
+  </tbody>
+</table>
+</body>
+</html>

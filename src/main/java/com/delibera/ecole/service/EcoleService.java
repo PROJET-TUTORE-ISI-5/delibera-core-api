@@ -25,6 +25,15 @@ public interface EcoleService {
    */
   boolean exigeDoubleAuthentification(Long ecoleId);
 
+  /**
+   * École d'un code saisi à la connexion d'un étudiant (décision 0048), sans tenir compte de la
+   * casse ; vide si aucune école ne porte ce code.
+   */
+  Optional<Long> idParCode(String code);
+
+  /** Code de l'école, à saisir par l'étudiant (décision 0048) ; vide si l'école est inconnue. */
+  Optional<String> code(Long ecoleId);
+
   /** Identité et réglages d'une école ; vide si l'identifiant est nul ou inconnu. */
   Optional<InfosEcole> infos(Long ecoleId);
 
