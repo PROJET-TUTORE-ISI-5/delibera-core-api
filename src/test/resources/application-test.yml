@@ -12,6 +12,9 @@ delibera:
     expediteur: no-reply@delibera.test
     # Pas d'envoi planifié pendant les tests : chaque test déclenche l'envoi lui-même.
     envoi-actif: false
+  # Pas de push planifié pendant les tests : chaque test déclenche la tâche lui-même.
+  push:
+    actif: false
 
 # Tests automatisés : journaux sobres, pour que la sortie du CI reste lisible.
 logging:
