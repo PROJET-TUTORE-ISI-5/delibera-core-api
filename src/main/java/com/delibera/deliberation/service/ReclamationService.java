@@ -2,6 +2,7 @@ package com.delibera.deliberation.service;
 
 import com.delibera.deliberation.domaine.StatutReclamation;
 import java.util.List;
+import java.util.function.Predicate;
 import org.springframework.security.access.prepost.PreAuthorize;
 
 /**
@@ -9,6 +10,17 @@ import org.springframework.security.access.prepost.PreAuthorize;
  * qualité de président du jury : la permission est vérifiée dans le service (décision 0019).
  */
 public interface ReclamationService {
+
+  /**
+   * Recherche globale (décision 0050) : réclamations retenues, dans les délibérations de l'école
+   * où l'utilisateur peut les lister (RECLAMATION_TRAITER, ou REOUVERTURE_AUTORISER), les
+   * délibérations les plus récentes d'abord. Au plus {@code max}.
+   */
+  @PreAuthorize("isAuthenticated()")
+  List<ReclamationRecherchee> rechercher(Predicate<ReclamationVue> retenue, int max);
+
+  /** Réclamation trouvée, avec l'année et le niveau de sa délibération. */
+  record ReclamationRecherchee(ReclamationVue reclamation, String anneeCode, String niveauCode) {}
 
   /** Réclamations d'une délibération (RECLAMATION_TRAITER, ou REOUVERTURE_AUTORISER). */
   @PreAuthorize("isAuthenticated()")

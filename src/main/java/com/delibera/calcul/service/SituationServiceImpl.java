@@ -132,4 +132,18 @@ class SituationServiceImpl implements SituationService {
     }
     return parEtudiant;
   }
+
+  @Override
+  public Map<Long, Map<Long, Long>> situationsDesEtudiants(Collection<Long> deliberationIds,
+      Collection<Long> etudiantIds) {
+    Map<Long, Map<Long, Long>> parEtudiant = new HashMap<>();
+    if (deliberationIds.isEmpty() || etudiantIds.isEmpty()) {
+      return parEtudiant;
+    }
+    for (Object[] ligne : situations.situationsDesEtudiants(deliberationIds, etudiantIds)) {
+      parEtudiant.computeIfAbsent((Long) ligne[0], e -> new HashMap<>())
+          .put((Long) ligne[1], (Long) ligne[2]);
+    }
+    return parEtudiant;
+  }
 }

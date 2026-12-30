@@ -1071,6 +1071,56 @@ class DeliberationIntegrationTest {
   // --- Réclamations et réouverture (lot 5) ---
 
   @Test
+  void laRechercheGlobaleSuitLaPermissionDeChaqueRubrique() throws Exception {
+    // Étant donné une délibération publiée et une réclamation de Bruno
+    Seance seance = clotureeEtPubliee();
+    SessionUtilisateur scolarite = session(avecRole("cherche-rec@dlb.test", "RECLAMATION_TRAITER"));
+    SessionUtilisateur administrateur = session(avecRole("cherche-admin@dlb.test",
+        "UTILISATEUR_GERER"));
+    JsonNode bruno = situation(seance.id(), "ETU-0002");
+    JsonNode dossierBruno = lireJson(mockMvc.perform(get("/api/v1/situations/"
+        + bruno.get("id").asLong()).with(jeton(gestionnaire))));
+    reclamer(seance.id(), scolarite, bruno.get("inscriptionAnnuelleId").asLong(),
+        ecDe(dossierBruno, "EC-PROG1")).andExpect(status().isCreated());
+
+    // Le consultant trouve l'étudiant, avec son dossier, et la délibération ; ni compte ni
+    // réclamation
+    mockMvc.perform(get("/api/v1/recherche").with(jeton(consultant)).param("q", "bruno"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.etudiants[0].matricule").value("ETU-0002"))
+        .andExpect(jsonPath("$.etudiants[0].deliberationId").value(seance.id()))
+        .andExpect(jsonPath("$.etudiants[0].situationId").value(bruno.get("id").asLong()))
+        .andExpect(jsonPath("$.etudiants[0].niveauCode").value("ING1"))
+        .andExpect(jsonPath("$.comptes").isEmpty())
+        .andExpect(jsonPath("$.reclamations").isEmpty());
+    mockMvc.perform(get("/api/v1/recherche").with(jeton(consultant)).param("q", "Ingénieur"))
+        .andExpect(jsonPath("$.deliberations[0].id").value(seance.id()))
+        .andExpect(jsonPath("$.deliberations[0].anneeCode").value("2026-2027"));
+
+    // La scolarité trouve la réclamation par son numéro ou le nom, sans voir les étudiants
+    mockMvc.perform(get("/api/v1/recherche").with(jeton(scolarite)).param("q", "rec-2026"))
+        .andExpect(jsonPath("$.reclamations[0].numero").value("REC-2026-2027-0001"))
+        .andExpect(jsonPath("$.reclamations[0].deliberationId").value(seance.id()))
+        .andExpect(jsonPath("$.etudiants").isEmpty())
+        .andExpect(jsonPath("$.deliberations").isEmpty());
+    mockMvc.perform(get("/api/v1/recherche").with(jeton(scolarite)).param("q", "Bruno Exe"))
+        .andExpect(jsonPath("$.reclamations[0].matricule").value("ETU-0002"));
+
+    // L'administrateur des comptes trouve les comptes
+    mockMvc.perform(get("/api/v1/recherche").with(jeton(administrateur)).param("q", "cherche-rec"))
+        .andExpect(jsonPath("$.comptes[0].email").value("cherche-rec@dlb.test"))
+        .andExpect(jsonPath("$.etudiants").isEmpty());
+
+    // Texte trop court : rien ; trop long : refusé
+    mockMvc.perform(get("/api/v1/recherche").with(jeton(consultant)).param("q", " b "))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.etudiants").isEmpty());
+    mockMvc.perform(get("/api/v1/recherche").with(jeton(consultant))
+            .param("q", "x".repeat(101)))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
   void uneReclamationFondeeRouvreLaDeliberationEtLaNouvelleClotureRealigneLesAcquis()
       throws Exception {
     Seance seance = clotureeEtPubliee();

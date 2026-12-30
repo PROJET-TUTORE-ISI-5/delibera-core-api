@@ -64,4 +64,11 @@ public interface SituationService {
    */
   Map<Long, Set<Long>> deliberationsDesEtudiants(Collection<Long> deliberationIds,
       Collection<Long> etudiantIds);
+
+  /**
+   * Situations en vigueur de ces étudiants dans ces délibérations (étudiant → délibération →
+   * situation), pour la recherche globale.
+   */
+  Map<Long, Map<Long, Long>> situationsDesEtudiants(Collection<Long> deliberationIds,
+      Collection<Long> etudiantIds);
 }
