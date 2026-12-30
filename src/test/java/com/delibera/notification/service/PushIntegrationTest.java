@@ -6,6 +6,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -146,6 +147,17 @@ class PushIntegrationTest {
     inscrire(alice, "{\"canal\":\"EXPO\",\"jeton\":\"" + JETON + "\"}");
     retirer(alice, JETON).andExpect(status().isNoContent());
     assertThat(appareils.findByJeton(JETON)).isEmpty();
+  }
+
+  @Test
+  void sansConfigurationVapidLePushWebNEstPasOffert() throws Exception {
+    mockMvc.perform(get("/api/v1/notifications/appareils/web").with(jeton(alice)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.clePublique").doesNotExist());
+    // Un abonnement vers un service push inconnu est refusé (pas d'adresse quelconque, SSRF)
+    inscrire(alice, "{\"canal\":\"WEB\",\"jeton\":\"https://127.0.0.1/abc\","
+        + "\"cleP256dh\":\"BNc\",\"cleAuth\":\"tB\"}")
+        .andExpect(status().isUnprocessableContent());
   }
 
   @Test

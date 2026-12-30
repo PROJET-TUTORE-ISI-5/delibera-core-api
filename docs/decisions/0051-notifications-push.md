@@ -23,7 +23,10 @@ La cloche (décision 0039) n'avertit que dans l'application ouverte : le web rel
    - L'appareil n'est pas rattaché à une école : il reçoit les notifications de toutes les écoles du compte (décision 0044).
 4. **Canaux.**
    - `EXPO` : application mobile, par le service push d'Expo. Un jeton d'accès Expo est facultatif (`DELIBERA_PUSH_EXPO_JETON`).
-   - `WEB` : navigateur, par Web Push (VAPID). Le client web suit, et l'envoi Web Push avec lui ; la table accepte déjà ses clés.
+   - `WEB` : navigateur, par Web Push (VAPID). Le message est chiffré pour l'abonnement (RFC 8291, `aes128gcm`) et signé VAPID (RFC 8292), avec la cryptographie du JDK, sans bibliothèque tierce.
+     - Clés VAPID : `DELIBERA_PUSH_VAPID_PUBLIQUE`, `DELIBERA_PUSH_VAPID_PRIVEE`, `DELIBERA_PUSH_VAPID_SUJET` (`mailto:` de l'exploitant). Sans les trois, `GET /api/v1/notifications/appareils/web` rend une clé nulle et le site n'offre pas l'interrupteur.
+     - L'adresse d'abonnement vient du navigateur : l'API ne poste que vers les services push connus (Google, Mozilla, Microsoft, Apple), en https, sans redirection. Une autre adresse est refusée (`JETON_PUSH_INVALIDE`).
+     - Une réponse 404 ou 410 du service push retire l'abonnement.
 5. **Envoi.** Une tâche planifiée (10 s) réserve les notifications non traitées (`FOR UPDATE SKIP LOCKED`), les pousse vers les appareils des destinataires, puis les marque traitées (`notification.push_traite_le`).
    - **Une seule tentative** : la cloche reste la référence.
    - Un jeton qu'Expo déclare désinscrit (`DeviceNotRegistered`) est retiré.
