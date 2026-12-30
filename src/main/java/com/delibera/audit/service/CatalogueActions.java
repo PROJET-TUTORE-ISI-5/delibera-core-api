@@ -79,6 +79,7 @@ final class CatalogueActions {
     // M5 – Import
     note("IMPORT_ANALYSE", "Fichier analysé (aperçu)");
     note("IMPORT_VALIDE", "Import validé");
+    note("IMPORT_CORRIGE", "Aperçu corrigé avant validation");
     note("IMPORT_REFUSE", "Import refusé");
     note("NOTE_SAISIE", "Note saisie");
     note("NOTE_REMPLACEE", "Note remplacée");

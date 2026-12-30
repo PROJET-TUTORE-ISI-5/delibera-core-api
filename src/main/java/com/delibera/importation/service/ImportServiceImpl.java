@@ -4,20 +4,27 @@ import com.delibera.commun.erreur.RegleMetierException;
 import com.delibera.commun.erreur.RessourceIntrouvableException;
 import com.delibera.commun.isolation.ContexteEcole;
 import com.delibera.importation.domaine.ColonneModele;
+import com.delibera.importation.domaine.CorrectionImport;
 import com.delibera.importation.domaine.ImportFichier;
 import com.delibera.importation.domaine.StatutImport;
 import com.delibera.importation.domaine.TypeDonneesImport;
+import com.delibera.importation.repository.CorrectionImportRepository;
 import com.delibera.importation.repository.ImportFichierRepository;
+import com.delibera.importation.service.JournalImport.CelluleCorrigee;
+import com.delibera.importation.service.LectureFichier.LigneLue;
 import com.delibera.importation.service.LectureFichier.Tableau;
 import com.delibera.importation.service.TraitementImport.LigneImport;
 import com.delibera.importation.service.VuesImport.AnomalieVue;
 import com.delibera.importation.service.VuesImport.ApercuImport;
 import com.delibera.importation.service.VuesImport.ColonneVue;
+import com.delibera.importation.service.VuesImport.CorrectionSaisie;
+import com.delibera.importation.service.VuesImport.DonneesCorrection;
 import com.delibera.importation.service.VuesImport.DonneesValidation;
 import com.delibera.importation.service.VuesImport.FichierModele;
 import com.delibera.importation.service.VuesImport.FormatModele;
 import com.delibera.importation.service.VuesImport.ImportVue;
 import com.delibera.importation.service.VuesImport.LigneApercu;
+import com.delibera.importation.service.VuesImport.LigneCorrigee;
 import com.delibera.importation.service.VuesImport.RapportImport;
 import com.delibera.referentiel.domaine.AnneeAcademique;
 import com.delibera.referentiel.domaine.StatutAnnee;
@@ -29,6 +36,8 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.EnumMap;
 import java.util.HexFormat;
 import java.util.List;
@@ -39,6 +48,7 @@ import java.util.TreeSet;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -53,6 +63,10 @@ class ImportServiceImpl implements ImportService {
   static final String ANNEE_NON_OUVERTE = "ANNEE_NON_OUVERTE";
   static final String TYPE_NON_DISPONIBLE = "TYPE_NON_DISPONIBLE";
   static final String VALEUR_OBLIGATOIRE = "VALEUR_OBLIGATOIRE";
+  static final String CORRECTION_INVALIDE = "CORRECTION_INVALIDE";
+
+  /** Cellules corrigées au plus dans un même aperçu (décision 0049). */
+  static final int CORRECTIONS_MAX = 2000;
 
   /** Lignes du fichier renvoyées dans l'aperçu. */
   static final int LIGNES_APERCU = 20;
@@ -60,6 +74,7 @@ class ImportServiceImpl implements ImportService {
   private static final int NOM_FICHIER_MAX = 255;
 
   private final ImportFichierRepository imports;
+  private final CorrectionImportRepository corrections;
   private final ReferentielService referentiel;
   private final LectureFichier lecture;
   private final ModelesImport modeles;
@@ -68,17 +83,18 @@ class ImportServiceImpl implements ImportService {
   private final Clock horloge;
 
   @Autowired
-  ImportServiceImpl(ImportFichierRepository imports, ReferentielService referentiel,
-      LectureFichier lecture, ModelesImport modeles, ObjectProvider<TraitementImport> traitements,
-      JournalImport journal) {
-    this(imports, referentiel, lecture, modeles, traitements.orderedStream().toList(), journal,
-        Clock.systemUTC());
+  ImportServiceImpl(ImportFichierRepository imports, CorrectionImportRepository corrections,
+      ReferentielService referentiel, LectureFichier lecture, ModelesImport modeles,
+      ObjectProvider<TraitementImport> traitements, JournalImport journal) {
+    this(imports, corrections, referentiel, lecture, modeles,
+        traitements.orderedStream().toList(), journal, Clock.systemUTC());
   }
 
-  ImportServiceImpl(ImportFichierRepository imports, ReferentielService referentiel,
-      LectureFichier lecture, ModelesImport modeles, List<TraitementImport> traitements,
-      JournalImport journal, Clock horloge) {
+  ImportServiceImpl(ImportFichierRepository imports, CorrectionImportRepository corrections,
+      ReferentielService referentiel, LectureFichier lecture, ModelesImport modeles,
+      List<TraitementImport> traitements, JournalImport journal, Clock horloge) {
     this.imports = imports;
+    this.corrections = corrections;
     this.referentiel = referentiel;
     this.lecture = lecture;
     this.modeles = modeles;
@@ -115,8 +131,122 @@ class ImportServiceImpl implements ImportService {
         colonnes.stream().map(ColonneVue::de).toList(), correspondance, manquantes,
         tableau.lignes().stream().limit(LIGNES_APERCU)
             .map(l -> new LigneApercu(l.numero(), l.valeurs())).toList(),
-        tableau.lignes().size(), anomalies, dejaImporte, enAttente.expireLe());
+        tableau.lignes().size(), anomalies, dejaImporte, enAttente.expireLe(), 0);
   }
+
+  @Override
+  public Page<LigneCorrigee> lignes(Long importId, Map<String, String> correspondance,
+      boolean anomaliesSeulement, Pageable page) {
+    ImportFichier fichier = enAttente(importId);
+    Etat etat = etat(fichier, correspondance);
+    Map<Integer, List<AnomalieVue>> anomalies = new HashMap<>();
+    etat.anomalies().forEach(a ->
+        anomalies.computeIfAbsent(a.ligne(), l -> new ArrayList<>()).add(a));
+    Map<Integer, Map<Integer, String>> corrigees = CorrectionsApercu.parLigne(etat.corrections());
+    Map<Integer, LigneLue> fichierParLigne = new HashMap<>();
+    etat.brut().lignes().forEach(l -> fichierParLigne.put(l.numero(), l));
+    List<LigneLue> retenues = etat.tableau().lignes().stream()
+        .filter(l -> !anomaliesSeulement || anomalies.containsKey(l.numero())).toList();
+    int debut = (int) Math.min(page.getOffset(), retenues.size());
+    int fin = Math.min(debut + page.getPageSize(), retenues.size());
+    List<LigneCorrigee> contenu = retenues.subList(debut, fin).stream().map(l -> {
+      Map<Integer, String> origine = new LinkedHashMap<>();
+      corrigees.getOrDefault(l.numero(), Map.of()).keySet().stream().sorted().forEach(c ->
+          origine.put(c, CorrectionsApercu.valeur(fichierParLigne.get(l.numero()), c)));
+      return new LigneCorrigee(l.numero(), l.valeurs(), origine,
+          anomalies.getOrDefault(l.numero(), List.of()));
+    }).toList();
+    return new PageImpl<>(contenu, page, retenues.size());
+  }
+
+  @Override
+  @Transactional
+  public ApercuImport corriger(Long importId, DonneesCorrection donnees) {
+    ImportFichier fichier = enAttente(importId);
+    Tableau brut = lecture.lire(fichier.getNomFichier(), fichier.getContenu());
+    Map<Integer, LigneLue> parLigne = new HashMap<>();
+    brut.lignes().forEach(l -> parLigne.put(l.numero(), l));
+    Map<String, CorrectionImport> existantes = new HashMap<>();
+    corrections.findByImportIdOrderByLigneAscColonneAsc(importId)
+        .forEach(c -> existantes.put(c.getLigne() + ":" + c.getColonne(), c));
+    List<CelluleCorrigee> cellules = new ArrayList<>();
+    for (CorrectionSaisie saisie : donnees.corrections()) {
+      LigneLue ligne = parLigne.get(saisie.ligne());
+      if (ligne == null || saisie.colonne() >= brut.entetes().size()) {
+        throw new RegleMetierException(CORRECTION_INVALIDE, "La cellule ligne " + saisie.ligne()
+            + ", colonne " + (saisie.colonne() + 1) + " n'existe pas dans le fichier.");
+      }
+      String valeur = saisie.valeur().strip();
+      String cle = saisie.ligne() + ":" + saisie.colonne();
+      CorrectionImport existante = existantes.get(cle);
+      if (valeur.equals(CorrectionsApercu.valeur(ligne, saisie.colonne()).strip())) {
+        // Retour à la valeur du fichier : la correction est annulée.
+        if (existante != null) {
+          corrections.delete(existante);
+          existantes.remove(cle);
+        }
+      } else if (existante != null) {
+        existante.remplacer(valeur);
+      } else {
+        existantes.put(cle, corrections.save(
+            new CorrectionImport(importId, saisie.ligne(), saisie.colonne(), valeur)));
+      }
+      cellules.add(new CelluleCorrigee(saisie.ligne(), brut.entetes().get(saisie.colonne())));
+    }
+    if (existantes.size() > CORRECTIONS_MAX) {
+      throw new RegleMetierException(CORRECTION_INVALIDE, "Plus de " + CORRECTIONS_MAX
+          + " cellules corrigées : corrigez plutôt le fichier, puis téléversez-le à nouveau.");
+    }
+    corrections.flush();
+    fichier.compterCorrections(existantes.size());
+    journal.corrige(ImportVue.de(fichier), cellules);
+    Etat etat = etat(fichier, donnees.correspondance());
+    return new ApercuImport(fichier.getId(), fichier.getTypeDonnees(), fichier.getNomFichier(),
+        fichier.getAnneeId(), etat.tableau().entetes(),
+        fichier.getTypeDonnees().getColonnes().stream().map(ColonneVue::de).toList(),
+        etat.correspondance(), etat.manquantes(),
+        etat.tableau().lignes().stream().limit(LIGNES_APERCU)
+            .map(l -> new LigneApercu(l.numero(), l.valeurs())).toList(),
+        etat.tableau().lignes().size(), etat.anomalies(),
+        imports.existsByEmpreinteSha256AndStatut(fichier.getEmpreinteSha256(),
+            StatutImport.VALIDE),
+        fichier.expireLe(), existantes.size());
+  }
+
+  /** Aperçu en attente de l'école, encore validable. */
+  private ImportFichier enAttente(Long importId) {
+    ImportFichier fichier = imports.findById(importId)
+        .filter(f -> f.appartientA(ecoleCourante()))
+        .orElseThrow(() -> new RessourceIntrouvableException("Import", importId));
+    fichier.verifierValidable(LocalDateTime.now(horloge));
+    return fichier;
+  }
+
+  /** Fichier lu, corrections appliquées, et anomalies avec la correspondance demandée. */
+  private Etat etat(ImportFichier fichier, Map<String, String> demandee) {
+    TypeDonneesImport type = fichier.getTypeDonnees();
+    Tableau brut = lecture.lire(fichier.getNomFichier(), fichier.getContenu());
+    List<CorrectionImport> liste =
+        corrections.findByImportIdOrderByLigneAscColonneAsc(fichier.getId());
+    Tableau tableau = CorrectionsApercu.appliquer(brut, liste);
+    Map<String, String> correspondance = demandee.isEmpty()
+        ? CorrespondanceColonnes.proposer(tableau.entetes(), type.getColonnes())
+        : demandee;
+    if (!demandee.isEmpty()) {
+      CorrespondanceColonnes.verifier(correspondance, tableau.entetes(), type.getColonnes());
+    }
+    List<String> manquantes = CorrespondanceColonnes.manquantes(correspondance,
+        type.getColonnes());
+    List<AnomalieVue> anomalies = manquantes.isEmpty()
+        ? controler(type, fichier.getAnneeId(),
+            CorrespondanceColonnes.lignes(tableau, correspondance))
+        : List.of();
+    return new Etat(brut, tableau, liste, correspondance, manquantes, anomalies);
+  }
+
+  private record Etat(Tableau brut, Tableau tableau, List<CorrectionImport> corrections,
+      Map<String, String> correspondance, List<String> manquantes,
+      List<AnomalieVue> anomalies) {}
 
   @Override
   @Transactional
@@ -128,7 +258,10 @@ class ImportServiceImpl implements ImportService {
     fichier.verifierValidable(maintenant);
     exigerAnneeOuverte(fichier.getAnneeId());
     TypeDonneesImport type = fichier.getTypeDonnees();
-    Tableau tableau = lecture.lire(fichier.getNomFichier(), fichier.getContenu());
+    // Cellules corrigées dans l'aperçu (décision 0049) : elles remplacent celles du fichier.
+    Tableau tableau = CorrectionsApercu.appliquer(
+        lecture.lire(fichier.getNomFichier(), fichier.getContenu()),
+        corrections.findByImportIdOrderByLigneAscColonneAsc(importId));
     Map<String, String> correspondance = donnees.correspondance().isEmpty()
         ? CorrespondanceColonnes.proposer(tableau.entetes(), type.getColonnes())
         : donnees.correspondance();
@@ -150,6 +283,8 @@ class ImportServiceImpl implements ImportService {
 
     ImportVue avant = ImportVue.de(fichier);
     fichier.valider(importees, exclues, enAnomalie.size(), maintenant);
+    // Les corrections partent avec le contenu du fichier (décision 0009) ; leur nombre reste.
+    corrections.supprimerDe(importId);
     journal.valide(avant, ImportVue.de(fichier));
     return new RapportImport(importId, lignes.size(), importees, exclues, enAnomalie.size(),
         anomalies);

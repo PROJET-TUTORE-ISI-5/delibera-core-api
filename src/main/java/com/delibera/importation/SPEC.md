@@ -47,7 +47,7 @@ Paquetage : `com.delibera.importation`. Le nom n'est pas `import`, mot réservé
   3. Le système propose la correspondance entre les colonnes du fichier et le modèle (**aperçu**). Le gestionnaire la valide.
   4. Le système contrôle la cohérence de chaque ligne (section 7), enregistre les lignes valides avec la référence du fichier, et affiche le nombre de lignes importées et d'anomalies.
 - **Scénarios alternatifs** :
-  - Anomalies : le système les liste ; le gestionnaire corrige le fichier ou exclut les lignes.
+  - Anomalies : le système les liste ; le gestionnaire corrige les cellules dans l'aperçu (décision 0049), corrige le fichier ou exclut les lignes.
   - Fichier d'une année antérieure : les données sont rattachées à cette année, pour les crédits cumulés.
   - Format non reconnu : refus, avec proposition du modèle à télécharger.
   - Même fichier déjà importé (même empreinte SHA-256) : signalé au gestionnaire.
@@ -105,6 +105,9 @@ Toutes les entités héritent de `EntiteEcole`.
 | `empreinteSha256` | `String` | Signale un second import du même fichier |
 | `contenu` | `byte[]` (`BYTEA`) | Fichier en attente entre l'aperçu et la validation ; effacé après validation (décision 0009) |
 | `statut` | `StatutImport` (`EN_ATTENTE`, `VALIDE`) | Un import `EN_ATTENTE` de plus de 24 heures est supprimé (décision 0009) |
+| `nbCorrections` | `int` | Cellules corrigées dans l'aperçu ; gardé après la validation (décision 0049) |
+
+Ses corrections (`CorrectionImport` : ligne, position de colonne, valeur) remplacent les cellules du fichier jusqu'à la validation, puis sont effacées avec le contenu (décision 0049).
 
 Méthodes : `valider() : RapportImport`, `rapport() : RapportImport`.
 
@@ -258,6 +261,8 @@ public interface InscriptionService {
 | GET | `/api/v1/imports/modeles/{type}` | `DONNEES_IMPORTER` ou `RATTRAPAGE_SAISIR` |
 | POST | `/api/v1/imports` (multipart : `fichier`, `type`, `anneeId`) → aperçu | `DONNEES_IMPORTER` (`RATTRAPAGE_SAISIR` pour `NOTES_RATTRAPAGE`) |
 | POST | `/api/v1/imports/{id}/validation` (correspondance, lignes exclues) → rapport | Idem |
+| GET | `/api/v1/imports/{id}/lignes?anomalies=&correspondance=colonne:en-tête` → lignes corrigées, paginées (décision 0049) | Idem |
+| PATCH | `/api/v1/imports/{id}/lignes` (corrections, correspondance) → aperçu recontrôlé (décision 0049) | Idem |
 | GET | `/api/v1/imports`, `/api/v1/imports/{id}` | Idem |
 | POST | `/api/v1/notes` (inscription pédagogique, évaluation, valeur, statut) → note créée | `NOTE_SAISIR` (`RATTRAPAGE_SAISIR` pour une note RAT) (décision 0009) |
 | GET | `/api/v1/etudiants`, `/api/v1/etudiants/{id}` | `DOSSIER_CONSULTER` |
@@ -277,7 +282,7 @@ Appelé par : M6 (inscriptions, notes, acquis : lecture) et M7 (population de la
 
 ## 11. Journal d'audit
 
-`IMPORT_ANALYSE`, `IMPORT_VALIDE` (type, fichier, empreinte, lignes et anomalies), `NOTE_SAISIE` (saisie manuelle d'une première note, décision 0009), `NOTE_REMPLACEE` (ancienne et nouvelle valeur, origine `IMPORT` ou `SAISIE`, BNF03), `IMPORT_REFUSE` **[Proposition]**.
+`IMPORT_ANALYSE`, `IMPORT_CORRIGE` (position des cellules corrigées, jamais leur valeur, décision 0049), `IMPORT_VALIDE` (type, fichier, empreinte, lignes et anomalies), `NOTE_SAISIE` (saisie manuelle d'une première note, décision 0009), `NOTE_REMPLACEE` (ancienne et nouvelle valeur, origine `IMPORT` ou `SAISIE`, BNF03), `IMPORT_REFUSE` **[Proposition]**.
 
 ## 12. Tests d'acceptation
 
