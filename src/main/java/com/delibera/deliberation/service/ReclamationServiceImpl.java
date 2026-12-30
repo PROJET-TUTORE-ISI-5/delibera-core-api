@@ -18,6 +18,7 @@ import com.delibera.securite.service.ComptesJury;
 import com.delibera.securite.service.ControleAccesService;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -25,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;
@@ -73,6 +75,30 @@ class ReclamationServiceImpl implements ReclamationService {
     Map<Long, String> noms = noms(liste.stream().flatMap(r -> Stream.of(r.getEnregistreePar(),
         r.getDemandeePar(), r.getAutoriseePar())));
     return liste.stream().map(r -> ReclamationVue.de(r, noms)).toList();
+  }
+
+  @Override
+  public List<ReclamationRecherchee> rechercher(Predicate<ReclamationVue> retenue, int max) {
+    List<ReclamationRecherchee> trouvees = new ArrayList<>();
+    for (Deliberation deliberation : d.deliberations().filtrer(null, null, null)) {
+      if (trouvees.size() >= max) {
+        break;
+      }
+      Cible cible = cible(deliberation);
+      if (!d.acces().estAutorise(RECLAMATION_TRAITER, cible)
+          && !d.acces().estAutorise(REOUVERTURE_AUTORISER, cible)) {
+        continue;
+      }
+      List<Reclamation> liste = d.reclamations().deLaDeliberation(deliberation.getId());
+      Map<Long, String> noms = noms(liste.stream().flatMap(r -> Stream.of(
+          r.getEnregistreePar(), r.getDemandeePar(), r.getAutoriseePar())));
+      liste.stream().map(r -> ReclamationVue.de(r, noms)).filter(retenue)
+          .limit(max - trouvees.size())
+          .map(r -> new ReclamationRecherchee(r, deliberation.getAnnee().getCode(),
+              deliberation.getNiveau().getCode()))
+          .forEach(trouvees::add);
+    }
+    return trouvees;
   }
 
   @Override
