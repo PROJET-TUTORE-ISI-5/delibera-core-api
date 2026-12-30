@@ -105,6 +105,12 @@ delibera:
     intervalle: 10s
     delais-nouvelle-tentative: 1m, 5m, 15m
     taille-lot: 20
+  # Notifications push (décision 0051) : chaque notification de la cloche est poussée une fois
+  # vers les appareils inscrits. Jeton d'accès Expo facultatif (sécurité renforcée des envois).
+  push:
+    intervalle: 10s
+    taille-lot: 50
+    expo-jeton: ${DELIBERA_PUSH_EXPO_JETON:}
 
 # Journaux verbeux dans tous les environnements (local, conteneur, production). Chaque niveau
 # se règle par sa variable (TRACE, DEBUG, INFO, WARN, ERROR). Aucune donnée personnelle :

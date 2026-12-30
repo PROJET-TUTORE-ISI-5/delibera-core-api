@@ -2,6 +2,8 @@ package com.delibera.notification.repository;
 
 import com.delibera.notification.domaine.Notification;
 import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -35,4 +37,40 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
   @Modifying
   @Query("delete from Notification n where n.creeLe < :limite")
   int supprimerAvant(@Param("limite") LocalDateTime limite);
+
+  /**
+   * Notifications à pousser (décision 0051), réservées pour ce passage de la tâche ; requête
+   * native, donc hors du filtre d'école : la tâche sert toutes les écoles.
+   */
+  @Query(value = """
+      select id, destinataire_id as destinataireId, type, titre, message,
+             deliberation_id as deliberationId
+      from notification
+      where push_traite_le is null
+      order by cree_le
+      limit :taille
+      for update skip locked
+      """, nativeQuery = true)
+  List<APousser> reserverAPousser(@Param("taille") int taille);
+
+  /** Marque ces notifications comme poussées. */
+  @Modifying
+  @Query(value = "update notification set push_traite_le = :date where id in (:ids)",
+      nativeQuery = true)
+  int marquerPoussees(@Param("ids") Collection<Long> ids, @Param("date") LocalDateTime date);
+
+  /** Notification à pousser : ce que le message push en reprend. */
+  interface APousser {
+    Long getId();
+
+    Long getDestinataireId();
+
+    String getType();
+
+    String getTitre();
+
+    String getMessage();
+
+    Long getDeliberationId();
+  }
 }
