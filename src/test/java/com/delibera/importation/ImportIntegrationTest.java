@@ -7,6 +7,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -20,6 +21,7 @@ import com.delibera.ecole.domaine.Ecole;
 import com.delibera.ecole.repository.EcoleRepository;
 import com.delibera.importation.domaine.ImportFichier;
 import com.delibera.importation.domaine.TypeDonneesImport;
+import com.delibera.importation.repository.CorrectionImportRepository;
 import com.delibera.importation.repository.ImportFichierRepository;
 import com.delibera.referentiel.domaine.AnneeAcademique;
 import com.delibera.securite.config.ContexteEcoleFilter;
@@ -78,6 +80,8 @@ class ImportIntegrationTest {
   private JournalAuditRepository journal;
   @Autowired
   private ImportFichierRepository imports;
+  @Autowired
+  private CorrectionImportRepository corrections;
   @Autowired
   private EntityManager entityManager;
 
@@ -207,6 +211,69 @@ class ImportIntegrationTest {
     // Ni n'importe sur une année de SJI
     televerser(gestionnaireSjm, TypeDonneesImport.ETUDIANTS_INSCRIPTIONS, anneeOuverte)
         .andExpect(status().isNotFound());
+  }
+
+  @Test
+  void lesCellulesDeLAperçuSeCorrigentAvantLaValidation() throws Exception {
+    // Étant donné un aperçu dont la ligne 4 n'a pas de prénom
+    Long importId = lireId(televerser(gestionnaireSji, TypeDonneesImport.ETUDIANTS_INSCRIPTIONS,
+        anneeOuverte).andReturn().getResponse().getContentAsString());
+    mockMvc.perform(get("/api/v1/imports/" + importId + "/lignes").with(jeton(gestionnaireSji))
+            .param("anomalies", "true"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(3))
+        .andExpect(jsonPath("$.content[2].numero").value(4))
+        .andExpect(jsonPath("$.content[2].anomalies[?(@.code == 'VALEUR_OBLIGATOIRE')]")
+            .isNotEmpty());
+
+    // Quand le gestionnaire complète le prénom, et touche aussi une cellule sans anomalie
+    mockMvc.perform(patch("/api/v1/imports/" + importId + "/lignes").with(jeton(gestionnaireSji))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                {"corrections": [{"ligne": 4, "colonne": 2, "valeur": " Carla "},
+                                 {"ligne": 2, "colonne": 1, "valeur": "Exemplaire"}]}"""))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.nbCorrections").value(2))
+        .andExpect(jsonPath("$.anomalies[?(@.code == 'VALEUR_OBLIGATOIRE')]").isEmpty())
+        .andExpect(jsonPath("$.premieresLignes[2].valeurs[2]").value("Carla"));
+
+    // Alors les lignes montrent la valeur corrigée et celle du fichier
+    mockMvc.perform(get("/api/v1/imports/" + importId + "/lignes").with(jeton(gestionnaireSji)))
+        .andExpect(jsonPath("$.content[0].valeurs[1]").value("Exemplaire"))
+        .andExpect(jsonPath("$.content[0].valeursFichier.1").value("Exemple"))
+        .andExpect(jsonPath("$.content[2].valeursFichier.2").value(""));
+
+    // Et la valeur du fichier annule une correction ; une cellule hors du fichier est refusée
+    mockMvc.perform(patch("/api/v1/imports/" + importId + "/lignes").with(jeton(gestionnaireSji))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"corrections\": [{\"ligne\": 2, \"colonne\": 1, "
+                + "\"valeur\": \"Exemple\"}]}"))
+        .andExpect(jsonPath("$.nbCorrections").value(1));
+    mockMvc.perform(patch("/api/v1/imports/" + importId + "/lignes").with(jeton(gestionnaireSji))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"corrections\": [{\"ligne\": 9, \"colonne\": 1, \"valeur\": \"x\"}]}"))
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("CORRECTION_INVALIDE"));
+    mockMvc.perform(get("/api/v1/imports/" + importId + "/lignes").with(jeton(lecteurSji)))
+        .andExpect(status().isForbidden());
+    mockMvc.perform(get("/api/v1/imports/" + importId + "/lignes").with(jeton(gestionnaireSjm)))
+        .andExpect(status().isNotFound());
+
+    // Et à la validation, les corrections partent avec le contenu ; leur nombre reste
+    mockMvc.perform(post("/api/v1/imports/" + importId + "/validation")
+            .with(jeton(gestionnaireSji)).contentType(MediaType.APPLICATION_JSON).content("{}"))
+        .andExpect(status().isOk());
+    mockMvc.perform(get("/api/v1/imports/" + importId).with(jeton(gestionnaireSji)))
+        .andExpect(jsonPath("$.nbCorrections").value(1));
+    assertThat(corrections.findByImportIdOrderByLigneAscColonneAsc(importId)).isEmpty();
+    List<JournalAudit> entrees = ContexteEcole.executerPour(sji, () -> journal
+        .findByEntiteAndEntiteIdAndActionStartingWithOrderByDateActionDescIdDesc(
+            "ImportFichier", importId, "IMPORT_CORRIGE"));
+    assertThat(entrees).hasSize(2);
+    // Le journal garde la position des cellules, jamais leur valeur
+    assertThat(entrees).allSatisfy(e -> assertThat(e.getNouvelleValeur())
+        .doesNotContain("Carla").doesNotContain("Exemplaire"));
+    assertThat(entrees.get(1).getNouvelleValeur()).contains("\"colonne\":\"prenom\"");
   }
 
   @Test
