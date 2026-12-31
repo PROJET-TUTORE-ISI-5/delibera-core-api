@@ -1,5 +1,6 @@
 package com.delibera.notification.web;
 
+import com.delibera.notification.config.PushProprietes;
 import com.delibera.notification.domaine.AppareilPush;
 import com.delibera.notification.domaine.CanalPush;
 import com.delibera.notification.service.AppareilsPushService;
@@ -14,6 +15,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -31,9 +33,33 @@ class AppareilPushController {
   private static final String PROBLEME = "application/problem+json";
 
   private final AppareilsPushService service;
+  private final PushProprietes proprietes;
 
-  AppareilPushController(AppareilsPushService service) {
+  AppareilPushController(AppareilsPushService service, PushProprietes proprietes) {
     this.service = service;
+    this.proprietes = proprietes;
+  }
+
+  @Schema(description = "Réglage du push web de la plateforme")
+  record PushWeb(
+      @Schema(description = "Clé publique VAPID (base64url), à passer au navigateur pour "
+          + "l'abonnement ; null si le push web n'est pas configuré", nullable = true)
+          String clePublique) {}
+
+  @Operation(summary = "Lire la clé publique du push web",
+      description = "Clé VAPID de la plateforme : le navigateur en a besoin pour s'abonner. "
+          + "Null quand l'exploitant n'a pas configuré le push web : le site n'offre alors pas "
+          + "l'interrupteur.")
+  @ApiResponse(responseCode = "200", description = "Réglage du push web")
+  @ApiResponse(responseCode = "401", description = "Jeton absent, invalide ou expiré",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "403", description = "Jeton d'un étudiant (portail)",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @GetMapping("/web")
+  PushWeb pushWeb() {
+    return new PushWeb(proprietes.webPushConfigure() ? proprietes.vapidClePublique() : null);
   }
 
   @Schema(description = "Appareil à inscrire : jeton Expo, ou abonnement Web Push et ses clés")

@@ -53,7 +53,8 @@ class AppareilsPushServiceImpl implements AppareilsPushService {
         && jeton.length() <= AppareilPush.JETON_MAX
         && switch (canal) {
           case EXPO -> JETON_EXPO.matcher(jeton).matches();
-          case WEB -> jeton.startsWith("https://") && cle(cleP256dh, 200) && cle(cleAuth, 100);
+          case WEB -> ServicesWebPush.admis(jeton) && cle(cleP256dh, 200)
+              && cle(cleAuth, 100);
         };
     if (!valide) {
       throw new RegleMetierException("JETON_PUSH_INVALIDE",

@@ -71,7 +71,8 @@ Hérite de `EntiteBase` (et non de `EntiteEcole`) : l'amorçage de l'administrat
 
 - Chaque nouvelle notification de la cloche est poussée **une fois** vers les appareils inscrits de son destinataire, avec son titre et son texte. La tâche `EnvoiPush` (10 s) réserve les notifications où `push_traite_le` est nul, avec `FOR UPDATE SKIP LOCKED`. Elle les envoie, puis les marque traitées. Il n'y a pas de nouvelle tentative.
 - `AppareilPush` : compte, canal (`EXPO` ou `WEB`), jeton unique, clés Web Push, libellé. Il n'est pas rattaché à une école.
-- Un jeton qu'Expo déclare désinscrit est retiré. Les journaux ne contiennent ni jeton ni texte.
+- Un jeton qu'Expo déclare désinscrit est retiré, comme un abonnement web auquel le service push répond 404 ou 410. Les journaux ne contiennent ni jeton ni texte.
+- Web Push : message chiffré `aes128gcm` et signé VAPID (JDK seul). Abonnements admis seulement vers les services push des navigateurs (Google, Mozilla, Microsoft, Apple).
 
 ## 5. API REST
 
@@ -81,6 +82,7 @@ Hérite de `EntiteBase` (et non de `EntiteEcole`) : l'amorçage de l'administrat
 | POST | `/api/v1/notifications/{id}/lue`, `/api/v1/notifications/lues` | Idem |
 | PUT | `/api/v1/notifications/appareils` (canal, jeton, clés, libellé) → 204 | Compte connecté (décision 0051) |
 | POST | `/api/v1/notifications/appareils/retrait` (jeton) → 204 | Idem |
+| GET | `/api/v1/notifications/appareils/web` → `{clePublique}` (null sans VAPID) | Idem |
 
 ## 6. Dépendances
 

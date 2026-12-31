@@ -111,6 +111,11 @@ delibera:
     intervalle: 10s
     taille-lot: 50
     expo-jeton: ${DELIBERA_PUSH_EXPO_JETON:}
+    # Push web (VAPID) : sans les trois réglages, le client web n'offre pas l'interrupteur.
+    # Clés : « npx web-push generate-vapid-keys ».
+    vapid-cle-publique: ${DELIBERA_PUSH_VAPID_PUBLIQUE:}
+    vapid-cle-privee: ${DELIBERA_PUSH_VAPID_PRIVEE:}
+    vapid-sujet: ${DELIBERA_PUSH_VAPID_SUJET:}
 
 # Journaux verbeux dans tous les environnements (local, conteneur, production). Chaque niveau
 # se règle par sa variable (TRACE, DEBUG, INFO, WARN, ERROR). Aucune donnée personnelle :
