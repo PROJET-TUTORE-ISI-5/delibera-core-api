@@ -35,4 +35,13 @@ public interface RelevementNoteRepository extends JpaRepository<RelevementNote, 
 
   @Query("select count(r) > 0 from RelevementNote r where r.membre.id in :membreIds")
   boolean existePourMembres(@Param("membreIds") Collection<Long> membreIds);
+
+  /** Étudiants (inscription annuelle) ayant plus de {@code seuil} relèvements (décision 0046). */
+  @Query("""
+      select r.inscriptionPedagogique.inscriptionAnnuelle.id from RelevementNote r
+      where r.deliberation.id = :deliberationId
+      group by r.inscriptionPedagogique.inscriptionAnnuelle.id
+      having count(r) > :seuil""")
+  List<Long> etudiantsAuDela(@Param("deliberationId") Long deliberationId,
+      @Param("seuil") long seuil);
 }

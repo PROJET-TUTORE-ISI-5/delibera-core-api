@@ -1,10 +1,13 @@
 package com.delibera.securite.config;
 
+import com.delibera.securite.service.EchecAuthentificationException;
+import com.delibera.securite.service.SessionsEtudiants;
 import com.delibera.securite.service.VerificationSession;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.Customizer;
@@ -51,7 +54,7 @@ public class SecuriteConfig {
 
   @Bean
   SecurityFilterChain chaineDeSecurite(HttpSecurity http, VerificationSession verification,
-      JsonMapper json) throws Exception {
+      ObjectProvider<SessionsEtudiants> etudiants, JsonMapper json) throws Exception {
     http
         // Le jeton d'accès est envoyé dans l'en-tête. Seul le cookie de renouvellement
         // (SameSite=Strict, Path=/api/v1/auth) est un cookie, et ses deux routes vérifient
@@ -65,7 +68,11 @@ public class SecuriteConfig {
             .anyRequest().authenticated())
         .oauth2ResourceServer(serveur -> serveur.jwt(Customizer.withDefaults()))
         // A8 : session ouverte, compte et école actifs, puis école de la requête.
-        .addFilterAfter(new VerificationSessionFilter(verification, json),
+        .addFilterAfter(new VerificationSessionFilter(verification,
+            // Sans le portail (tranches de test web), tout jeton étudiant est refusé.
+            etudiants.getIfAvailable(() -> (session, compte) -> {
+              throw EchecAuthentificationException.sessionRevoquee();
+            }), json),
             BearerTokenAuthenticationFilter.class)
         .addFilterAfter(new ContexteEcoleFilter(), VerificationSessionFilter.class);
     return http.build();

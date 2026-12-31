@@ -74,7 +74,8 @@ class DeliberationServiceImpl implements DeliberationService {
       ResolutionService resolution, InscriptionService inscriptions, CalculSituations calcul,
       SituationService situations, ControleAccesService acces, AuditService audit,
       ComptesJury comptes, DesignationsJury designations, DecisionJuryRepository decisions,
-      RelevementNoteRepository relevements, ReclamationRepository reclamations) {}
+      RelevementNoteRepository relevements, ReclamationRepository reclamations,
+      ControlesCloture controles) {}
 
   private final Dependances d;
   private final Clock horloge;
@@ -84,9 +85,11 @@ class DeliberationServiceImpl implements DeliberationService {
       ResolutionService resolution, InscriptionService inscriptions, CalculSituations calcul,
       SituationService situations, ControleAccesService acces, AuditService audit,
       ComptesJury comptes, DesignationsJury designations, DecisionJuryRepository decisions,
-      RelevementNoteRepository relevements, ReclamationRepository reclamations) {
+      RelevementNoteRepository relevements, ReclamationRepository reclamations,
+      ControlesCloture controles) {
     this(new Dependances(deliberations, referentiel, resolution, inscriptions, calcul,
-        situations, acces, audit, comptes, designations, decisions, relevements, reclamations),
+        situations, acces, audit, comptes, designations, decisions, relevements, reclamations,
+        controles),
         Clock.systemUTC());
   }
 
@@ -174,6 +177,12 @@ class DeliberationServiceImpl implements DeliberationService {
       deliberation.exigerVersionsAJour(
           d.resolution().parametresApplicables(deliberation.getAnnee().getId(), niveauId),
           d.resolution().reglesActives(niveauId));
+      // Après l'ouverture, une note signalée ne se traite plus (décisions 0032 et 0046)
+      long signalees = d.controles().notesSignalees(deliberation);
+      if (signalees > 0) {
+        throw new RegleMetierException(ControlesCloture.NOTES_SIGNALEES, "Ouverture impossible : "
+            + signalees + " note(s) de rattrapage signalée(s) à confirmer ou à exclure.");
+      }
     }
     deliberation.ouvrirSeance(LocalDateTime.now(horloge));
     d.audit().journaliser("SEANCE_OUVERTE", "Deliberation", deliberationId, deliberationId,

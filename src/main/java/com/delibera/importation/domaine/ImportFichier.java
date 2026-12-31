@@ -66,6 +66,10 @@ public class ImportFichier extends EntiteEcole {
   @Column(name = "nb_exclues", nullable = false)
   private int nbExclues;
 
+  /** Cellules corrigées dans l'aperçu (décision 0049). */
+  @Column(name = "nb_corrections", nullable = false)
+  private int nbCorrections;
+
   protected ImportFichier() {}
 
   /**
@@ -119,6 +123,11 @@ public class ImportFichier extends EntiteEcole {
     this.contenu = null;
   }
 
+  /** Nombre de cellules corrigées dans l'aperçu, gardé après la validation. */
+  public void compterCorrections(int nombre) {
+    this.nbCorrections = nombre;
+  }
+
   public Long getAnneeId() {
     return anneeId;
   }
@@ -166,5 +175,9 @@ public class ImportFichier extends EntiteEcole {
 
   public int getNbExclues() {
     return nbExclues;
+  }
+
+  public int getNbCorrections() {
+    return nbCorrections;
   }
 }

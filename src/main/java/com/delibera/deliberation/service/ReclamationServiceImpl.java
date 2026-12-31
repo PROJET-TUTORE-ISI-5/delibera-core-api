@@ -18,6 +18,7 @@ import com.delibera.securite.service.ComptesJury;
 import com.delibera.securite.service.ControleAccesService;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -25,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;
@@ -76,11 +78,78 @@ class ReclamationServiceImpl implements ReclamationService {
   }
 
   @Override
+  public List<ReclamationRecherchee> rechercher(Predicate<ReclamationVue> retenue, int max) {
+    List<ReclamationRecherchee> trouvees = new ArrayList<>();
+    for (Deliberation deliberation : d.deliberations().filtrer(null, null, null)) {
+      if (trouvees.size() >= max) {
+        break;
+      }
+      Cible cible = cible(deliberation);
+      if (!d.acces().estAutorise(RECLAMATION_TRAITER, cible)
+          && !d.acces().estAutorise(REOUVERTURE_AUTORISER, cible)) {
+        continue;
+      }
+      List<Reclamation> liste = d.reclamations().deLaDeliberation(deliberation.getId());
+      Map<Long, String> noms = noms(liste.stream().flatMap(r -> Stream.of(
+          r.getEnregistreePar(), r.getDemandeePar(), r.getAutoriseePar())));
+      liste.stream().map(r -> ReclamationVue.de(r, noms)).filter(retenue)
+          .limit(max - trouvees.size())
+          .map(r -> new ReclamationRecherchee(r, deliberation.getAnnee().getCode(),
+              deliberation.getNiveau().getCode()))
+          .forEach(trouvees::add);
+    }
+    return trouvees;
+  }
+
+  @Override
   @Transactional
   public ReclamationVue enregistrer(Long deliberationId, Long inscriptionAnnuelleId,
       Long resultatEcId, String objet, String motif) {
     Deliberation deliberation = charger(deliberationId);
     d.acces().verifier(RECLAMATION_TRAITER, cible(deliberation));
+    Reclamation r = creer(deliberation, inscriptionAnnuelleId, resultatEcId, objet, motif,
+        utilisateurConnecte());
+    d.designations().reclamationEnregistree(r);
+    return vue(r);
+  }
+
+  @Override
+  @Transactional
+  public ReclamationVue deposerParEtudiant(Long deliberationId, Long inscriptionAnnuelleId,
+      Long resultatEcId, String objet, String motif) {
+    Deliberation deliberation = charger(deliberationId);
+    if (!deliberation.estPubliee()) {
+      throw new RegleMetierException(Reclamation.RECLAMATION_INVALIDE, "Les réclamations se "
+          + "déposent après la publication des résultats.");
+    }
+    int delai = deliberation.getParametres().getDelaiReclamationJours();
+    if (d.designations().aujourdhui().isAfter(
+        deliberation.getDatePublication().plusDays(delai))) {
+      throw new RegleMetierException("RECLAMATION_HORS_DELAI", "Le délai de réclamation de "
+          + delai + " jour(s) après la publication du " + deliberation.getDatePublication()
+          + " est passé. Adressez-vous à votre école.");
+    }
+    Reclamation r = creer(deliberation, inscriptionAnnuelleId, resultatEcId, objet, motif,
+        null);
+    d.designations().reclamationEnregistree(r);
+    d.designations().reclamationDeposeeParEtudiant(r,
+        d.acces().titulaires(RECLAMATION_TRAITER, Cible.deliberation(deliberation.getEcoleId(),
+            deliberation.getNiveau().getCycle().getId(), deliberation.getNiveau().getId(),
+            deliberation.getId())));
+    return vue(r);
+  }
+
+  @Override
+  public List<ReclamationVue> deLEtudiant(Long etudiantId) {
+    List<Reclamation> liste = d.reclamations().deLEtudiant(etudiantId);
+    Map<Long, String> noms = noms(liste.stream().flatMap(r -> Stream.of(r.getEnregistreePar(),
+        r.getDemandeePar(), r.getAutoriseePar())));
+    return liste.stream().map(r -> ReclamationVue.de(r, noms)).toList();
+  }
+
+  private Reclamation creer(Deliberation deliberation, Long inscriptionAnnuelleId,
+      Long resultatEcId, String objet, String motif, Long auteur) {
+    Long deliberationId = deliberation.getId();
     SituationAcademique s = d.situations().enVigueur(deliberationId, inscriptionAnnuelleId)
         .orElseThrow(() -> new RegleMetierException(Reclamation.RECLAMATION_INVALIDE,
             "L'étudiant n'a pas de situation dans cette délibération."));
@@ -97,19 +166,21 @@ class ReclamationServiceImpl implements ReclamationService {
     LocalDateTime maintenant = LocalDateTime.now(horloge);
     Reclamation r = d.reclamations().save(new Reclamation(numero, deliberation,
         s.getInscriptionAnnuelle(), resultat, objet, motif, d.designations().aujourdhui(),
-        utilisateurConnecte(), maintenant));
+        auteur, maintenant));
     Map<String, Object> apres = new LinkedHashMap<>();
     apres.put("numero", r.getNumero());
     apres.put("statut", r.getStatut());
     apres.put("objet", r.getObjet());
+    if (r.isDeposeeParEtudiant()) {
+      apres.put("deposeeParEtudiant", true);
+    }
     if (resultat != null) {
       apres.put("ec", resultat.getEc().getCodeEC());
     }
     d.audit().journaliser("RECLAMATION_ENREGISTREE", "Reclamation", r.getId(),
         deliberation.getId(), r.getNumero() + " : " + etudiant(r) + " (" + r.getStatut() + ")",
         r.getMotif(), null, apres);
-    d.designations().reclamationEnregistree(r);
-    return vue(r);
+    return r;
   }
 
   @Override

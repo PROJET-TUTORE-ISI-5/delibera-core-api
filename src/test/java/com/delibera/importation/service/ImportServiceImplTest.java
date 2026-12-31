@@ -18,6 +18,7 @@ import com.delibera.commun.isolation.ContexteEcole;
 import com.delibera.importation.domaine.ImportFichier;
 import com.delibera.importation.domaine.StatutImport;
 import com.delibera.importation.domaine.TypeDonneesImport;
+import com.delibera.importation.repository.CorrectionImportRepository;
 import com.delibera.importation.repository.ImportFichierRepository;
 import com.delibera.importation.service.TraitementImport.LigneImport;
 import com.delibera.importation.service.VuesImport.AnomalieVue;
@@ -82,7 +83,8 @@ class ImportServiceImplTest {
   }
 
   private ImportServiceImpl service(TraitementImport... traitements) {
-    return new ImportServiceImpl(imports, referentiel, new LectureFichier(), new ModelesImport(),
+    return new ImportServiceImpl(imports, mock(CorrectionImportRepository.class), referentiel,
+        new LectureFichier(), new ModelesImport(),
         List.of(traitements), journal, Clock.fixed(MAINTENANT, ZoneOffset.UTC));
   }
 

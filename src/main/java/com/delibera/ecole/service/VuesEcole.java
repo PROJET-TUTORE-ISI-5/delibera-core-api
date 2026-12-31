@@ -16,9 +16,11 @@ public final class VuesEcole {
   /** Fuseau proposé à la création quand aucun n'est saisi (question ouverte n° 2). */
   public static final String FUSEAU_PAR_DEFAUT = "Africa/Douala";
 
-  /** Sources pas encore livrées : leurs chiffres valent 0. */
-  public static final List<String> SOURCES_EN_ATTENTE =
-      List.of("Délibérations (M7)", "Documents (M8)");
+  /**
+   * Sources pas encore livrées, dont les chiffres valent 0. Vide depuis que M7 et M8 fournissent
+   * leurs volumes ; le champ reste dans les réponses pour les clients existants.
+   */
+  public static final List<String> SOURCES_EN_ATTENTE = List.of();
 
   private VuesEcole() {}
 
@@ -73,8 +75,9 @@ public final class VuesEcole {
    * Utilisation d'une école.
    *
    * @param connexions30Jours connexions réussies des 30 derniers jours
-   * @param deliberationsParStatut vide tant que M7 n'existe pas
-   * @param volumeDocumentsOctets 0 tant que M8 n'existe pas
+   * @param deliberationsParStatut délibérations par statut ; un statut absent vaut 0
+   * @param volumeDocumentsOctets octets des PV stockés (listes et relevés sont produits à la
+   *     demande)
    * @param sourcesEnAttente modules dont les chiffres ne sont pas encore disponibles
    */
   public record Utilisation(Comptes comptes, long connexions30Jours,
@@ -97,7 +100,7 @@ public final class VuesEcole {
    * Ligne du tableau de bord.
    *
    * @param connexionsParMois connexions réussies, dans l'ordre de {@code mois}
-   * @param deliberationsEnCours 0 tant que M7 n'existe pas
+   * @param deliberationsEnCours délibérations non clôturées
    */
   public record UtilisationEcole(Long id, String code, String nom, StatutEcole statut,
       Comptes comptes, long deliberationsEnCours, List<Long> connexionsParMois) {}

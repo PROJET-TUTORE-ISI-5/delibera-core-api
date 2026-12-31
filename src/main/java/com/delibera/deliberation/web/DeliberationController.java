@@ -187,8 +187,9 @@ class DeliberationController {
 
   @Operation(
       summary = "Ouvrir la séance",
-      description = "PRE_DELIBEREE → EN_SEANCE, jury constitué. Ensuite, la pré-délibération ne "
-          + "se relance plus. Permission : président du jury (DELIB_VALIDER) ou gestionnaire "
+      description = "PRE_DELIBEREE → EN_SEANCE, jury constitué, aucune note de rattrapage "
+          + "signalée en attente (NOTES_SIGNALEES, décision 0046). Ensuite, la pré-délibération "
+          + "ne se relance plus. Permission : président du jury (DELIB_VALIDER) ou gestionnaire "
           + "(PREDELIB_LANCER sur le niveau), décision 0019. Journal : SEANCE_OUVERTE.")
   @ApiResponse(responseCode = "200", description = "Délibération en séance",
       content = @Content(schema = @Schema(implementation = DeliberationVue.class)))
@@ -203,7 +204,7 @@ class DeliberationController {
       content = @Content(mediaType = PROBLEME,
           schema = @Schema(implementation = ProblemDetail.class)))
   @ApiResponse(responseCode = "422", description = "TRANSITION_INTERDITE (pas pré-délibérée), "
-          + "JURY_INVALIDE (jury non constitué) ou DELIBERATION_NON_MODIFIABLE",
+          + "JURY_INVALIDE (jury non constitué), NOTES_SIGNALEES ou DELIBERATION_NON_MODIFIABLE",
       content = @Content(mediaType = PROBLEME,
           schema = @Schema(implementation = ProblemDetail.class)))
   @PostMapping("/{deliberationId}/seance")

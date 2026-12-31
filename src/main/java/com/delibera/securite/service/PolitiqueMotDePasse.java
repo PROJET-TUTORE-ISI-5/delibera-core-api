@@ -44,6 +44,26 @@ public class PolitiqueMotDePasse {
 
   /** Codes des règles non respectées, dans l'ordre du tableau de la SPEC ; vide si conforme. */
   public List<String> verifier(String motDePasse, Utilisateur utilisateur) {
+    String email = utilisateur.getEmail();
+    return verifier(motDePasse, utilisateur.getMotDePasseHache(), utilisateur.getNom(),
+        utilisateur.getPrenom(), email.substring(0, email.indexOf('@')).split("[._+-]+"));
+  }
+
+  /**
+   * Mot de passe d'un étudiant (décision 0048) : mêmes règles, le matricule tenant lieu d'e-mail.
+   *
+   * @throws MotDePasseNonConformeException avec la liste des règles non respectées
+   */
+  public void exigerConformeEtudiant(String motDePasse, String hacheActuel, String nom,
+      String prenom, String matricule) {
+    List<String> nonRespectees = verifier(motDePasse, hacheActuel, nom, prenom, matricule);
+    if (!nonRespectees.isEmpty()) {
+      throw new MotDePasseNonConformeException(nonRespectees);
+    }
+  }
+
+  private List<String> verifier(String motDePasse, String hacheActuel, String nom, String prenom,
+      String... autresMorceaux) {
     String mdp = motDePasse == null ? "" : motDePasse;
     List<String> nonRespectees = new ArrayList<>();
     int longueur = mdp.codePointCount(0, mdp.length());
@@ -63,11 +83,10 @@ public class PolitiqueMotDePasse {
     if (regles.chiffre() && mdp.codePoints().noneMatch(Character::isDigit)) {
       nonRespectees.add("CHIFFRE");
     }
-    if (utilisateur.getMotDePasseHache() != null && !mdp.isEmpty()
-        && encodeur.matches(mdp, utilisateur.getMotDePasseHache())) {
+    if (hacheActuel != null && !mdp.isEmpty() && encodeur.matches(mdp, hacheActuel)) {
       nonRespectees.add("IDENTIQUE_ACTUEL");
     }
-    if (contientIdentite(mdp, utilisateur)) {
+    if (contientIdentite(mdp, nom, prenom, autresMorceaux)) {
       nonRespectees.add("CONTIENT_IDENTITE");
     }
     return nonRespectees;
@@ -79,13 +98,19 @@ public class PolitiqueMotDePasse {
    * morceaux d'au moins 3 caractères sont recherchés.
    */
   static boolean contientIdentite(String motDePasse, Utilisateur utilisateur) {
+    String email = utilisateur.getEmail();
+    return contientIdentite(motDePasse, utilisateur.getNom(), utilisateur.getPrenom(),
+        email.substring(0, email.indexOf('@')).split("[._+-]+"));
+  }
+
+  private static boolean contientIdentite(String motDePasse, String nom, String prenom,
+      String... autresMorceaux) {
     String mdp = simplifier(motDePasse);
-    String partieLocale = utilisateur.getEmail().substring(0, utilisateur.getEmail().indexOf('@'));
     return Stream.of(
-            Stream.of(utilisateur.getNom(), utilisateur.getPrenom()),
-            Stream.of(utilisateur.getNom().split("[\\s'’-]+")),
-            Stream.of(utilisateur.getPrenom().split("[\\s'’-]+")),
-            Stream.of(partieLocale.split("[._+-]+")))
+            Stream.of(nom, prenom),
+            Stream.of(nom.split("[\\s'’-]+")),
+            Stream.of(prenom.split("[\\s'’-]+")),
+            Stream.of(autresMorceaux))
         .flatMap(morceaux -> morceaux)
         .map(PolitiqueMotDePasse::simplifier)
         .filter(morceau -> morceau.length() >= TAILLE_MIN_MORCEAU)

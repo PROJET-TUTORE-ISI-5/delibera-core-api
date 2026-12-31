@@ -89,7 +89,7 @@ class ImportControllerTest {
         .thenReturn(new ApercuImport(1001L, TypeDonneesImport.ETUDIANTS_INSCRIPTIONS,
             "etudiants.csv", 51L, List.of("matricule"), List.of(),
             Map.of("matricule", "matricule"), List.of(), List.of(), 3, List.of(), false,
-            A_10H.plusHours(24)));
+            A_10H.plusHours(24), 0));
 
     mockMvc.perform(multipart("/api/v1/imports").file(FICHIER).with(jeton())
             .param("type", "ETUDIANTS_INSCRIPTIONS").param("anneeId", "51"))
@@ -130,7 +130,7 @@ class ImportControllerTest {
   void lHistoriqueEtLeDetailSeLisent() throws Exception {
     avecPermission("DONNEES_IMPORTER");
     ImportVue vue = new ImportVue(1001L, TypeDonneesImport.NOTES, "notes.csv", 51L,
-        StatutImport.VALIDE, A_10H, A_10H.plusMinutes(5), null, 3, 2, 1, 0);
+        StatutImport.VALIDE, A_10H, A_10H.plusMinutes(5), null, 3, 2, 1, 0, 0);
     when(imports.lister(eq(TypeDonneesImport.NOTES), eq(51L), any()))
         .thenReturn(new PageImpl<>(List.of(vue)));
     when(imports.lire(1001L)).thenReturn(vue);

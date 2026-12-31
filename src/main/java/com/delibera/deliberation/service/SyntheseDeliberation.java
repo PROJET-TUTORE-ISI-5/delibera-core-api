@@ -22,7 +22,19 @@ public record SyntheseDeliberation(
     @Schema(description = "Inscrits sans situation (aucune règle, ou inscrits après la "
         + "pré-délibération) : bloquent la validation (décision 0022)") List<Etudiant>
         sansSituation,
-    @Schema(description = "La validation est possible") boolean validable) {
+    @Schema(description = "La validation est possible") boolean validable,
+    @Schema(description = "Délibération clôturée du même niveau l'année précédente, pour "
+        + "comparer la répartition (décision 0047) ; absente s'il n'y en a pas, et hors de la "
+        + "synthèse elle-même (rapport de clôture)") AnneePrecedente anneePrecedente) {
+
+  /** Répartition des résultats retenus de la délibération clôturée N-1 du même niveau. */
+  @Schema(description = "Délibération clôturée N-1 du même niveau")
+  public record AnneePrecedente(
+      @Schema(description = "Délibération N-1", example = "7") Long deliberationId,
+      @Schema(description = "Année N-1", example = "2025-2026") String anneeCode,
+      @Schema(description = "Situations en vigueur") int situations,
+      @Schema(description = "Nombre d'étudiants par résultat retenu")
+          Map<EtatDecision, Integer> parResultat) {}
 
   /** Étudiant signalé. */
   public record Etudiant(Long inscriptionAnnuelleId, Long situationId, String matricule,

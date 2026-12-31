@@ -67,9 +67,22 @@ Hérite de `EntiteBase` (et non de `EntiteEcole`) : l'amorçage de l'administrat
 - Plusieurs instances de l'API ne prennent jamais le même courriel : la tâche réserve les lignes avec `SELECT … FOR UPDATE SKIP LOCKED`.
 - **Journaux applicatifs** : jamais le lien complet ni le jeton. Seuls le type de courriel et l'identifiant du destinataire.
 
+### Notifications push (décision 0051)
+
+- Chaque nouvelle notification de la cloche est poussée **une fois** vers les appareils inscrits de son destinataire, avec son titre et son texte. La tâche `EnvoiPush` (10 s) réserve les notifications où `push_traite_le` est nul, avec `FOR UPDATE SKIP LOCKED`. Elle les envoie, puis les marque traitées. Il n'y a pas de nouvelle tentative.
+- `AppareilPush` : compte, canal (`EXPO` ou `WEB`), jeton unique, clés Web Push, libellé. Il n'est pas rattaché à une école.
+- Un jeton qu'Expo déclare désinscrit est retiré, comme un abonnement web auquel le service push répond 404 ou 410. Les journaux ne contiennent ni jeton ni texte.
+- Web Push : message chiffré `aes128gcm` et signé VAPID (JDK seul). Abonnements admis seulement vers les services push des navigateurs (Google, Mozilla, Microsoft, Apple).
+
 ## 5. API REST
 
-Aucune route : le module est appelé par les autres modules.
+| Verbe | Route | Accès |
+| --- | --- | --- |
+| GET | `/api/v1/notifications`, `/api/v1/notifications/non-lues` | Compte d'une école (décision 0039) |
+| POST | `/api/v1/notifications/{id}/lue`, `/api/v1/notifications/lues` | Idem |
+| PUT | `/api/v1/notifications/appareils` (canal, jeton, clés, libellé) → 204 | Compte connecté (décision 0051) |
+| POST | `/api/v1/notifications/appareils/retrait` (jeton) → 204 | Idem |
+| GET | `/api/v1/notifications/appareils/web` → `{clePublique}` (null sans VAPID) | Idem |
 
 ## 6. Dépendances
 
@@ -92,6 +105,12 @@ Appelé par : M1 (activation, réinitialisation), M2 (premier administrateur, vi
   - troisième échec : statut `ABANDONNE`, entrée `COURRIEL_ECHEC` dans le journal d'audit, sans adresse ni contenu ;
   - deux tâches d'envoi simultanées n'envoient jamais deux fois le même courriel ;
   - courriels HTML et texte brut produits par Thymeleaf ; un prénom contenant `<script>` est échappé.
+
+- Push (`PushIntegrationTest`, `EnvoyeurExpoTest`) :
+  - inscription, jeton invalide (`JETON_PUSH_INVALIDE`), reprise du jeton par un autre compte ;
+  - une notification poussée une fois, avec titre et texte, seulement vers les appareils de son destinataire ;
+  - jeton désinscrit retiré ; retrait limité à son propre appareil ;
+  - envoi découpé par 100 ; panne d'Expo remontée.
 
 ## 8. Questions ouvertes
 

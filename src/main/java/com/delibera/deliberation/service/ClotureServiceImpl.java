@@ -13,6 +13,7 @@ import com.delibera.deliberation.domaine.Deliberation;
 import com.delibera.deliberation.domaine.MembreJury;
 import com.delibera.deliberation.domaine.Reclamation;
 import com.delibera.deliberation.domaine.RelevementNote;
+import com.delibera.deliberation.domaine.StatutDeliberation;
 import com.delibera.deliberation.repository.DecisionJuryRepository;
 import com.delibera.deliberation.repository.DeliberationRepository;
 import com.delibera.deliberation.repository.ReclamationRepository;
@@ -62,7 +63,8 @@ class ClotureServiceImpl implements ClotureService {
   record Dependances(DeliberationRepository deliberations, SituationService situations,
       InscriptionService inscriptions, DecisionJuryRepository decisions,
       RelevementNoteRepository relevements, ControleAccesService acces, ComptesJury comptes,
-      DesignationsJury designations, AuditService audit, ReclamationRepository reclamations) {}
+      DesignationsJury designations, AuditService audit, ReclamationRepository reclamations,
+      ControlesCloture controles) {}
 
   /** État de la délibération lu en une fois : inscrits, situations en vigueur, décisions. */
   private record Etat(List<InscriptionAnnuelle> inscrites, List<SituationAcademique> situations,
@@ -81,9 +83,10 @@ class ClotureServiceImpl implements ClotureService {
   ClotureServiceImpl(DeliberationRepository deliberations, SituationService situations,
       InscriptionService inscriptions, DecisionJuryRepository decisions,
       RelevementNoteRepository relevements, ControleAccesService acces, ComptesJury comptes,
-      DesignationsJury designations, AuditService audit, ReclamationRepository reclamations) {
+      DesignationsJury designations, AuditService audit, ReclamationRepository reclamations,
+      ControlesCloture controles) {
     this(new Dependances(deliberations, situations, inscriptions, decisions, relevements, acces,
-        comptes, designations, audit, reclamations), Clock.systemUTC());
+        comptes, designations, audit, reclamations, controles), Clock.systemUTC());
   }
 
   ClotureServiceImpl(Dependances dependances, Clock horloge) {
@@ -95,7 +98,90 @@ class ClotureServiceImpl implements ClotureService {
   public SyntheseDeliberation synthese(Long deliberationId) {
     Deliberation deliberation = charger(deliberationId);
     d.acces().verifier(DossierServiceImpl.DOSSIER_CONSULTER, cible(deliberation));
-    return synthese(deliberation, lire(deliberation));
+    return synthese(deliberation, lire(deliberation), anneePrecedente(deliberation));
+  }
+
+  @Override
+  public ControlesDeliberation controles(Long deliberationId) {
+    Deliberation deliberation = charger(deliberationId);
+    Cible cible = cible(deliberation);
+    if (!d.acces().estAutorise("PV_GENERER", cible)) {
+      d.acces().verifier(DossierServiceImpl.DOSSIER_CONSULTER, cible);
+    }
+    List<ControlesDeliberation.Controle> controles = new ArrayList<>();
+    ControlesDeliberation.Etape etape = switch (deliberation.getStatut()) {
+      case EN_PREPARATION, PRE_DELIBEREE -> {
+        controlesOuverture(deliberation, controles);
+        yield ControlesDeliberation.Etape.OUVERTURE_SEANCE;
+      }
+      case EN_SEANCE, ROUVERTE -> {
+        controlesCloture(deliberation, controles);
+        yield ControlesDeliberation.Etape.CLOTURE;
+      }
+      case CLOTUREE -> {
+        if (deliberation.estPubliee()) {
+          yield null;
+        }
+        boolean signe = d.controles().pvSigne(deliberation, donnees(deliberation));
+        controles.add(bloquant(ControlesCloture.PV_NON_SIGNE, signe ? 0 : 1,
+            "La dernière version du PV, générée après la clôture, doit être signée par le "
+                + "président du jury avant la publication."));
+        yield ControlesDeliberation.Etape.PUBLICATION;
+      }
+    };
+    controles.sort(Comparator.comparing(ControlesDeliberation.Controle::gravite));
+    boolean pret = controles.stream().noneMatch(c -> !c.satisfait()
+        && c.gravite() == ControlesDeliberation.Gravite.BLOQUANT);
+    return new ControlesDeliberation(deliberation.getId(), deliberation.getStatut(), etape, pret,
+        controles);
+  }
+
+  private void controlesOuverture(Deliberation deliberation,
+      List<ControlesDeliberation.Controle> controles) {
+    controles.add(bloquant("PRE_DELIBERATION_ABSENTE",
+        deliberation.getStatut() == StatutDeliberation.PRE_DELIBEREE ? 0 : 1,
+        "La pré-délibération doit être lancée."));
+    controles.add(bloquant("JURY_NON_CONSTITUE", deliberation.estJuryConstitue() ? 0 : 1,
+        "Le jury doit être constitué, avec son président."));
+    controles.add(bloquant(ControlesCloture.NOTES_SIGNALEES,
+        (int) d.controles().notesSignalees(deliberation),
+        "Notes de rattrapage signalées à confirmer ou à exclure : après l'ouverture de la "
+            + "séance, elles ne se traitent plus."));
+  }
+
+  private void controlesCloture(Deliberation deliberation,
+      List<ControlesDeliberation.Controle> controles) {
+    Etat etat = lire(deliberation);
+    SyntheseDeliberation synthese = synthese(deliberation, etat, null);
+    controles.add(bloquant(DOSSIERS_EN_ATTENTE, synthese.enAttente().size(),
+        "Dossiers à délibérer sans décision du jury."));
+    controles.add(bloquant("INSCRITS_SANS_SITUATION", synthese.sansSituation().size(),
+        "Inscrits sans situation : relancez la pré-délibération."));
+    controles.add(bloquant(ControlesCloture.JURY_INACTIF,
+        d.controles().juryInactif(deliberation).size(),
+        "Membres du jury au compte désactivé ou détaché de l'école : remplacez-les."));
+    long ecarts = etat.situations().stream()
+        .filter(s -> s.getProposition().getEtatPropose() != EtatDecision.A_DELIBERER)
+        .filter(s -> etat.retenu(s) != s.getProposition().getEtatPropose())
+        .count();
+    controles.add(avertissement("DECISIONS_ECARTEES", (int) ecarts,
+        "Décisions du jury différentes de la proposition calculée : vérifiez-les."));
+    controles.add(avertissement("RELEVEMENTS_NOMBREUX",
+        d.controles().relevementsNombreux(deliberation),
+        "Étudiants ayant plus de " + ControlesCloture.SEUIL_RELEVEMENTS
+            + " relèvements de notes."));
+  }
+
+  private static ControlesDeliberation.Controle bloquant(String code, int nombre,
+      String message) {
+    return new ControlesDeliberation.Controle(code, ControlesDeliberation.Gravite.BLOQUANT,
+        nombre == 0, nombre, message);
+  }
+
+  private static ControlesDeliberation.Controle avertissement(String code, int nombre,
+      String message) {
+    return new ControlesDeliberation.Controle(code,
+        ControlesDeliberation.Gravite.AVERTISSEMENT, nombre == 0, nombre, message);
   }
 
   @Override
@@ -105,12 +191,18 @@ class ClotureServiceImpl implements ClotureService {
     d.acces().verifier("DELIB_VALIDER", cible(deliberation));
     deliberation.exigerEnSeance();
     Etat etat = lire(deliberation);
-    SyntheseDeliberation synthese = synthese(deliberation, etat);
+    SyntheseDeliberation synthese = synthese(deliberation, etat, null);
     if (!synthese.validable()) {
       throw new RegleMetierException(DOSSIERS_EN_ATTENTE, "Validation impossible : "
           + synthese.enAttente().size() + " dossier(s) à délibérer sans décision du jury, "
           + synthese.sansSituation().size() + " inscrit(s) sans situation. "
           + "Consultez la synthèse.");
+    }
+    List<MembreJury> inactifs = d.controles().juryInactif(deliberation);
+    if (!inactifs.isEmpty()) {
+      throw new RegleMetierException(ControlesCloture.JURY_INACTIF, "Validation impossible : "
+          + inactifs.size() + " membre(s) du jury au compte désactivé ou détaché de l'école. "
+          + "Remplacez-les dans le jury.");
     }
     LocalDateTime maintenant = LocalDateTime.now(horloge);
     deliberation.cloturer(maintenant);
@@ -133,6 +225,12 @@ class ClotureServiceImpl implements ClotureService {
   public DonneesPV publier(Long deliberationId) {
     Deliberation deliberation = charger(deliberationId);
     d.acces().verifier("PV_GENERER", cible(deliberation));
+    if (deliberation.getStatut() == StatutDeliberation.CLOTUREE && !deliberation.estPubliee()
+        && !d.controles().pvSigne(deliberation, donnees(deliberation))) {
+      throw new RegleMetierException(ControlesCloture.PV_NON_SIGNE, "Publication impossible : "
+          + "la dernière version du PV, générée après la clôture, n'est pas signée par le "
+          + "président du jury.");
+    }
     deliberation.publier(d.designations().aujourdhui());
     d.audit().journaliser("RESULTATS_PUBLIES", "Deliberation", deliberation.getId(),
         deliberation.getId(), "Résultats publiés le " + deliberation.getDatePublication(),
@@ -222,7 +320,29 @@ class ClotureServiceImpl implements ClotureService {
             .collect(Collectors.toMap(x -> x.getProposition().getId(), Function.identity()));
   }
 
-  private SyntheseDeliberation synthese(Deliberation deliberation, Etat etat) {
+  /**
+   * Délibération clôturée la plus récente du même niveau, d'une année antérieure (décision 0047)
+   * : sa répartition par résultat retenu.
+   */
+  private SyntheseDeliberation.AnneePrecedente anneePrecedente(Deliberation deliberation) {
+    Long niveauId = deliberation.getNiveau().getId();
+    return d.deliberations().clotureesAvant(deliberation.getAnnee().getDateDebut()).stream()
+        .filter(x -> x.getNiveau().getId().equals(niveauId))
+        .max(Comparator.comparing((Deliberation x) -> x.getAnnee().getDateDebut())
+            .thenComparing(Deliberation::getId))
+        .map(x -> {
+          List<SituationAcademique> situations = d.situations().enVigueur(x.getId());
+          Etat etat = new Etat(List.of(), situations, decisions(situations));
+          Map<EtatDecision, Integer> parResultat = new EnumMap<>(EtatDecision.class);
+          situations.forEach(s -> parResultat.merge(etat.retenu(s), 1, Integer::sum));
+          return new SyntheseDeliberation.AnneePrecedente(x.getId(), x.getAnnee().getCode(),
+              situations.size(), parResultat);
+        })
+        .orElse(null);
+  }
+
+  private SyntheseDeliberation synthese(Deliberation deliberation, Etat etat,
+      SyntheseDeliberation.AnneePrecedente anneePrecedente) {
     Map<EtatDecision, Integer> parResultat = new EnumMap<>(EtatDecision.class);
     List<SyntheseDeliberation.Etudiant> enAttente = new ArrayList<>();
     Set<Long> avecSituation = new HashSet<>();
@@ -245,7 +365,8 @@ class ClotureServiceImpl implements ClotureService {
         && sansSituation.isEmpty();
     return new SyntheseDeliberation(deliberation.getId(), deliberation.getStatut(),
         etat.inscrites().size(), etat.situations().size(), parResultat,
-        etat.decisions().size(), relevements, enAttente, sansSituation, validable);
+        etat.decisions().size(), relevements, enAttente, sansSituation, validable,
+        anneePrecedente);
   }
 
   /**

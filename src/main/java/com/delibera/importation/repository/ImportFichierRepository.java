@@ -27,7 +27,8 @@ public interface ImportFichierRepository extends JpaRepository<ImportFichier, Lo
       + "i.anneeId as anneeId, i.statut as statut, i.dateImport as dateImport, "
       + "i.dateValidation as dateValidation, i.nbLignes as nbLignes, "
       + "i.nbImportees as nbImportees, i.nbExclues as nbExclues, "
-      + "i.nbAnomalies as nbAnomalies from ImportFichier i "
+      + "i.nbAnomalies as nbAnomalies, i.nbCorrections as nbCorrections "
+      + "from ImportFichier i "
       + "where i.typeDonnees in :types and (:type is null or i.typeDonnees = :type) "
       + "and (:anneeId is null or i.anneeId = :anneeId)",
       countQuery = "select count(i) from ImportFichier i where i.typeDonnees in :types "
@@ -41,7 +42,8 @@ public interface ImportFichierRepository extends JpaRepository<ImportFichier, Lo
       + "i.anneeId as anneeId, i.statut as statut, i.dateImport as dateImport, "
       + "i.dateValidation as dateValidation, i.nbLignes as nbLignes, "
       + "i.nbImportees as nbImportees, i.nbExclues as nbExclues, "
-      + "i.nbAnomalies as nbAnomalies from ImportFichier i where i.id = :id")
+      + "i.nbAnomalies as nbAnomalies, i.nbCorrections as nbCorrections "
+      + "from ImportFichier i where i.id = :id")
   Optional<ResumeImport> resume(@Param("id") Long id);
 
   /** Type d'un import, pour le contrôle de permission. */
@@ -82,5 +84,7 @@ public interface ImportFichierRepository extends JpaRepository<ImportFichier, Lo
     int getNbExclues();
 
     int getNbAnomalies();
+
+    int getNbCorrections();
   }
 }

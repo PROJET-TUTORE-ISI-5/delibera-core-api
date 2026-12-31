@@ -15,21 +15,31 @@ public interface ClotureService {
   SyntheseDeliberation synthese(Long deliberationId);
 
   /**
+   * « Prêt à clôturer ? » (décision 0046) : contrôles de la prochaine étape (ouverture de la
+   * séance, clôture ou publication). DOSSIER_CONSULTER ou PV_GENERER.
+   */
+  @PreAuthorize("isAuthenticated()")
+  ControlesDeliberation controles(Long deliberationId);
+
+  /**
    * Valide la délibération (DELIB_VALIDER, président du jury) : refusée s'il reste un dossier à
-   * délibérer sans décision ou un inscrit sans situation ; sinon CLOTUREE, acquis enregistrés
+   * délibérer sans décision, un inscrit sans situation ou un membre du jury au compte inactif
+   * (décision 0046) ; sinon CLOTUREE, acquis enregistrés
    * (origine DELIBERATION, un par étudiant et par EC).
    *
    * @throws com.delibera.commun.erreur.RegleMetierException {@code DOSSIERS_EN_ATTENTE},
-   *     {@code TRANSITION_INTERDITE}, {@code DELIBERATION_NON_MODIFIABLE}
+   *     {@code JURY_INACTIF}, {@code TRANSITION_INTERDITE}, {@code DELIBERATION_NON_MODIFIABLE}
    */
   @PreAuthorize("isAuthenticated()")
   RapportCloture valider(Long deliberationId);
 
   /**
    * Publie les résultats d'une délibération clôturée (PV_GENERER, décision 0019) : ouvre le
-   * délai de réclamation.
+   * délai de réclamation. Refusée tant que la dernière version du PV n'est pas signée et à jour
+   * (décision 0046).
    *
-   * @throws com.delibera.commun.erreur.RegleMetierException {@code TRANSITION_INTERDITE}
+   * @throws com.delibera.commun.erreur.RegleMetierException {@code PV_NON_SIGNE},
+   *     {@code TRANSITION_INTERDITE}
    */
   @PreAuthorize("isAuthenticated()")
   DonneesPV publier(Long deliberationId);

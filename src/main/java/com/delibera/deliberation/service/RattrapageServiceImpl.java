@@ -141,6 +141,16 @@ class RattrapageServiceImpl implements RattrapageService {
    * compensé), prévu au rattrapage par la maquette, et pas acquis une année antérieure. Toute
    * note de rattrapage active a aussi sa ligne.
    */
+  /**
+   * Notes de rattrapage signalées, ni confirmées ni exclues : elles bloquent l'ouverture de la
+   * séance, après laquelle on ne peut plus les traiter (décision 0046).
+   */
+  long signalees(Deliberation deliberation) {
+    return vue(deliberation, false).lignes().stream()
+        .filter(l -> l.etat() == RattrapageVue.Etat.SIGNALEE)
+        .count();
+  }
+
   private RattrapageVue vue(Deliberation deliberation, boolean modifiable) {
     Map<Long, InscriptionAnnuelle> inscrites = inscrites(deliberation);
     List<InscriptionPedagogique> pedagogiques = inscriptions.pedagogiques(inscrites.keySet());

@@ -281,6 +281,167 @@ class DeliberationIntegrationTest {
   }
 
   @Test
+  void lesNotesSignaleesBloquentLOuvertureDeLaSeance() throws Exception {
+    // Étant donné une délibération pré-délibérée, son jury, et une note signalée pour Alice
+    Long id = lireId(creer(gestionnaire).andReturn().getResponse().getContentAsString());
+    lancer(id, gestionnaire).andExpect(status().isOk());
+    SessionUtilisateur president = session(sansRole("president@dlb.test", "Paule"));
+    SessionUtilisateur membre = session(sansRole("membre@dlb.test", "Marc"));
+    SessionUtilisateur administrateur = session(avecRole("admin@dlb.test", "JURY_CONSTITUER"));
+    constituer(id, administrateur, idDe(president), idDe(membre)).andExpect(status().isOk());
+    JsonNode vue = lireJson(saisirRattrapage(id, gestionnaire,
+            noteRat(inscriptionPedagogique("ETU-0001", "EC-ALGO1"), "14"))
+        .andExpect(status().isOk()));
+    Long noteAlice = vue.get("lignes").get(0).get("noteId").asLong();
+    String controles = "/api/v1/deliberations/" + id + "/controles";
+
+    // Alors l'écran la signale, et la séance ne s'ouvre pas
+    mockMvc.perform(get(controles).with(jeton(consultant)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.etape").value("OUVERTURE_SEANCE"))
+        .andExpect(jsonPath("$.pret").value(false))
+        .andExpect(jsonPath("$.controles[?(@.code == 'NOTES_SIGNALEES')].nombre").value(1))
+        .andExpect(jsonPath("$.controles[?(@.code == 'JURY_NON_CONSTITUE')].satisfait")
+            .value(true));
+    mockMvc.perform(post("/api/v1/deliberations/" + id + "/seance").with(jeton(president)))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("NOTES_SIGNALEES"));
+
+    // Quand la note est exclue, la séance s'ouvre
+    mockMvc.perform(post("/api/v1/deliberations/" + id + "/rattrapage/notes/" + noteAlice
+            + "/exclusion").with(jeton(gestionnaire)))
+        .andExpect(status().isOk());
+    mockMvc.perform(get(controles).with(jeton(consultant)))
+        .andExpect(jsonPath("$.pret").value(true));
+    mockMvc.perform(post("/api/v1/deliberations/" + id + "/seance").with(jeton(president)))
+        .andExpect(status().isOk());
+  }
+
+  @Test
+  void laClotureEtLaPublicationSuiventLesControles() throws Exception {
+    // Étant donné une séance où le président ajourne Bruno
+    reglePour("GI");
+    Seance seance = seanceOuverte();
+    String controles = "/api/v1/deliberations/" + seance.id() + "/controles";
+    JsonNode bruno = situation(seance.id(), "ETU-0002");
+    statuer(bruno.get("propositionId").asLong(), seance.president(), "AJOURNE", "Insuffisant",
+            bruno.get("verrou").asInt())
+        .andExpect(status().isOk());
+
+    // Quand le compte du membre est désactivé : la clôture est bloquée
+    Utilisateur membre = utilisateurs.findById(idDe(seance.membre())).orElseThrow();
+    membre.desactiver();
+    utilisateurs.saveAndFlush(membre);
+    mockMvc.perform(get(controles).with(jeton(seance.president())))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.etape").value("CLOTURE"))
+        .andExpect(jsonPath("$.pret").value(false))
+        .andExpect(jsonPath("$.controles[0].gravite").value("BLOQUANT"))
+        .andExpect(jsonPath("$.controles[?(@.code == 'JURY_INACTIF')].nombre").value(1))
+        .andExpect(jsonPath("$.controles[?(@.code == 'DOSSIERS_EN_ATTENTE')].satisfait")
+            .value(true))
+        .andExpect(jsonPath("$.controles[?(@.code == 'RELEVEMENTS_NOMBREUX')].gravite")
+            .value("AVERTISSEMENT"));
+    valider(seance.id(), seance.president())
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("JURY_INACTIF"));
+
+    // Le membre remplacé, la clôture passe ; la publication attend le PV signé
+    SessionUtilisateur remplacant = session(sansRole("remplacant@dlb.test", "Rita"));
+    constituer(seance.id(), seance.administrateur(), idDe(seance.president()),
+            idDe(remplacant))
+        .andExpect(status().isOk());
+    valider(seance.id(), seance.president()).andExpect(status().isOk());
+    mockMvc.perform(get(controles).with(jeton(seance.president())))
+        .andExpect(jsonPath("$.etape").value("PUBLICATION"))
+        .andExpect(jsonPath("$.controles[0].code").value("PV_NON_SIGNE"))
+        .andExpect(jsonPath("$.controles[0].satisfait").value(false));
+    publier(seance.id(), seance.president())
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("PV_NON_SIGNE"));
+    pvSigne(seance);
+    mockMvc.perform(get(controles).with(jeton(seance.president())))
+        .andExpect(jsonPath("$.pret").value(true));
+    publier(seance.id(), seance.president()).andExpect(status().isOk());
+    mockMvc.perform(get(controles).with(jeton(seance.president())))
+        .andExpect(jsonPath("$.etape").doesNotExist())
+        .andExpect(jsonPath("$.controles", hasSize(0)));
+  }
+
+  @Test
+  void laSimulationReevalueLesPropositionsSansRienEnregistrer() throws Exception {
+    // Étant donné une séance ouverte : la règle figée et les propositions actuelles
+    Seance seance = seanceOuverte();
+    String simulation = "/api/v1/deliberations/" + seance.id() + "/simulation";
+    JsonNode actuelle = lireJson(mockMvc.perform(get(simulation).with(jeton(seance.membre())))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.regles[0].conditions[0].variable").value("CREDITS_ANNUELS"))
+        .andExpect(jsonPath("$.changements", hasSize(0))));
+    long condition = actuelle.get("regles").get(0).get("conditions").get(0).get("id").asLong();
+    String alice = situation(seance.id(), "ETU-0001").get("etatPropose").asText();
+
+    // Quand le jury simule un seuil inatteignable, sans marge
+    mockMvc.perform(post(simulation).with(jeton(seance.membre()))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"seuils\":[{\"conditionId\":" + condition + ",\"valeur\":1000}]}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.apres.ADMIS").doesNotExist())
+        .andExpect(jsonPath("$.changements[?(@.matricule == 'ETU-0001')].apres")
+            .value("AJOURNE"))
+        .andExpect(jsonPath("$.changements[?(@.matricule == 'ETU-0001')].avant").value(alice));
+
+    // Alors rien n'est enregistré ; un seuil incohérent ou étranger est refusé
+    assertThat(situation(seance.id(), "ETU-0001").get("etatPropose").asText()).isEqualTo(alice);
+    mockMvc.perform(post(simulation).with(jeton(seance.membre()))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"seuils\":[{\"conditionId\":" + condition
+                + ",\"valeur\":10,\"seuilLimite\":12}]}"))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("SEUIL_LIMITE_INVALIDE"));
+    mockMvc.perform(post(simulation).with(jeton(seance.membre()))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"seuils\":[{\"conditionId\":999999,\"valeur\":10}]}"))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("CONDITION_INCONNUE"));
+    SessionUtilisateur intrus = session(sansRole("intrus@dlb.test", "Ivan"));
+    mockMvc.perform(get(simulation).with(jeton(intrus))).andExpect(status().isForbidden());
+  }
+
+  @Test
+  void laSimulationAttendLaSeance() throws Exception {
+    Long id = lireId(creer(gestionnaire).andReturn().getResponse().getContentAsString());
+    lancer(id, gestionnaire).andExpect(status().isOk());
+    mockMvc.perform(get("/api/v1/deliberations/" + id + "/simulation").with(jeton(consultant)))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("TRANSITION_INTERDITE"));
+  }
+
+  @Test
+  void laSyntheseCompareALaDeliberationClotureeDeLAnneePrecedente() throws Exception {
+    Long id = lireId(creer(gestionnaire).andReturn().getResponse().getContentAsString());
+    lancer(id, gestionnaire).andExpect(status().isOk());
+    String synthese = "/api/v1/deliberations/" + id + "/synthese";
+    mockMvc.perform(get(synthese).with(jeton(consultant)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.anneePrecedente").doesNotExist());
+
+    // Étant donné la délibération ING1 de 2025-2026, clôturée, avec Alice admise
+    ContexteEcole.definir(ecole);
+    AnneeAcademique a2025 = persister(new AnneeAcademique("2025-2026",
+        LocalDate.of(2025, 10, 1), LocalDate.of(2026, 7, 31)));
+    Deliberation d2025 = clotureeAnterieure(a2025, ing1);
+    situationAnterieure(d2025, inscriptionAnterieure("ETU-0001", a2025, ing1));
+    em.flush();
+
+    mockMvc.perform(get(synthese).with(jeton(consultant)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.anneePrecedente.deliberationId").value(d2025.getId()))
+        .andExpect(jsonPath("$.anneePrecedente.anneeCode").value("2025-2026"))
+        .andExpect(jsonPath("$.anneePrecedente.situations").value(1))
+        .andExpect(jsonPath("$.anneePrecedente.parResultat.ADMIS").value(1));
+  }
+
+  @Test
   void leRattrapageNeChangePlusUneFoisLaSeanceOuverte() throws Exception {
     Seance seance = seanceOuverte();
     String rattrapage = "/api/v1/deliberations/" + seance.id() + "/rattrapage";
@@ -749,6 +910,7 @@ class DeliberationIntegrationTest {
         .andExpect(jsonPath("$.decisions[0].motif").value("Résultats insuffisants"))
         .andExpect(jsonPath("$.datePublication").doesNotExist());
 
+    pvSigne(seance);
     JsonNode publiee = lireJson(publier(seance.id(), scolarite)
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.datePublication").isNotEmpty()));
@@ -909,6 +1071,56 @@ class DeliberationIntegrationTest {
   // --- Réclamations et réouverture (lot 5) ---
 
   @Test
+  void laRechercheGlobaleSuitLaPermissionDeChaqueRubrique() throws Exception {
+    // Étant donné une délibération publiée et une réclamation de Bruno
+    Seance seance = clotureeEtPubliee();
+    SessionUtilisateur scolarite = session(avecRole("cherche-rec@dlb.test", "RECLAMATION_TRAITER"));
+    SessionUtilisateur administrateur = session(avecRole("cherche-admin@dlb.test",
+        "UTILISATEUR_GERER"));
+    JsonNode bruno = situation(seance.id(), "ETU-0002");
+    JsonNode dossierBruno = lireJson(mockMvc.perform(get("/api/v1/situations/"
+        + bruno.get("id").asLong()).with(jeton(gestionnaire))));
+    reclamer(seance.id(), scolarite, bruno.get("inscriptionAnnuelleId").asLong(),
+        ecDe(dossierBruno, "EC-PROG1")).andExpect(status().isCreated());
+
+    // Le consultant trouve l'étudiant, avec son dossier, et la délibération ; ni compte ni
+    // réclamation
+    mockMvc.perform(get("/api/v1/recherche").with(jeton(consultant)).param("q", "bruno"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.etudiants[0].matricule").value("ETU-0002"))
+        .andExpect(jsonPath("$.etudiants[0].deliberationId").value(seance.id()))
+        .andExpect(jsonPath("$.etudiants[0].situationId").value(bruno.get("id").asLong()))
+        .andExpect(jsonPath("$.etudiants[0].niveauCode").value("ING1"))
+        .andExpect(jsonPath("$.comptes").isEmpty())
+        .andExpect(jsonPath("$.reclamations").isEmpty());
+    mockMvc.perform(get("/api/v1/recherche").with(jeton(consultant)).param("q", "Ingénieur"))
+        .andExpect(jsonPath("$.deliberations[0].id").value(seance.id()))
+        .andExpect(jsonPath("$.deliberations[0].anneeCode").value("2026-2027"));
+
+    // La scolarité trouve la réclamation par son numéro ou le nom, sans voir les étudiants
+    mockMvc.perform(get("/api/v1/recherche").with(jeton(scolarite)).param("q", "rec-2026"))
+        .andExpect(jsonPath("$.reclamations[0].numero").value("REC-2026-2027-0001"))
+        .andExpect(jsonPath("$.reclamations[0].deliberationId").value(seance.id()))
+        .andExpect(jsonPath("$.etudiants").isEmpty())
+        .andExpect(jsonPath("$.deliberations").isEmpty());
+    mockMvc.perform(get("/api/v1/recherche").with(jeton(scolarite)).param("q", "Bruno Exe"))
+        .andExpect(jsonPath("$.reclamations[0].matricule").value("ETU-0002"));
+
+    // L'administrateur des comptes trouve les comptes
+    mockMvc.perform(get("/api/v1/recherche").with(jeton(administrateur)).param("q", "cherche-rec"))
+        .andExpect(jsonPath("$.comptes[0].email").value("cherche-rec@dlb.test"))
+        .andExpect(jsonPath("$.etudiants").isEmpty());
+
+    // Texte trop court : rien ; trop long : refusé
+    mockMvc.perform(get("/api/v1/recherche").with(jeton(consultant)).param("q", " b "))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.etudiants").isEmpty());
+    mockMvc.perform(get("/api/v1/recherche").with(jeton(consultant))
+            .param("q", "x".repeat(101)))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
   void uneReclamationFondeeRouvreLaDeliberationEtLaNouvelleClotureRealigneLesAcquis()
       throws Exception {
     Seance seance = clotureeEtPubliee();
@@ -1008,6 +1220,7 @@ class DeliberationIntegrationTest {
     reclamer(seance.id(), scolarite, ia, null)
         .andExpect(status().isUnprocessableEntity())
         .andExpect(jsonPath("$.code").value("RECLAMATION_INVALIDE"));
+    pvSigne(seance);
     publier(seance.id(), scolarite).andExpect(status().isOk());
     // Publication datée d'il y a longtemps : le délai est dépassé
     em.flush();
@@ -1126,11 +1339,13 @@ class DeliberationIntegrationTest {
 
   @Test
   void unPvSigneSeRegenereApresUneReouverture() throws Exception {
+    // La publication a demandé le PV signé, version 1 (décision 0046)
     Seance seance = clotureeEtPubliee();
     String pvs = "/api/v1/deliberations/" + seance.id() + "/proces-verbaux";
-    JsonNode v1 = lireJson(mockMvc.perform(post(pvs).with(jeton(seance.president())))
-        .andExpect(status().isCreated()));
-    signer(v1, seance.president()).andExpect(status().isOk());
+    JsonNode v1 = lireJson(mockMvc.perform(get(pvs).with(jeton(seance.president())))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].version").value(1))
+        .andExpect(jsonPath("$[0].dateSignature").isNotEmpty())).get(0);
 
     SessionUtilisateur scolarite = session(avecRole("rec@dlb.test", "RECLAMATION_TRAITER"));
     JsonNode alice = situation(seance.id(), "ETU-0001");
@@ -1345,6 +1560,108 @@ class DeliberationIntegrationTest {
   }
 
   /** Délibération clôturée (Bruno ajourné par le jury) puis publiée. */
+  @Test
+  void lePortailMontreLesResultatsPubliesEtRecoitLesReclamationsDeLEtudiant() throws Exception {
+    reglePour("GI");
+    Seance seance = seanceOuverte();
+    RequestPostProcessor alice = jetonEtudiant("ETU-0001");
+    // Avant la publication, rien n'est visible
+    mockMvc.perform(get("/api/v1/etudiant/parcours").with(alice))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(1))
+        .andExpect(jsonPath("$[0].annee").value("2026-2027"))
+        .andExpect(jsonPath("$[0].publication").value("NON_PUBLIE"))
+        .andExpect(jsonPath("$[0].resultat").doesNotExist());
+    Long situationAlice = situation(seance.id(), "ETU-0001").get("id").asLong();
+    mockMvc.perform(get("/api/v1/etudiant/situations/" + situationAlice + "/releve").with(alice))
+        .andExpect(status().isNotFound());
+
+    // Clôture et publication
+    JsonNode bruno = situation(seance.id(), "ETU-0002");
+    statuer(bruno.get("propositionId").asLong(), seance.membre(), "AJOURNE", "Insuffisant",
+            bruno.get("verrou").asInt())
+        .andExpect(status().isOk());
+    valider(seance.id(), seance.president()).andExpect(status().isOk());
+    pvSigne(seance);
+    publier(seance.id(), seance.president()).andExpect(status().isOk());
+
+    JsonNode parcours = lireJson(mockMvc.perform(get("/api/v1/etudiant/parcours").with(alice))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].publication").value("PUBLIE"))
+        .andExpect(jsonPath("$[0].resultat.etat").value("ADMIS"))
+        .andExpect(jsonPath("$[0].resultat.creditsAnnuels").value(7))
+        .andExpect(jsonPath("$[0].resultat.reclamationPossible").value(true))
+        .andExpect(jsonPath("$[0].resultat.ecs.length()").value(2)));
+    JsonNode resultat = parcours.get(0).get("resultat");
+    mockMvc.perform(get("/api/v1/etudiant/situations/" + resultat.get("situationId").asLong()
+            + "/releve").with(alice))
+        .andExpect(status().isOk())
+        .andExpect(header().string("Content-Type", MediaType.APPLICATION_PDF_VALUE));
+    mockMvc.perform(get("/api/v1/etudiant/dettes").with(alice))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(0));
+    // La situation d'un autre étudiant est introuvable
+    mockMvc.perform(get("/api/v1/etudiant/situations/" + bruno.get("id").asLong() + "/releve")
+            .with(alice))
+        .andExpect(status().isNotFound());
+    mockMvc.perform(post("/api/v1/etudiant/reclamations").with(alice)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"situationId\":" + bruno.get("id").asLong()
+                + ",\"objet\":\"Décision\",\"motif\":\"Erreur\"}"))
+        .andExpect(status().isNotFound());
+
+    // Réclamation déposée par l'étudiant : les gestionnaires du niveau sont prévenus
+    SessionUtilisateur traitement = session(avecRole("reclam@dlb.test", "RECLAMATION_TRAITER"));
+    long ec = resultat.get("ecs").get(1).get("resultatEcId").asLong();
+    mockMvc.perform(post("/api/v1/etudiant/reclamations").with(alice)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"situationId\":" + resultat.get("situationId").asLong()
+                + ",\"resultatEcId\":" + ec
+                + ",\"objet\":\"Note mal reportée\",\"motif\":\"Ma copie porte 14\"}"))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.numero").value("REC-2026-2027-0001"))
+        .andExpect(jsonPath("$.statut").value("RECUE"))
+        .andExpect(jsonPath("$.niveau").value("ING1"))
+        .andExpect(jsonPath("$.ec").value(resultat.get("ecs").get(1).get("code").asText()));
+    mockMvc.perform(get("/api/v1/etudiant/reclamations").with(alice))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(1))
+        .andExpect(jsonPath("$[0].objet").value("Note mal reportée"));
+    mockMvc.perform(get("/api/v1/deliberations/" + seance.id() + "/reclamations")
+            .with(jeton(traitement)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].deposeeParEtudiant").value(true))
+        .andExpect(jsonPath("$[0].enregistreePar").doesNotExist());
+    mockMvc.perform(get("/api/v1/notifications").with(jeton(traitement)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content[0].titre").value("Réclamation déposée par un étudiant"));
+    // Le jeton étudiant ne sert pas sur les routes du personnel
+    mockMvc.perform(get("/api/v1/deliberations/" + seance.id() + "/reclamations").with(alice))
+        .andExpect(status().isForbidden());
+  }
+
+  /** Compte et session étudiants enregistrés directement, et leur jeton (décision 0048). */
+  private RequestPostProcessor jetonEtudiant(String matricule) {
+    ContexteEcole.definir(ecole);
+    Long etudiantId = em.createQuery("select e.id from Etudiant e where e.matricule = :m",
+        Long.class).setParameter("m", matricule).getSingleResult();
+    com.delibera.portail.domaine.CompteEtudiant compte =
+        new com.delibera.portail.domaine.CompteEtudiant(etudiantId);
+    persister(compte);
+    em.flush();
+    com.delibera.portail.domaine.SessionEtudiant session =
+        new com.delibera.portail.domaine.SessionEtudiant(compte.getId(), ecole,
+            "%064d".formatted(compte.getId() + 900_000), LocalDateTime.now(ZoneOffset.UTC));
+    persister(session);
+    em.flush();
+    return jwt().jwt(j -> j
+        .subject(com.delibera.securite.service.SessionsEtudiants.PREFIXE_SUJET + compte.getId())
+        .claim(com.delibera.securite.service.SessionsEtudiants.CLAIM_TYPE,
+            com.delibera.securite.service.SessionsEtudiants.TYPE)
+        .claim(ContexteEcoleFilter.CLAIM_ECOLE, ecole)
+        .claim(EmetteurJetonAcces.CLAIM_SESSION, session.getId()));
+  }
+
   private Seance clotureeEtPubliee() throws Exception {
     reglePour("GI");
     Seance seance = seanceOuverte();
@@ -1355,6 +1672,7 @@ class DeliberationIntegrationTest {
     valider(seance.id(), seance.president())
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.acquisEnregistres").value(3));
+    pvSigne(seance);
     publier(seance.id(), seance.president()).andExpect(status().isOk());
     return seance;
   }
@@ -1430,6 +1748,14 @@ class DeliberationIntegrationTest {
   private ResultActions valider(Long id, SessionUtilisateur session) throws Exception {
     return mockMvc.perform(post("/api/v1/deliberations/" + id + "/validation")
         .with(jeton(session)));
+  }
+
+  /** Génère le PV de la délibération clôturée et le fait signer par le président (0046). */
+  private void pvSigne(Seance seance) throws Exception {
+    JsonNode pv = lireJson(mockMvc.perform(post("/api/v1/deliberations/" + seance.id()
+            + "/proces-verbaux").with(jeton(seance.president())))
+        .andExpect(status().isCreated()));
+    signer(pv, seance.president()).andExpect(status().isOk());
   }
 
   private ResultActions publier(Long id, SessionUtilisateur session) throws Exception {

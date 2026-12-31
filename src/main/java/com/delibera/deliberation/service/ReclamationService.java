@@ -2,6 +2,7 @@ package com.delibera.deliberation.service;
 
 import com.delibera.deliberation.domaine.StatutReclamation;
 import java.util.List;
+import java.util.function.Predicate;
 import org.springframework.security.access.prepost.PreAuthorize;
 
 /**
@@ -9,6 +10,17 @@ import org.springframework.security.access.prepost.PreAuthorize;
  * qualité de président du jury : la permission est vérifiée dans le service (décision 0019).
  */
 public interface ReclamationService {
+
+  /**
+   * Recherche globale (décision 0050) : réclamations retenues, dans les délibérations de l'école
+   * où l'utilisateur peut les lister (RECLAMATION_TRAITER, ou REOUVERTURE_AUTORISER), les
+   * délibérations les plus récentes d'abord. Au plus {@code max}.
+   */
+  @PreAuthorize("isAuthenticated()")
+  List<ReclamationRecherchee> rechercher(Predicate<ReclamationVue> retenue, int max);
+
+  /** Réclamation trouvée, avec l'année et le niveau de sa délibération. */
+  record ReclamationRecherchee(ReclamationVue reclamation, String anneeCode, String niveauCode) {}
 
   /** Réclamations d'une délibération (RECLAMATION_TRAITER, ou REOUVERTURE_AUTORISER). */
   @PreAuthorize("isAuthenticated()")
@@ -24,6 +36,23 @@ public interface ReclamationService {
   @PreAuthorize("isAuthenticated()")
   ReclamationVue enregistrer(Long deliberationId, Long inscriptionAnnuelleId, Long resultatEcId,
       String objet, String motif);
+
+  /**
+   * Réclamation déposée par l'étudiant sur le portail (décision 0048), pendant le délai qui suit
+   * la publication : même circuit qu'au guichet, sans auteur parmi le personnel. Le portail a
+   * vérifié que la situation est celle de l'étudiant connecté. Le président du jury et les
+   * gestionnaires du niveau (RECLAMATION_TRAITER) sont prévenus. Journal RECLAMATION_ENREGISTREE.
+   *
+   * @throws com.delibera.commun.erreur.RegleMetierException {@code RECLAMATION_INVALIDE},
+   *     {@code RECLAMATION_HORS_DELAI}
+   */
+  @PreAuthorize("hasAuthority('ETUDIANT')")
+  ReclamationVue deposerParEtudiant(Long deliberationId, Long inscriptionAnnuelleId,
+      Long resultatEcId, String objet, String motif);
+
+  /** Réclamations d'un étudiant, les plus récentes d'abord (portail, décision 0048). */
+  @PreAuthorize("hasAuthority('ETUDIANT')")
+  List<ReclamationVue> deLEtudiant(Long etudiantId);
 
   /**
    * Le gestionnaire demande la réouverture (RECLAMATION_TRAITER) : la réclamation passe

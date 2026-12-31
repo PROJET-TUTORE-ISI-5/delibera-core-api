@@ -33,6 +33,16 @@ public interface SituationAcademiqueRepository extends JpaRepository<SituationAc
       @Param("deliberationIds") Collection<Long> deliberationIds,
       @Param("etudiantIds") Collection<Long> etudiantIds);
 
+  /** Triplets (étudiant, délibération, situation) des situations en vigueur de ces étudiants. */
+  @Query("""
+      select s.inscriptionAnnuelle.etudiant.id, s.deliberationId, s.id from SituationAcademique s
+      where s.enVigueur = true
+        and s.deliberationId in :deliberationIds
+        and s.inscriptionAnnuelle.etudiant.id in :etudiantIds""")
+  List<Object[]> situationsDesEtudiants(
+      @Param("deliberationIds") Collection<Long> deliberationIds,
+      @Param("etudiantIds") Collection<Long> etudiantIds);
+
   @Query("select r.resultatUE.situation from ResultatEC r where r.id = :resultatEcId")
   Optional<SituationAcademique> duResultatEC(@Param("resultatEcId") Long resultatEcId);
 

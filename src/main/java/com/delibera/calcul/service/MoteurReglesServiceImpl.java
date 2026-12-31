@@ -5,6 +5,7 @@ import com.delibera.calcul.domaine.PropositionDecision;
 import com.delibera.calcul.domaine.SituationAcademique;
 import com.delibera.regles.domaine.ConditionRegle;
 import com.delibera.regles.domaine.ContexteEvaluation;
+import com.delibera.regles.domaine.OperateurLogique;
 import com.delibera.regles.domaine.ReglePassage;
 import com.delibera.regles.domaine.Reglages;
 import com.delibera.regles.domaine.ResultatEvaluation;
@@ -49,24 +50,53 @@ class MoteurReglesServiceImpl implements MoteurReglesService {
           (sansRat ? "conditions satisfaites" : "conditions satisfaites grâce au rattrapage")
               + " ; " + regle, r, res.echecs());
     }
+    return new PropositionDecision(etatEchec(res, ctx), explication(res.echecs(), ctx, regle),
+        r, res.echecs());
+  }
+
+  @Override
+  public EtatDecision simuler(SituationAcademique s, OperateurLogique combinaison,
+      List<ConditionRegle> conditions) {
+    if (s.estIncomplete()) {
+      return EtatDecision.A_DELIBERER;
+    }
+    ContexteEvaluation ctx = s.versContexte();
+    ResultatEvaluation res = evaluer(combinaison, conditions, ctx);
+    if (!res.satisfaite()) {
+      return etatEchec(res, ctx);
+    }
+    return s.versContexteSessionNormale()
+        .map(sn -> evaluer(combinaison, conditions, sn).satisfaite() ? EtatDecision.ADMIS
+            : EtatDecision.ADMIS_APRES_RATTRAPAGE)
+        .orElse(s.getProposition() != null
+            && s.getProposition().getEtatPropose() == EtatDecision.ADMIS_APRES_RATTRAPAGE
+            ? EtatDecision.ADMIS_APRES_RATTRAPAGE : EtatDecision.ADMIS);
+  }
+
+  private static ResultatEvaluation evaluer(OperateurLogique combinaison,
+      List<ConditionRegle> conditions, ContexteEvaluation ctx) {
+    List<ConditionRegle> echecs = conditions.stream().filter(c -> !c.estSatisfaite(ctx))
+        .toList();
+    return new ResultatEvaluation(
+        combinaison.combiner(conditions.size(), conditions.size() - echecs.size()), echecs);
+  }
+
+  /** État d'une règle non satisfaite (A5) : bloqué, ajourné, ou à délibérer dans la marge. */
+  private static EtatDecision etatEchec(ResultatEvaluation res, ContexteEvaluation ctx) {
     Optional<ConditionRegle> bloquante = res.echecsNonDerogeables().stream().findFirst();
     if (bloquante.isPresent()) {
-      EtatDecision etat = bloquante.get().getVariable() == VariableRegle.DETTE_NIVEAU
+      return bloquante.get().getVariable() == VariableRegle.DETTE_NIVEAU
           ? EtatDecision.BLOQUE_POUR_DETTE : EtatDecision.AJOURNE;
-      return new PropositionDecision(etat, explication(res.echecs(), ctx, regle), r,
-          res.echecs());
     }
     for (ConditionRegle c : res.echecs()) {
       if (CREDITS.contains(c.getVariable())
           && (c.getSeuilLimite() == null || !c.atteintSeuilLimite(ctx))) {
         // Sans seuil limite, ou en dessous : pas de marge pour le jury (T02)
-        return new PropositionDecision(EtatDecision.AJOURNE, explication(res.echecs(), ctx,
-            regle), r, res.echecs());
+        return EtatDecision.AJOURNE;
       }
     }
     // Entre le seuil limite et le seuil (T03, T06)
-    return new PropositionDecision(EtatDecision.A_DELIBERER, explication(res.echecs(), ctx,
-        regle), r, res.echecs());
+    return EtatDecision.A_DELIBERER;
   }
 
   /** Par exemple : « crédits annuels 42 < 45 ; seuil limite 42 ; règle ING-N1 version 1 ». */
