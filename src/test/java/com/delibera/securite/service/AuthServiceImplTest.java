@@ -22,6 +22,7 @@ import com.delibera.ecole.service.InfosEcole;
 import com.delibera.notification.domaine.TypeCourriel;
 import com.delibera.notification.service.DemandeCourriel;
 import com.delibera.notification.service.NotificationService;
+import com.delibera.securite.config.SecuriteProprietes;
 import com.delibera.securite.domaine.CanalSession;
 import com.delibera.securite.domaine.EtapeConnexion;
 import com.delibera.securite.domaine.JetonUtilisateur;
@@ -32,7 +33,6 @@ import com.delibera.securite.repository.JetonUtilisateurRepository;
 import com.delibera.securite.repository.SessionUtilisateurRepository;
 import com.delibera.securite.repository.UtilisateurRepository;
 import java.time.Clock;
-import org.mockito.ArgumentCaptor;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -42,10 +42,15 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 class AuthServiceImplTest {
 
@@ -65,6 +70,7 @@ class AuthServiceImplTest {
   private NotificationService notifications;
   private EmissionLienActivation liensActivation;
   private AuthServiceImpl service;
+  private EmetteurJetonAcces emetteur;
   private Utilisateur paul;
   private boolean doubleAuthentification;
 
@@ -75,7 +81,7 @@ class AuthServiceImplTest {
     audit = mock(AuditService.class);
     notifications = mock(NotificationService.class);
     liensActivation = mock(EmissionLienActivation.class);
-    EmetteurJetonAcces emetteur = mock(EmetteurJetonAcces.class);
+    emetteur = mock(EmetteurJetonAcces.class);
     when(emetteur.emettre(any(), any(), any()))
         .thenReturn(new EmetteurJetonAcces.JetonAcces("jwt", 900));
     when(ecoles.estActive(ECOLE)).thenReturn(true);
@@ -90,6 +96,98 @@ class AuthServiceImplTest {
     service = new AuthServiceImpl(utilisateurs, jetonsEnMemoire(), sessionsEnMemoire(), ecoles,
         encodeur, new PolitiqueMotDePasse(ProprietesDeTest.SECURITE, encodeur), chiffrement,
         emetteur, audit, notifications, liensActivation, ProprietesDeTest.SECURITE, horloge);
+  }
+
+  // --- Console de la plateforme (décision 0054) ---
+
+  @AfterEach
+  void oublierRequete() {
+    RequestContextHolder.resetRequestAttributes();
+  }
+
+  private void avecConsole() {
+    SecuriteProprietes proprietes = ProprietesDeTest.avecConsole("https://admin.delibera.space/");
+    service = new AuthServiceImpl(utilisateurs, jetonsEnMemoire(), sessionsEnMemoire(), ecoles,
+        encodeur, new PolitiqueMotDePasse(proprietes, encodeur), chiffrement, emetteur, audit,
+        notifications, liensActivation, proprietes, horloge);
+  }
+
+  private static void depuis(String origine) {
+    MockHttpServletRequest requete = new MockHttpServletRequest();
+    if (origine != null) {
+      requete.addHeader("Origin", origine);
+    }
+    RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(requete));
+  }
+
+  private Utilisateur adminPlateforme() {
+    Utilisateur admin = new Utilisateur("admin@delibera.cm", "Ada", "Admin", null);
+    ReflectionTestUtils.setField(admin, "id", 2L);
+    admin.changerMotDePasse(encodeur.encode(MOT_DE_PASSE), maintenant());
+    when(utilisateurs.findByEmail("admin@delibera.cm")).thenReturn(Optional.of(admin));
+    return admin;
+  }
+
+  @Test
+  void unCompteDeLaPlateformeNeSeConnecteSurLeWebQueDepuisLaConsole() {
+    avecConsole();
+    adminPlateforme();
+
+    for (String ailleurs : new String[] {null, "https://delibera.space", "https://sji.delibera.space"}) {
+      depuis(ailleurs);
+      assertCode(() -> service.connecter("admin@delibera.cm", MOT_DE_PASSE, null),
+          "CONSOLE_REQUISE");
+    }
+    depuis("https://ADMIN.delibera.space");
+    ResultatConnexion code = service.connecter("admin@delibera.cm", MOT_DE_PASSE, null);
+    assertThat(service.verifierCode(code.jetonEtape(), dernierCodeEmail()).estOuverte()).isTrue();
+  }
+
+  @Test
+  void laConsoleNAccepteQueLesComptesDeLaPlateforme() {
+    avecConsole();
+    depuis("https://admin.delibera.space");
+    assertCode(() -> service.connecter("paul@sji.cm", MOT_DE_PASSE, null), "CONSOLE_RESERVEE");
+
+    depuis("https://sji.delibera.space");
+    assertThat(service.connecter("paul@sji.cm", MOT_DE_PASSE, null).etape())
+        .isEqualTo(EtapeConnexion.CODE_EMAIL);
+  }
+
+  @Test
+  void leRefusVientApresLeMotDePasseEtLeMobileNEstPasConcerne() {
+    avecConsole();
+    adminPlateforme();
+    depuis(null);
+    assertCode(() -> service.connecter("admin@delibera.cm", "mauvais", null),
+        "IDENTIFIANTS_INVALIDES");
+
+    ResultatConnexion code = service.connecter("admin@delibera.cm", MOT_DE_PASSE, null,
+        CanalSession.MOBILE);
+    assertThat(service.verifierCode(code.jetonEtape(), dernierCodeEmail(), CanalSession.MOBILE)
+        .estOuverte()).isTrue();
+  }
+
+  @Test
+  void uneSessionDeLaPlateformeNeSeRenouvelleQueDepuisLaConsole() {
+    avecConsole();
+    adminPlateforme();
+    depuis("https://admin.delibera.space");
+    ResultatConnexion code = service.connecter("admin@delibera.cm", MOT_DE_PASSE, null);
+    JetonsSession premiers = service.verifierCode(code.jetonEtape(), dernierCodeEmail()).session();
+
+    depuis("https://delibera.space");
+    assertCode(() -> service.renouveler(premiers.jetonRenouvellement()), "CONSOLE_REQUISE");
+    depuis("https://admin.delibera.space");
+    assertThat(service.renouveler(premiers.jetonRenouvellement()).jetonAcces()).isEqualTo("jwt");
+  }
+
+  @Test
+  void sansConsoleConfigureeRienNeChange() {
+    adminPlateforme();
+    depuis("https://sji.delibera.space");
+    assertThat(service.connecter("admin@delibera.cm", MOT_DE_PASSE, null).etape())
+        .isEqualTo(EtapeConnexion.CODE_EMAIL);
   }
 
   // --- Connexion simple ---

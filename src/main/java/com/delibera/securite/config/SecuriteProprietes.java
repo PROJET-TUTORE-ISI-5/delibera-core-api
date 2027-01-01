@@ -31,6 +31,9 @@ import org.springframework.validation.annotation.Validated;
  * @param urlClientEcole modèle de l'adresse d'une école, avec {@code {code}} remplacé par son code
  *     en minuscules (par exemple {@code https://{code}.delibera.space}, décision 0053) ; vide :
  *     tous les liens vont vers {@code urlClient}
+ * @param urlConsole adresse de la console de la plateforme (par exemple
+ *     {@code https://admin.delibera.space}, décision 0054) : les comptes de la plateforme n'ouvrent
+ *     de session web que depuis elle, et elle n'en ouvre que pour eux ; vide : pas de restriction
  * @param prefixeApplication chemin des pages du client web derrière son adresse ({@code /app}
  *     tant que le client est servi sous ce chemin, vide quand il l'est à la racine)
  * @param fuseauHorairePlateforme fuseau des dates envoyées à un compte sans école
@@ -50,6 +53,7 @@ public record SecuriteProprietes(
     @DefaultValue List<String> originesAutorisees,
     @NotBlank @DefaultValue("http://localhost:5173") String urlClient,
     @NotNull @DefaultValue("") String urlClientEcole,
+    @NotNull @DefaultValue("") String urlConsole,
     @NotNull @DefaultValue("/app") String prefixeApplication,
     @NotBlank @DefaultValue("Africa/Douala") String fuseauHorairePlateforme,
     @Valid @NotNull @DefaultValue MotDePasse motDePasse) {

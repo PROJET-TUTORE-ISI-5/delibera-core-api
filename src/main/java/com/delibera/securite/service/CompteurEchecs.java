@@ -76,7 +76,8 @@ final class CompteurEchecs {
     });
     variables.put("verrouilleLe", FormatDates.dateHeure(maintenant, zone));
     variables.put("heureFin", FormatDates.heure(utilisateur.getVerrouilleJusqua(), zone));
-    variables.put("lienMotDePasseOublie", LiensClient.vers(proprietes, "/mot-de-passe-oublie"));
+    variables.put("lienMotDePasseOublie", LiensClient.pour(proprietes,
+        utilisateur.estAdministrateurPlateforme(), Optional.empty(), "/mot-de-passe-oublie"));
     ContexteEcole.executerPour(utilisateur.getEcoleId(), () -> {
       notifications.envoyer(new DemandeCourriel(utilisateur.getEmail(),
           TypeCourriel.COMPTE_VERROUILLE, variables));
