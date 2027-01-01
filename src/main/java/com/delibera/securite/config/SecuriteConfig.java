@@ -45,6 +45,7 @@ public class SecuriteConfig {
 
   private static final String[] ROUTES_PUBLIQUES = {
     "/api/v1/auth/**",
+    "/api/v1/vitrine/**",
     "/v3/api-docs/**",
     "/swagger-ui/**",
     "/swagger-ui.html",
@@ -101,7 +102,8 @@ public class SecuriteConfig {
   @Bean
   CorsConfigurationSource corsConfigurationSource(SecuriteProprietes proprietes) {
     CorsConfiguration configuration = new CorsConfiguration();
-    configuration.setAllowedOrigins(proprietes.originesAutorisees());
+    // Origines exactes ou motifs (https://*.delibera.space : adresses des écoles, décision 0053)
+    configuration.setAllowedOriginPatterns(proprietes.originesAutorisees());
     configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
     configuration.setAllowedHeaders(List.of("Authorization", "Content-Type"));
     configuration.setExposedHeaders(List.of("Location", "Content-Disposition"));

@@ -80,6 +80,11 @@ delibera:
     origines-autorisees: ${DELIBERA_CORS_ORIGINES:}
     # Adresse du client web, pour les liens des courriels (mot de passe oublié, activation).
     url-client: ${DELIBERA_URL_CLIENT:http://localhost:5173}
+    # Adresse d'une école (décision 0053), {code} en minuscules, ex. https://{code}.delibera.space ;
+    # vide : les liens vont tous vers url-client.
+    url-client-ecole: ${DELIBERA_URL_CLIENT_ECOLE:}
+    # Chemin des pages du client web : /app tant qu'il est servi sous /app, vide à la racine.
+    prefixe-application: ${DELIBERA_PREFIXE_APPLICATION:/app}
     fuseau-horaire-plateforme: Africa/Douala
     mot-de-passe:
       longueur-min: 10

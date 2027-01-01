@@ -91,7 +91,7 @@ class MonCompteServiceImplTest {
     assertThat(compte.creeLe()).isEqualTo(Instant.parse("2026-08-01T08:00:00Z"));
     assertThat(compte.motDePasseModifieLe()).isEqualTo(Instant.parse("2026-08-02T09:15:00Z"));
     assertThat(compte.ecole()).isEqualTo(new CompteCourant.Ecole(ECOLE, "Saint Jean Ingénieur",
-        "SJI"));
+        "SJI", null, null));
     assertThat(compte.administrateurPlateforme()).isFalse();
     // Le rôle qui commence le 1er septembre compte : c'est déjà ce jour à Douala.
     assertThat(compte.roles()).extracting(CompteCourant.Affectation::code)

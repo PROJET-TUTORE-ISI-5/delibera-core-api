@@ -193,7 +193,8 @@ class LogoEcoleController {
    * Logo avec son type. Un SVG est servi avec une politique de sécurité qui interdit tout script
    * et toute ressource externe, même s'il était ouvert seul dans le navigateur.
    */
-  private static ResponseEntity<byte[]> servir(Logo logo) {
+  /** Logo servi avec son type, sans cache partagé ni exécution possible (SVG). */
+  static ResponseEntity<byte[]> servir(Logo logo) {
     boolean svg = Logo.SVG.equals(logo.type());
     return ResponseEntity.ok()
         .contentType(MediaType.parseMediaType(logo.type()))

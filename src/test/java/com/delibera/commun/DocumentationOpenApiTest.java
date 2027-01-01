@@ -36,7 +36,8 @@ class DocumentationOpenApiTest {
   private static final Set<String> VERBES = Set.of("get", "post", "put", "patch", "delete");
 
   /** Routes accessibles sans jeton (voir {@code SecuriteConfig}). */
-  private static final String PREFIXE_PUBLIC = "/api/v1/auth/";
+  private static final List<String> PREFIXES_PUBLICS =
+      List.of("/api/v1/auth/", "/api/v1/vitrine/");
 
   @Autowired
   private MockMvc mockMvc;
@@ -85,7 +86,7 @@ class DocumentationOpenApiTest {
     if (reponses.keySet().stream().noneMatch(code -> code.startsWith("2"))) {
       manques.add(route + " : réponse de réussite non documentée (@ApiResponse 2xx)");
     }
-    if (!chemin.startsWith(PREFIXE_PUBLIC)) {
+    if (PREFIXES_PUBLICS.stream().noneMatch(chemin::startsWith)) {
       for (String code : List.of("401", "403")) {
         if (!reponses.containsKey(code)) {
           manques.add(route + " : réponse " + code + " non documentée (@ApiResponse)");

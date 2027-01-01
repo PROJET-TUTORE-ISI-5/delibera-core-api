@@ -50,6 +50,25 @@ class EcoleServiceImpl implements EcoleService {
   }
 
   @Override
+  public Optional<VitrineEcole> vitrine(String code) {
+    return ecoleVisible(code).map(e -> new VitrineEcole(e.getCode(), e.getNom(), e.getSigle(),
+        logos.existe(e.getId())));
+  }
+
+  @Override
+  public Optional<Logo> logoVitrine(String code) {
+    return ecoleVisible(code).flatMap(e -> logos.lire(e.getId()));
+  }
+
+  /** École active portant ce code ; une école suspendue n'a pas de vitrine. */
+  private Optional<Ecole> ecoleVisible(String code) {
+    if (code == null || code.isBlank()) {
+      return Optional.empty();
+    }
+    return ecoles.findByCodeIgnoreCase(code.strip()).filter(Ecole::estActive);
+  }
+
+  @Override
   public Optional<Long> idParCode(String code) {
     if (code == null || code.isBlank()) {
       return Optional.empty();

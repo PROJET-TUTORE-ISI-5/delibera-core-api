@@ -70,7 +70,8 @@ public class EmissionLienActivation {
     Map<String, Object> variables = new HashMap<>();
     variables.put("nomComplet", utilisateur.getPrenom() + " " + utilisateur.getNom());
     variables.put("email", utilisateur.getEmail());
-    variables.put("lien", LiensClient.vers(proprietes, "/activation?jeton=" + jeton));
+    variables.put("lien", LiensClient.versEcole(proprietes,
+        ecoles.code(utilisateur.getEcoleId()), "/activation?jeton=" + jeton));
     variables.put("dateLimite", FormatDates.dateHeure(expireLe, zone));
     variables.put("doubleAuthentification",
         ecole.map(InfosEcole::doubleAuthentification).orElse(false));
