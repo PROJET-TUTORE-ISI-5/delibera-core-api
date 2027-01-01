@@ -33,7 +33,7 @@ public interface EcoleCouranteService {
    * Dépose ou remplace le logo (décision 0034) ; journalisé ({@code ECOLE_MODIFIEE}).
    *
    * @throws com.delibera.commun.erreur.RegleMetierException {@code LOGO_FORMAT_INVALIDE},
-   *     {@code LOGO_TROP_VOLUMINEUX}, {@code LOGO_NON_CARRE} : le logo actuel reste en place
+   *     {@code LOGO_TROP_VOLUMINEUX} : le logo actuel reste en place
    */
   @PreAuthorize("hasAuthority('PARAM_GERER')")
   EcoleCourante changerLogo(byte[] contenu, String nomFichier);

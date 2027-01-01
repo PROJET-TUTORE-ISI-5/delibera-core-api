@@ -19,6 +19,7 @@ import com.delibera.documents.domaine.ProcesVerbal;
 import com.delibera.documents.repository.ProcesVerbalRepository;
 import com.delibera.ecole.service.EcoleService;
 import com.delibera.ecole.service.Logo;
+import com.delibera.ecole.service.TailleLogo;
 import com.delibera.ecole.service.InfosEcole;
 import com.delibera.notification.domaine.TypeNotification;
 import com.delibera.notification.service.ClocheService;
@@ -120,7 +121,7 @@ class DocumentServiceImpl implements DocumentService {
     Map<String, Object> variables = new HashMap<>();
     variables.put("d", donnees);
     variables.put("ecole", ecole.orElse(null));
-    variables.put("logoEcole", logo(ecole));
+    mettreLogo(variables, ecole);
     variables.put("numero", numero);
     variables.put("version", version);
     variables.put("projet", projet);
@@ -249,7 +250,7 @@ class DocumentServiceImpl implements DocumentService {
       Map<String, Object> variables = new HashMap<>();
       variables.put("d", donnees);
       variables.put("ecole", ecole.orElse(null));
-      variables.put("logoEcole", logo(ecole));
+      mettreLogo(variables, ecole);
       variables.put("listes", listes);
       variables.put("arretee", arretee);
       variables.put("dateGeneration", LocalDateTime.now(horloge));
@@ -286,7 +287,7 @@ class DocumentServiceImpl implements DocumentService {
     Map<String, Object> variables = new HashMap<>();
     variables.put("r", donnees);
     variables.put("ecole", ecole.orElse(null));
-    variables.put("logoEcole", logo(ecole));
+    mettreLogo(variables, ecole);
     variables.put("pv", pv.map(p -> "PV n° " + p.getNumero() + ", version " + p.getVersion()
         + ", signé le " + formats.jour(p.getDateSignature())).orElse("PV non signé"));
     variables.put("provisoire", donnees.statut() != StatutDeliberation.CLOTUREE);
@@ -460,7 +461,21 @@ class DocumentServiceImpl implements DocumentService {
    * Logo de l'école en adresse {@code data:}, incorporé au PDF (décision 0034) : un document
    * généré garde le logo du moment ; nul sans logo (le sigle le remplace).
    */
-  private String logo(Optional<InfosEcole> ecole) {
-    return ecole.flatMap(e -> d.ecoles().logo(e.id())).map(Logo::adresseData).orElse(null);
+  /** Cadre du logo en tête des documents : 14 mm de haut, 40 mm de large au plus (décision 0052). */
+  private static final double LOGO_HAUTEUR_MM = 14;
+  private static final double LOGO_LARGEUR_MAX_MM = 40;
+
+  /**
+   * Logo de l'école en tête du document ({@code logoEcole}, adresse {@code data:}) et sa taille
+   * ({@code logoStyle}) : proportions gardées, quelle que soit sa forme (décision 0052).
+   */
+  private void mettreLogo(Map<String, Object> variables, Optional<InfosEcole> ecole) {
+    Optional<Logo> logo = ecole.flatMap(e -> d.ecoles().logo(e.id()));
+    variables.put("logoEcole", logo.map(Logo::adresseData).orElse(null));
+    variables.put("logoStyle", logo.map(l -> {
+      TailleLogo t = l.taille().dans(LOGO_LARGEUR_MAX_MM, LOGO_HAUTEUR_MM);
+      return String.format(java.util.Locale.ROOT, "width: %.2fmm; height: %.2fmm;",
+          t.largeur(), t.hauteur());
+    }).orElse(null));
   }
 }

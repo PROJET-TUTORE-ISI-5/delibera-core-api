@@ -142,8 +142,23 @@ class LogoEcoleIntegrationTest {
         .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
     assertThat(servi).contains("<rect").doesNotContain("script").doesNotContain("onload");
     // Les e-mails reçoivent un PNG
-    assertThat(ecoleService.logoPng(sjm, 72)).hasValueSatisfying(octets ->
+    assertThat(ecoleService.logoPng(sjm, 216, 72)).hasValueSatisfying(octets ->
         assertThat(octets).startsWith((byte) 0x89, (byte) 'P', (byte) 'N', (byte) 'G'));
+  }
+
+  @Test
+  void unLogoNonCarreEstAccepteEtReduitA512Px() throws Exception {
+    mockMvc.perform(depot("/api/v1/ecoles/courante/logo", "bandeau.png", png(2048, 512))
+        .with(jeton(adminSjm))).andExpect(status().isOk());
+
+    byte[] servi = mockMvc.perform(get("/api/v1/ecoles/courante/logo").with(jeton(adminSjm)))
+        .andExpect(status().isOk())
+        .andExpect(header().string("Content-Type", "image/png"))
+        .andReturn().getResponse().getContentAsByteArray();
+    java.awt.image.BufferedImage image =
+        javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(servi));
+    assertThat(image.getWidth()).isEqualTo(512);
+    assertThat(image.getHeight()).isEqualTo(128);
   }
 
   @Test
@@ -152,10 +167,6 @@ class LogoEcoleIntegrationTest {
     mockMvc.perform(depot("/api/v1/ecoles/courante/logo", "logo.png", png)
         .with(jeton(adminSjm))).andExpect(status().isOk());
 
-    mockMvc.perform(depot("/api/v1/ecoles/courante/logo", "large.png", png(64, 32))
-            .with(jeton(adminSjm)))
-        .andExpect(status().isUnprocessableContent())
-        .andExpect(jsonPath("$.code").value("LOGO_NON_CARRE"));
     mockMvc.perform(depot("/api/v1/ecoles/courante/logo", "logo.jpg",
             "pas une image".getBytes(StandardCharsets.UTF_8)).with(jeton(adminSjm)))
         .andExpect(status().isUnprocessableContent())

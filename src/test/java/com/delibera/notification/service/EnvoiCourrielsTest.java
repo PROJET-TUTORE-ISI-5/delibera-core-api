@@ -101,8 +101,14 @@ class EnvoiCourrielsTest {
 
   @Test
   void leLogoDeLEcoleEstJointEnImageEtRemplaceLeSigle() throws Exception {
-    byte[] png = {(byte) 0x89, 'P', 'N', 'G'};
-    when(ecoles.logoPng(7L, 72)).thenReturn(java.util.Optional.of(png));
+    // Logo large (PNG 216 × 54) : affiché à 108 × 27 px, proportions gardées
+    byte[] png;
+    try (java.io.ByteArrayOutputStream sortie = new java.io.ByteArrayOutputStream()) {
+      javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(216, 54,
+          java.awt.image.BufferedImage.TYPE_INT_ARGB), "png", sortie);
+      png = sortie.toByteArray();
+    }
+    when(ecoles.logoPng(7L, 216, 72)).thenReturn(java.util.Optional.of(png));
 
     envoi.traiter(courriel(7L));
 
@@ -113,12 +119,24 @@ class EnvoiCourrielsTest {
     java.io.ByteArrayOutputStream brut = new java.io.ByteArrayOutputStream();
     message.writeTo(brut);
     String contenu = brut.toString(java.nio.charset.StandardCharsets.UTF_8);
-    assertThat(contenu).contains("Content-ID: <logo-ecole>").contains("cid:logo-ecole");
+    assertThat(contenu).contains("Content-ID: <logo-ecole>").contains("cid:logo-ecole")
+        .contains("width=3D\"108\"").contains("height=3D\"27\"");
   }
 
   @Test
   void unLogoIllisibleNEmpechePasLEnvoi() {
-    when(ecoles.logoPng(7L, 72)).thenThrow(new IllegalStateException("illisible"));
+    when(ecoles.logoPng(7L, 216, 72)).thenThrow(new IllegalStateException("illisible"));
+    Courriel courriel = courriel(7L);
+
+    envoi.traiter(courriel);
+
+    assertThat(courriel.getStatut()).isEqualTo(StatutCourriel.ENVOYE);
+  }
+
+  @Test
+  void unLogoDontLaTailleNeSeLitPasNEmpechePasLEnvoi() {
+    when(ecoles.logoPng(7L, 216, 72))
+        .thenReturn(java.util.Optional.of(new byte[] {(byte) 0x89, 'P', 'N', 'G'}));
     Courriel courriel = courriel(7L);
 
     envoi.traiter(courriel);
