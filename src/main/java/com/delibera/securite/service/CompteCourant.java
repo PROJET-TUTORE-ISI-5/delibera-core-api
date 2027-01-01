@@ -22,8 +22,14 @@ public record CompteCourant(Long id, String prenom, String nom, String email, In
     List<String> permissions, List<DesignationJury> jurys, Instant motDePasseModifieLe,
     DoubleAuthentification doubleAuthentification, List<Ecole> autresEcoles) {
 
-  /** École du compte. */
-  public record Ecole(Long id, String nom, String sigle) {}
+  /**
+   * École du compte.
+   *
+   * @param code code de l'école, qui donne son adresse (décision 0053)
+   * @param adresse adresse de son espace web ({@code https://<code>.delibera.space}) ; nulle sans
+   *     modèle d'adresse configuré ou pour un ancien code qui ne peut pas servir d'adresse
+   */
+  public record Ecole(Long id, String nom, String sigle, String code, String adresse) {}
 
   /** Rôle affecté sur un périmètre, avec ses dates de validité (fin nulle : sans limite). */
   public record Affectation(String code, String libelle, Perimetre perimetre,

@@ -1,6 +1,7 @@
 package com.delibera.securite.service;
 
 import com.delibera.commun.isolation.ContexteEcole;
+import com.delibera.ecole.service.EcoleService;
 import com.delibera.securite.config.SecuriteProprietes;
 import com.delibera.securite.domaine.StatutRattachement;
 import com.delibera.securite.domaine.Utilisateur;
@@ -20,10 +21,13 @@ class ComptesJuryImpl implements ComptesJury {
 
   private final UtilisateurRepository utilisateurs;
   private final SecuriteProprietes proprietes;
+  private final EcoleService ecoles;
 
-  ComptesJuryImpl(UtilisateurRepository utilisateurs, SecuriteProprietes proprietes) {
+  ComptesJuryImpl(UtilisateurRepository utilisateurs, SecuriteProprietes proprietes,
+      EcoleService ecoles) {
     this.utilisateurs = utilisateurs;
     this.proprietes = proprietes;
+    this.ecoles = ecoles;
   }
 
   @Override
@@ -49,7 +53,9 @@ class ComptesJuryImpl implements ComptesJury {
 
   @Override
   public String lienClient(String chemin) {
-    return LiensClient.vers(proprietes, chemin);
+    // Adresse de l'école courante (décision 0053)
+    return LiensClient.versEcole(proprietes, ContexteEcole.ecoleCourante()
+        .filter(e -> e != ContexteEcole.AUCUNE_ECOLE).flatMap(ecoles::code), chemin);
   }
 
   /** Le compte est actif s'il l'est et que son rattachement à l'école l'est (décision 0044). */

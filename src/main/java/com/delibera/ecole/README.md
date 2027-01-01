@@ -24,6 +24,8 @@ Console : réservée à l'administrateur de la plateforme (`ECOLE_GERER`) ; un c
 | POST | `/api/v1/ecoles/{id}/suspension` | `{ motif }` ; 422 `MOTIF_OBLIGATOIRE` ; sessions de l'école fermées |
 | POST | `/api/v1/ecoles/{id}/reactivation` | école active |
 | GET | `/api/v1/ecoles/{id}/fiche` | `FicheEcole` : informations, administrateur initial, utilisation, historique `ECOLE_*` |
+| PUT | `/api/v1/ecoles/{id}/code` | `ECOLE_GERER` : corrige une fois un ancien code qui ne peut pas servir d'adresse (`codeACorriger`, décision 0053) ; 409 `CODE_ECOLE_DEJA_UTILISE`, 422 `CODE_ECOLE_NON_MODIFIABLE`, `CODE_ECOLE_INVALIDE`, `CODE_ECOLE_RESERVE` ; journalisé (`ECOLE_MODIFIEE`) |
+| GET | `/api/v1/vitrine/ecoles/{code}` et `/{code}/logo` | **public, sans jeton** : nom, sigle et présence du logo (puis le logo) d'une école active, pour la page de connexion de son adresse `<code>.delibera.space` (décision 0053) ; 404 sinon |
 | GET | `/api/v1/ecoles/courante` | tout compte d'école (403 pour la plateforme) : code, nom, sigle, fuseau, double authentification, `logo` (un logo est déposé, décision 0034) ; avec `PARAM_GERER`, `nombreComptesActifs` |
 | PATCH | `/api/v1/ecoles/courante` | `PARAM_GERER` : nom, sigle, fuseau, double authentification de l'école du jeton (champ absent : inchangé) ; 422 `NOM_OBLIGATOIRE`, `SIGLE_INVALIDE`, `FUSEAU_HORAIRE_INVALIDE` |
 | GET, PUT, DELETE | `/api/v1/ecoles/courante/logo` | GET : tout compte de l'école, logo avec son type (404 sans logo) ; PUT (multipart `fichier`) et DELETE : `PARAM_GERER` ; 422 `LOGO_FORMAT_INVALIDE`, `LOGO_TROP_VOLUMINEUX` (décisions 0034 et 0052) |

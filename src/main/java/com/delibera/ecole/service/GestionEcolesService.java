@@ -72,6 +72,18 @@ public interface GestionEcolesService {
       Boolean doubleAuthentification);
 
   /**
+   * Corrige un ancien code qui ne peut pas servir d'adresse (« _ », « - » au bord ou code réservé),
+   * une seule fois : le nouveau code, lui, ne se modifie plus (décision 0053). Journalisé
+   * (ECOLE_MODIFIEE).
+   *
+   * @throws com.delibera.commun.erreur.RegleMetierException {@code CODE_ECOLE_NON_MODIFIABLE},
+   *     {@code CODE_ECOLE_INVALIDE}, {@code CODE_ECOLE_RESERVE}
+   * @throws com.delibera.commun.erreur.ConflitException {@code CODE_ECOLE_DEJA_UTILISE}
+   */
+  @PreAuthorize("hasAuthority('ECOLE_GERER')")
+  EcoleVue corrigerCode(Long ecoleId, String nouveauCode);
+
+  /**
    * Suspend l'école : ses utilisateurs ne peuvent plus se connecter et leurs sessions sont
    * révoquées. Ses données sont conservées. Sans effet sur une école déjà suspendue.
    *

@@ -24,8 +24,15 @@ import org.springframework.validation.annotation.Validated;
  * @param dureeJetonEtape validité d'un jeton d'étape de connexion (5 min, décision 0001)
  * @param maxEchecs échecs consécutifs qui verrouillent le compte (5)
  * @param dureeVerrouillage durée du verrouillage (15 min)
- * @param originesAutorisees origines du client web autorisées à appeler l'API (CORS, cookie)
- * @param urlClient adresse du client web, pour les liens envoyés par courriel
+ * @param originesAutorisees origines du client web autorisées à appeler l'API (CORS, cookie) ;
+ *     un motif comme {@code https://*.delibera.space} couvre les adresses des écoles
+ *     (décision 0053)
+ * @param urlClient adresse générale du client web, pour les liens envoyés par courriel
+ * @param urlClientEcole modèle de l'adresse d'une école, avec {@code {code}} remplacé par son code
+ *     en minuscules (par exemple {@code https://{code}.delibera.space}, décision 0053) ; vide :
+ *     tous les liens vont vers {@code urlClient}
+ * @param prefixeApplication chemin des pages du client web derrière son adresse ({@code /app}
+ *     tant que le client est servi sous ce chemin, vide quand il l'est à la racine)
  * @param fuseauHorairePlateforme fuseau des dates envoyées à un compte sans école
  * @param motDePasse politique de mot de passe
  */
@@ -42,6 +49,8 @@ public record SecuriteProprietes(
     @NotNull @DefaultValue("15m") Duration dureeVerrouillage,
     @DefaultValue List<String> originesAutorisees,
     @NotBlank @DefaultValue("http://localhost:5173") String urlClient,
+    @NotNull @DefaultValue("") String urlClientEcole,
+    @NotNull @DefaultValue("/app") String prefixeApplication,
     @NotBlank @DefaultValue("Africa/Douala") String fuseauHorairePlateforme,
     @Valid @NotNull @DefaultValue MotDePasse motDePasse) {
 

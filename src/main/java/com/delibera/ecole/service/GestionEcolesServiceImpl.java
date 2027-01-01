@@ -33,7 +33,6 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -110,7 +109,8 @@ class GestionEcolesServiceImpl implements GestionEcolesService {
   @Override
   @Transactional
   public EcoleVue creer(NouvelleEcole nouvelle, NouvelAdministrateur administrateur) {
-    String code = nouvelle.code() == null ? "" : nouvelle.code().strip().toUpperCase(Locale.ROOT);
+    String code = CodesEcole.normaliser(nouvelle.code());
+    CodesEcole.exigerUtilisable(code); // CODE_ECOLE_INVALIDE, CODE_ECOLE_RESERVE (décision 0053)
     if (ecoles.existsByCode(code)) {
       throw new ConflitException("CODE_ECOLE_DEJA_UTILISE",
           "Le code d'école " + code + " est déjà utilisé.");
@@ -194,6 +194,29 @@ class GestionEcolesServiceImpl implements GestionEcolesService {
       audit.journaliser("ECOLE_MODIFIEE", ENTITE, ecole.getId(), null, ecole.getCode(), null,
           avant, apres);
     }
+    return vue(ecole, compter(ecole), logos.existe(ecole.getId()));
+  }
+
+  @Override
+  @Transactional
+  public EcoleVue corrigerCode(Long ecoleId, String nouveauCode) {
+    Ecole ecole = ecole(ecoleId);
+    if (CodesEcole.utilisableEnAdresse(ecole.getCode())) {
+      throw new RegleMetierException("CODE_ECOLE_NON_MODIFIABLE",
+          "Le code " + ecole.getCode() + " sert déjà d'adresse : il ne se modifie pas.");
+    }
+    String code = CodesEcole.normaliser(nouveauCode);
+    CodesEcole.exigerUtilisable(code);
+    if (ecoles.existsByCode(code)) {
+      throw new ConflitException("CODE_ECOLE_DEJA_UTILISE",
+          "Le code d'école " + code + " est déjà utilisé.");
+    }
+    String ancien = ecole.getCode();
+    ecole.corrigerCode(code);
+    ecoles.flush();
+    audit.journaliser("ECOLE_MODIFIEE", ENTITE, ecole.getId(), null,
+        code + " (code corrigé, ancien code " + ancien + ")", null, Map.of("code", ancien),
+        Map.of("code", code));
     return vue(ecole, compter(ecole), logos.existe(ecole.getId()));
   }
 

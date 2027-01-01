@@ -7,6 +7,7 @@ import static com.delibera.ecole.web.DocumentationEcole.TAG_DESCRIPTION;
 import com.delibera.ecole.service.GestionEcolesService;
 import com.delibera.ecole.service.VuesEcole;
 import com.delibera.ecole.web.EcoleDto.AdministrateurRequete;
+import com.delibera.ecole.web.EcoleDto.CorrigerCodeRequete;
 import com.delibera.ecole.web.EcoleDto.CreerEcoleRequete;
 import com.delibera.ecole.web.EcoleDto.EcoleReponse;
 import com.delibera.ecole.web.EcoleDto.ModifierEcoleRequete;
@@ -89,7 +90,8 @@ class EcoleController {
       description = "CODE_ECOLE_DEJA_UTILISE, EMAIL_DEJA_UTILISE",
       content = @Content(mediaType = PROBLEME,
           schema = @Schema(implementation = ProblemDetail.class)))
-  @ApiResponse(responseCode = "422", description = "FUSEAU_HORAIRE_INVALIDE, SIGLE_INVALIDE",
+  @ApiResponse(responseCode = "422", description = "CODE_ECOLE_RESERVE, FUSEAU_HORAIRE_INVALIDE, "
+      + "SIGLE_INVALIDE",
       content = @Content(mediaType = PROBLEME,
           schema = @Schema(implementation = ProblemDetail.class)))
   @PostMapping("/ecoles")
@@ -151,6 +153,40 @@ class EcoleController {
       @Valid @RequestBody ModifierEcoleRequete requete) {
     return EcoleReponse.de(ecoles.modifier(ecoleId, requete.nom(), requete.fuseauHoraire(),
         requete.doubleAuthentification()));
+  }
+
+  @Operation(summary = "Corriger l'ancien code d'une école",
+      description = "Décision 0053. Permission : ECOLE_GERER. Seulement pour un code qui ne peut "
+          + "pas servir d'adresse (« _ », « - » au bord ou code réservé, voir codeACorriger), et "
+          + "une seule fois : le nouveau code ne se modifie plus. Les étudiants se connectent "
+          + "ensuite avec le nouveau code. Journalisé (ECOLE_MODIFIEE).")
+  @ApiResponse(responseCode = "200", description = "École, avec son nouveau code",
+      content = @Content(schema = @Schema(implementation = EcoleReponse.class)))
+  @ApiResponse(responseCode = "400", description = "Code absent ou mal formé",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "401", description = REFUS_401,
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "403", description = REFUS_403,
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "404", description = "RESSOURCE_INTROUVABLE",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "409", description = "CODE_ECOLE_DEJA_UTILISE",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @ApiResponse(responseCode = "422", description = "CODE_ECOLE_NON_MODIFIABLE, "
+      + "CODE_ECOLE_INVALIDE, CODE_ECOLE_RESERVE",
+      content = @Content(mediaType = PROBLEME,
+          schema = @Schema(implementation = ProblemDetail.class)))
+  @PutMapping("/ecoles/{ecoleId}/code")
+  EcoleReponse corrigerCode(
+      @Parameter(description = "Identifiant de l'école", example = "3")
+          @PathVariable Long ecoleId,
+      @Valid @RequestBody CorrigerCodeRequete requete) {
+    return EcoleReponse.de(ecoles.corrigerCode(ecoleId, requete.code()));
   }
 
   @Operation(summary = "Suspendre une école",
