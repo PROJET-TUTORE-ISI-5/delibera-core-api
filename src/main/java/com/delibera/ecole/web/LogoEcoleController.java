@@ -41,13 +41,16 @@ import org.springframework.web.multipart.MultipartFile;
 @Tag(name = TAG, description = TAG_DESCRIPTION)
 class LogoEcoleController {
 
-  private static final String REGLES = " PNG ou SVG reconnu à son contenu, 1 Mo au plus, carré "
-      + "(largeur = hauteur, ou viewBox carrée) ; un PNG fait 4 096 px de côté au plus. Un SVG "
+  private static final String REGLES = " PNG, JPEG ou SVG reconnu à son contenu, 1 Mo au plus, "
+      + "de toutes proportions. Une image PNG ou JPEG est réduite à 512 px au plus grand côté, "
+      + "proportions gardées, et enregistrée en PNG ; elle fait 8 192 px de côté au plus au "
+      + "dépôt. Un SVG reste vectoriel ; il doit avoir une viewBox, ou une largeur et une "
+      + "hauteur. Un SVG "
       + "est nettoyé avant d'être stocké : scripts, attributs on*, liens, images, styles et "
       + "ressources externes sont retirés. Journalisé (ECOLE_MODIFIEE : nom, type, taille et "
       + "empreinte du fichier).";
-  private static final String REFUS_422 = "LOGO_FORMAT_INVALIDE, LOGO_TROP_VOLUMINEUX, "
-      + "LOGO_NON_CARRE : le logo actuel reste en place";
+  private static final String REFUS_422 = "LOGO_FORMAT_INVALIDE, LOGO_TROP_VOLUMINEUX : le "
+      + "logo actuel reste en place";
 
   private final EcoleCouranteService courante;
   private final GestionEcolesService gestion;

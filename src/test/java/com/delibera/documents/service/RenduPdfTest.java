@@ -95,6 +95,64 @@ class RenduPdfTest {
         .doesNotContain("class=\"sigle\"");
   }
 
+  @Test
+  void unLogoLargeEstDessineSansDeformationDansSonCadre() throws Exception {
+    // Logo 400 × 100 : cadre 40 × 14 mm, donc 40 × 10 mm (décision 0052)
+    DonneesPV donnees = donnees(2);
+    Map<String, Object> v = variables(donnees, Empreintes.contenu(donnees), false);
+    java.io.ByteArrayOutputStream png = new java.io.ByteArrayOutputStream();
+    javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(400, 100,
+        java.awt.image.BufferedImage.TYPE_INT_RGB), "png", png);
+    Logo logo = new Logo(png.toByteArray(), Logo.PNG);
+    var taille = logo.taille().dans(40, 14);
+    v.put("logoEcole", logo.adresseData());
+    v.put("logoStyle", String.format(java.util.Locale.ROOT, "width: %.2fmm; height: %.2fmm;",
+        taille.largeur(), taille.hauteur()));
+
+    float[] dessin = tailleImage(rendu.pdf("pv", v));
+
+    double pointsParMm = 72 / 25.4;
+    assertThat(dessin[0] / pointsParMm).isCloseTo(40, org.assertj.core.data.Offset.offset(0.5));
+    assertThat(dessin[1] / pointsParMm).isCloseTo(10, org.assertj.core.data.Offset.offset(0.5));
+  }
+
+  /** Largeur et hauteur, en points, de la première image dessinée sur la page 1. */
+  private static float[] tailleImage(byte[] pdf) throws Exception {
+    try (PDDocument document = Loader.loadPDF(pdf)) {
+      float[] taille = new float[2];
+      var moteur = new org.apache.pdfbox.contentstream.PDFGraphicsStreamEngine(
+          document.getPage(0)) {
+        @Override
+        public void drawImage(org.apache.pdfbox.pdmodel.graphics.image.PDImage image) {
+          if (taille[0] == 0) {
+            var m = getGraphicsState().getCurrentTransformationMatrix();
+            taille[0] = m.getScalingFactorX();
+            taille[1] = m.getScalingFactorY();
+          }
+        }
+
+        @Override public void appendRectangle(java.awt.geom.Point2D p0, java.awt.geom.Point2D p1,
+            java.awt.geom.Point2D p2, java.awt.geom.Point2D p3) {}
+        @Override public void clip(int regle) {}
+        @Override public void moveTo(float x, float y) {}
+        @Override public void lineTo(float x, float y) {}
+        @Override public void curveTo(float x1, float y1, float x2, float y2, float x3,
+            float y3) {}
+        @Override public java.awt.geom.Point2D getCurrentPoint() {
+          return new java.awt.geom.Point2D.Float();
+        }
+        @Override public void closePath() {}
+        @Override public void endPath() {}
+        @Override public void strokePath() {}
+        @Override public void fillPath(int regle) {}
+        @Override public void fillAndStrokePath(int regle) {}
+        @Override public void shadingFill(org.apache.pdfbox.cos.COSName nom) {}
+      };
+      moteur.processPage(document.getPage(0));
+      return taille;
+    }
+  }
+
   private static int images(byte[] pdf) throws Exception {
     try (PDDocument document = Loader.loadPDF(pdf)) {
       int n = 0;

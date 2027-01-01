@@ -12,7 +12,7 @@ import java.nio.charset.StandardCharsets;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 
-/** Contrôle et nettoyage du logo (décision 0034). */
+/** Contrôle, nettoyage et redimensionnement du logo (décisions 0034 et 0052). */
 class ControleLogoTest {
 
   static byte[] png(int largeur, int hauteur) {
@@ -20,6 +20,24 @@ class ControleLogoTest {
       ImageIO.write(new BufferedImage(largeur, hauteur, BufferedImage.TYPE_INT_ARGB), "png",
           sortie);
       return sortie.toByteArray();
+    } catch (IOException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  static byte[] jpeg(int largeur, int hauteur) {
+    try (ByteArrayOutputStream sortie = new ByteArrayOutputStream()) {
+      ImageIO.write(new BufferedImage(largeur, hauteur, BufferedImage.TYPE_INT_RGB), "jpg",
+          sortie);
+      return sortie.toByteArray();
+    } catch (IOException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  private static BufferedImage lire(byte[] octets) {
+    try {
+      return ImageIO.read(new ByteArrayInputStream(octets));
     } catch (IOException e) {
       throw new IllegalStateException(e);
     }
@@ -47,8 +65,35 @@ class ControleLogoTest {
   }
 
   @Test
-  void unFichierInvalideTropGrosOuNonCarreEstRefuse() {
-    assertThat(code(() -> ControleLogo.controler(png(64, 32)))).isEqualTo("LOGO_NON_CARRE");
+  void unPngNonCarreEstAccepteEtUnGrandPngReduitA512PxSansDeformation() {
+    byte[] large = png(64, 32);
+    assertThat(ControleLogo.controler(large).contenu()).isEqualTo(large);
+
+    Logo reduit = ControleLogo.controler(png(2000, 500));
+    assertThat(reduit.type()).isEqualTo(Logo.PNG);
+    BufferedImage image = lire(reduit.contenu());
+    assertThat(image.getWidth()).isEqualTo(512);
+    assertThat(image.getHeight()).isEqualTo(128);
+    assertThat(image.getColorModel().hasAlpha()).isTrue();
+    assertThat(reduit.taille()).isEqualTo(new TailleLogo(512, 128));
+
+    BufferedImage haut = lire(ControleLogo.controler(png(300, 900)).contenu());
+    assertThat(haut.getWidth()).isEqualTo(171);
+    assertThat(haut.getHeight()).isEqualTo(512);
+  }
+
+  @Test
+  void unJpegEstConvertiEnPng() {
+    Logo logo = ControleLogo.controler(jpeg(1200, 600));
+    assertThat(logo.type()).isEqualTo(Logo.PNG);
+    assertThat(logo.contenu()).startsWith((byte) 0x89, (byte) 'P', (byte) 'N', (byte) 'G');
+    assertThat(logo.taille()).isEqualTo(new TailleLogo(512, 256));
+    // Un petit JPEG est converti sans être agrandi
+    assertThat(ControleLogo.controler(jpeg(80, 40)).taille()).isEqualTo(new TailleLogo(80, 40));
+  }
+
+  @Test
+  void unFichierInvalideOuTropGrosEstRefuse() {
     assertThat(code(() -> ControleLogo.controler(new byte[ControleLogo.TAILLE_MAX + 1])))
         .isEqualTo("LOGO_TROP_VOLUMINEUX");
     assertThat(code(() -> ControleLogo.controler("GIF89a...".getBytes(StandardCharsets.UTF_8))))
@@ -110,14 +155,14 @@ class ControleLogoTest {
   }
 
   @Test
-  void unSvgNonCarreOuAvecDtdEstRefuse() {
-    assertThat(code(() -> ControleLogo.controler(svg(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 200 100\"/>"))))
-        .isEqualTo("LOGO_NON_CARRE");
+  void unSvgNonCarreEstAcceptEtUnSvgSansDimensionsOuAvecDtdRefuse() {
+    Logo large = ControleLogo.controler(svg(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 200 100\"/>"));
+    assertThat(large.taille()).isEqualTo(new TailleLogo(200, 100));
     assertThat(code(() -> ControleLogo.controler(svg(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"40\"/>")))).isNull();
     assertThat(code(() -> ControleLogo.controler(svg(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\"/>")))).isEqualTo("LOGO_NON_CARRE");
+        "<svg xmlns=\"http://www.w3.org/2000/svg\"/>")))).isEqualTo("LOGO_FORMAT_INVALIDE");
     // Entité externe (XXE) : la DTD est refusée avant toute résolution
     assertThat(code(() -> ControleLogo.controler(svg("""
         <?xml version="1.0"?>
@@ -127,7 +172,7 @@ class ControleLogoTest {
   }
 
   @Test
-  void unSvgEstRenduEnPngCarrePourLesCourriels() throws IOException {
+  void unLogoEstRenduEnPngDansLeCadreDemandeSansDeformation() throws IOException {
     Logo logo = ControleLogo.controler(svg(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 10 10\">"
             + "<rect width=\"10\" height=\"10\" fill=\"#2f5ae5\"/></svg>"));
@@ -136,6 +181,17 @@ class ControleLogoTest {
     assertThat(image.getHeight()).isEqualTo(72);
     byte[] png = png(16, 16);
     assertThat(ControleLogo.enPng(new Logo(png, Logo.PNG), 72)).isEqualTo(png);
+
+    // Un logo large tient dans le cadre 216 × 72 en gardant ses proportions
+    Logo svgLarge = ControleLogo.controler(svg(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 300 100\">"
+            + "<rect width=\"300\" height=\"100\" fill=\"#2f5ae5\"/></svg>"));
+    BufferedImage rendu = lire(ControleLogo.enPng(svgLarge, 216, 72));
+    assertThat(rendu.getWidth()).isEqualTo(216);
+    assertThat(rendu.getHeight()).isEqualTo(72);
+    BufferedImage reduit = lire(ControleLogo.enPng(new Logo(png(400, 100), Logo.PNG), 216, 72));
+    assertThat(reduit.getWidth()).isEqualTo(216);
+    assertThat(reduit.getHeight()).isEqualTo(54);
   }
 
   @Test

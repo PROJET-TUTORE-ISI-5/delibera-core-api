@@ -6,8 +6,8 @@
 <!--/* En-tête : logo de l'école (repli : sigle sur fond de couleur) et nom ; sans école : Délibéra. */-->
 <table th:fragment="entete" role="presentation" width="520" cellpadding="0" cellspacing="0" style="width:100%;">
   <tr>
-    <td width="46" valign="middle">
-      <img th:if="${logoEcole == true}" src="cid:logo-ecole" width="36" height="36" alt="" style="display:block;width:36px;height:36px;border-radius:8px;" />
+    <td valign="middle" style="padding-right:10px;">
+      <img th:if="${logoEcole == true}" src="cid:logo-ecole" th:width="${logoLargeur}" th:height="${logoHauteur}" alt="" th:style="|display:block;width:${logoLargeur}px;height:${logoHauteur}px;|" />
       <div th:unless="${logoEcole == true}" th:text="${sigleEcole != null ? sigleEcole : 'D'}" style="width:36px;height:36px;line-height:36px;border-radius:8px;background:#2f5ae5;color:#ffffff;font-size:12px;font-weight:bold;text-align:center;">SJI</div>
     </td>
     <td valign="middle">

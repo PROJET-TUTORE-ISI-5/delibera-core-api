@@ -1,6 +1,8 @@
 package com.delibera.ecole.service;
 
 import com.delibera.commun.erreur.RegleMetierException;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -9,11 +11,14 @@ import java.io.StringWriter;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Iterator;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -37,16 +42,28 @@ import org.w3c.dom.Node;
 import org.xml.sax.SAXException;
 
 /**
- * Contrôle d'un logo déposé (décision 0034) : PNG ou SVG reconnu à son contenu, 1 Mo au plus,
- * carré. Un SVG est reconstruit à partir d'une liste blanche d'éléments et d'attributs : scripts,
+ * Contrôle d'un logo déposé (décisions 0034 et 0052) : PNG, JPEG ou SVG reconnu à son contenu,
+ * 1 Mo au plus, de toutes proportions. Une image PNG ou JPEG est réduite à 512 px au plus grand
+ * côté et enregistrée en PNG ; un SVG reste vectoriel. Un SVG est reconstruit à partir d'une liste blanche d'éléments et d'attributs : scripts,
  * attributs {@code on*}, liens, images, styles et ressources externes disparaissent.
  */
 final class ControleLogo {
 
   static final int TAILLE_MAX = 1024 * 1024;
   /** Au-delà, un PNG de 1 Mo pourrait demander des gigaoctets une fois décodé. */
-  static final int COTE_MAX_PNG = 4096;
+  /** Plus grand côté du logo matriciel enregistré : au-delà, il est réduit (décision 0052). */
+  static final int COTE_STOCKE = 512;
 
+  /**
+   * Plus grand côté accepté au décodage : un petit fichier pourrait sinon demander des gigaoctets
+   * une fois décodé. Au-delà, le logo est refusé ; en deçà, il est réduit à {@link #COTE_STOCKE}.
+   */
+  static final int COTE_MAX_DECODE = 8192;
+
+  /** Pixels au plus au décodage (même raison que {@link #COTE_MAX_DECODE}). */
+  static final long PIXELS_MAX = 40_000_000L;
+
+  private static final byte[] SIGNATURE_JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF};
   private static final byte[] SIGNATURE_PNG =
       {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'};
   private static final String NS_SVG = "http://www.w3.org/2000/svg";
@@ -78,8 +95,7 @@ final class ControleLogo {
   /**
    * Contrôle le fichier et renvoie ce qui sera stocké.
    *
-   * @throws RegleMetierException {@code LOGO_TROP_VOLUMINEUX}, {@code LOGO_FORMAT_INVALIDE},
-   *     {@code LOGO_NON_CARRE}
+   * @throws RegleMetierException {@code LOGO_TROP_VOLUMINEUX}, {@code LOGO_FORMAT_INVALIDE}
    */
   static Logo controler(byte[] contenu) {
     if (contenu == null || contenu.length == 0) {
@@ -88,23 +104,45 @@ final class ControleLogo {
     if (contenu.length > TAILLE_MAX) {
       throw new RegleMetierException("LOGO_TROP_VOLUMINEUX", "Le logo fait 1 Mo au plus.");
     }
-    if (estPng(contenu)) {
-      controlerPng(contenu);
-      return new Logo(contenu, Logo.PNG);
+    if (estPng(contenu) || estJpeg(contenu)) {
+      return new Logo(matricielEnPng(contenu), Logo.PNG);
     }
     byte[] svg = nettoyerSvg(contenu);
     enPng(new Logo(svg, Logo.SVG), 64);
     return new Logo(svg, Logo.SVG);
   }
 
-  /** PNG carré de {@code cote} pixels (SVG rendu), ou le PNG déposé tel quel. */
+  /** PNG tenant dans un carré de {@code cote} pixels, proportions gardées. */
   static byte[] enPng(Logo logo, int cote) {
+    return enPng(logo, cote, cote);
+  }
+
+  /**
+   * PNG tenant dans {@code largeurMax} × {@code hauteurMax} pixels, proportions gardées : un PNG
+   * plus grand est réduit, un PNG plus petit rendu tel quel, un SVG dessiné à cette taille.
+   */
+  static byte[] enPng(Logo logo, int largeurMax, int hauteurMax) {
+    TailleLogo taille = taille(logo).dans(largeurMax, hauteurMax);
+    int largeur = Math.max(1, (int) Math.round(taille.largeur()));
+    int hauteur = Math.max(1, (int) Math.round(taille.hauteur()));
     if (Logo.PNG.equals(logo.type())) {
-      return logo.contenu();
+      TailleLogo origine = taille(logo);
+      if (origine.largeur() <= largeurMax && origine.hauteur() <= hauteurMax) {
+        return logo.contenu();
+      }
+      try {
+        BufferedImage image = ImageIO.read(new ByteArrayInputStream(logo.contenu()));
+        if (image == null) {
+          throw formatInvalide();
+        }
+        return ecrirePng(redimensionner(image, largeur, hauteur));
+      } catch (IOException e) {
+        throw formatInvalide();
+      }
     }
     PNGTranscoder transcodeur = new PNGTranscoder();
-    transcodeur.addTranscodingHint(SVGAbstractTranscoder.KEY_WIDTH, (float) cote);
-    transcodeur.addTranscodingHint(SVGAbstractTranscoder.KEY_HEIGHT, (float) cote);
+    transcodeur.addTranscodingHint(SVGAbstractTranscoder.KEY_WIDTH, (float) largeur);
+    transcodeur.addTranscodingHint(SVGAbstractTranscoder.KEY_HEIGHT, (float) hauteur);
     transcodeur.addTranscodingHint(SVGAbstractTranscoder.KEY_ALLOW_EXTERNAL_RESOURCES, false);
     try (ByteArrayOutputStream sortie = new ByteArrayOutputStream()) {
       transcodeur.transcode(new TranscoderInput(new ByteArrayInputStream(logo.contenu())),
@@ -115,37 +153,116 @@ final class ControleLogo {
     }
   }
 
+  /** Dimensions intrinsèques : pixels d'un PNG, {@code viewBox} (ou width/height) d'un SVG. */
+  static TailleLogo taille(Logo logo) {
+    byte[] contenu = logo.contenu();
+    if (Logo.PNG.equals(logo.type())) {
+      if (!estPng(contenu)) {
+        throw formatInvalide();
+      }
+      ByteBuffer entete = ByteBuffer.wrap(contenu, 16, 8);
+      return new TailleLogo(entete.getInt(), entete.getInt());
+    }
+    try {
+      return dimensionsSvg(analyseur().parse(new ByteArrayInputStream(contenu))
+          .getDocumentElement());
+    } catch (SAXException | IOException e) {
+      throw formatInvalide();
+    }
+  }
+
   private static boolean estPng(byte[] contenu) {
     return contenu.length >= 24
         && Arrays.equals(contenu, 0, SIGNATURE_PNG.length, SIGNATURE_PNG, 0, SIGNATURE_PNG.length);
   }
 
-  private static void controlerPng(byte[] contenu) {
-    ByteBuffer entete = ByteBuffer.wrap(contenu, 12, 12);
-    byte[] type = new byte[4];
-    entete.get(type);
-    if (!"IHDR".equals(new String(type, StandardCharsets.US_ASCII))) {
-      throw formatInvalide();
-    }
-    int largeur = entete.getInt();
-    int hauteur = entete.getInt();
-    if (largeur <= 0 || hauteur <= 0) {
-      throw formatInvalide();
-    }
-    if (largeur != hauteur) {
-      throw nonCarre(largeur + " × " + hauteur + " px");
-    }
-    if (largeur > COTE_MAX_PNG) {
-      throw new RegleMetierException("LOGO_TROP_VOLUMINEUX",
-          "Le logo PNG fait " + COTE_MAX_PNG + " px de côté au plus.");
-    }
-    try {
-      BufferedImage image = ImageIO.read(new ByteArrayInputStream(contenu));
+  private static boolean estJpeg(byte[] contenu) {
+    return contenu.length >= 3 && Arrays.equals(contenu, 0, 3, SIGNATURE_JPEG, 0, 3);
+  }
+
+  /**
+   * PNG ou JPEG, quelles que soient ses proportions (décision 0052) : les dimensions sont lues
+   * avant le décodage, puis l'image est réduite à {@link #COTE_STOCKE} px au plus grand côté et
+   * enregistrée en PNG. Un PNG déjà assez petit est gardé tel quel.
+   */
+  private static byte[] matricielEnPng(byte[] contenu) {
+    ImageReader lecteur = null;
+    try (ImageInputStream entree = ImageIO.createImageInputStream(
+        new ByteArrayInputStream(contenu))) {
+      Iterator<ImageReader> lecteurs = ImageIO.getImageReaders(entree);
+      if (entree == null || !lecteurs.hasNext()) {
+        throw formatInvalide();
+      }
+      lecteur = lecteurs.next();
+      lecteur.setInput(entree, true, true);
+      int largeur = lecteur.getWidth(0);
+      int hauteur = lecteur.getHeight(0);
+      if (largeur <= 0 || hauteur <= 0) {
+        throw formatInvalide();
+      }
+      if (largeur > COTE_MAX_DECODE || hauteur > COTE_MAX_DECODE
+          || (long) largeur * hauteur > PIXELS_MAX) {
+        throw new RegleMetierException("LOGO_TROP_VOLUMINEUX", "Le logo fait "
+            + COTE_MAX_DECODE + " px de côté au plus (" + largeur + " × " + hauteur + " px).");
+      }
+      BufferedImage image = lecteur.read(0);
       if (image == null) {
         throw formatInvalide();
       }
+      int cote = Math.max(largeur, hauteur);
+      if (estPng(contenu) && cote <= COTE_STOCKE) {
+        return contenu;
+      }
+      double echelle = Math.min(1.0, (double) COTE_STOCKE / cote);
+      return ecrirePng(redimensionner(image,
+          Math.max(1, (int) Math.round(largeur * echelle)),
+          Math.max(1, (int) Math.round(hauteur * echelle))));
+    } catch (RegleMetierException e) {
+      throw e;
     } catch (IOException | RuntimeException e) {
       throw formatInvalide();
+    } finally {
+      if (lecteur != null) {
+        lecteur.dispose();
+      }
+    }
+  }
+
+  /**
+   * Image à la taille voulue, en réductions successives par moitié puis bicubique : une
+   * réduction directe d'un grand facteur crénelle le dessin.
+   */
+  private static BufferedImage redimensionner(BufferedImage source, int largeur, int hauteur) {
+    boolean alpha = source.getColorModel().hasAlpha();
+    int type = alpha ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB;
+    BufferedImage courante = source;
+    int l = source.getWidth();
+    int h = source.getHeight();
+    do {
+      l = l / 2 >= largeur ? l / 2 : largeur;
+      h = h / 2 >= hauteur ? h / 2 : hauteur;
+      BufferedImage suivante = new BufferedImage(l, h, type);
+      Graphics2D g = suivante.createGraphics();
+      try {
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+            RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.drawImage(courante, 0, 0, l, h, null);
+      } finally {
+        g.dispose();
+      }
+      courante = suivante;
+    } while (l != largeur || h != hauteur);
+    return courante;
+  }
+
+  private static byte[] ecrirePng(BufferedImage image) throws IOException {
+    try (ByteArrayOutputStream sortie = new ByteArrayOutputStream()) {
+      if (!ImageIO.write(image, "png", sortie)) {
+        throw formatInvalide();
+      }
+      return sortie.toByteArray();
     }
   }
 
@@ -160,7 +277,7 @@ final class ControleLogo {
     if (!NS_SVG.equals(racine.getNamespaceURI()) || !"svg".equals(racine.getLocalName())) {
       throw formatInvalide();
     }
-    verifierCarre(racine);
+    dimensionsSvg(racine);
     try {
       Document propre = analyseur().newDocument();
       propre.appendChild(copier(racine, propre));
@@ -175,7 +292,11 @@ final class ControleLogo {
     }
   }
 
-  private static void verifierCarre(Element svg) {
+  /**
+   * Dimensions d'un SVG, quelles que soient ses proportions (décision 0052) : {@code viewBox},
+   * sinon {@code width} et {@code height} absolus. Sans elles, le logo ne peut pas être placé.
+   */
+  private static TailleLogo dimensionsSvg(Element svg) {
     String viewBox = svg.getAttribute("viewBox").trim();
     if (!viewBox.isEmpty()) {
       String[] v = viewBox.split("[\\s,]+");
@@ -184,16 +305,15 @@ final class ControleLogo {
       if (!(l > 0) || !(h > 0)) {
         throw formatInvalide();
       }
-      if (Math.abs(l - h) > 1e-6 * Math.max(l, h)) {
-        throw nonCarre("viewBox " + viewBox);
-      }
-      return;
+      return new TailleLogo(l, h);
     }
-    String largeur = svg.getAttribute("width").trim();
-    String hauteur = svg.getAttribute("height").trim();
-    if (largeur.isEmpty() || !largeur.equals(hauteur) || largeur.endsWith("%")) {
-      throw nonCarre("sans viewBox carrée");
+    double l = nombre(svg.getAttribute("width").trim().replaceFirst("px$", ""));
+    double h = nombre(svg.getAttribute("height").trim().replaceFirst("px$", ""));
+    if (!(l > 0) || !(h > 0)) {
+      throw new RegleMetierException("LOGO_FORMAT_INVALIDE",
+          "Le logo SVG doit avoir une viewBox, ou une largeur et une hauteur.");
     }
+    return new TailleLogo(l, h);
   }
 
   private static double nombre(String s) {
@@ -293,8 +413,4 @@ final class ControleLogo {
         "Le logo doit être un fichier PNG ou SVG valide.");
   }
 
-  private static RegleMetierException nonCarre(String detail) {
-    return new RegleMetierException("LOGO_NON_CARRE",
-        "Le logo doit être carré (" + detail + ").");
-  }
 }

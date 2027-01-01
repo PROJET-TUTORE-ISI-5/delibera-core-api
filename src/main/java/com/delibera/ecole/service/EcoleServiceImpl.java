@@ -27,8 +27,8 @@ class EcoleServiceImpl implements EcoleService {
   }
 
   @Override
-  public Optional<byte[]> logoPng(Long ecoleId, int cote) {
-    return logos.lire(ecoleId).map(l -> ControleLogo.enPng(l, cote));
+  public Optional<byte[]> logoPng(Long ecoleId, int largeurMax, int hauteurMax) {
+    return logos.lire(ecoleId).map(l -> ControleLogo.enPng(l, largeurMax, hauteurMax));
   }
 
   @Override
