@@ -44,8 +44,8 @@ public interface EcoleService {
   Optional<Logo> logo(Long ecoleId);
 
   /**
-   * Logo en PNG carré de {@code cote} pixels pour les e-mails, que beaucoup de messageries
-   * n'affichent pas en SVG ; un PNG déposé est rendu tel quel. Vide sans logo.
+   * Logo en PNG tenant dans {@code largeurMax} × {@code hauteurMax} pixels, proportions gardées,
+   * pour les e-mails, que beaucoup de messageries n'affichent pas en SVG. Vide sans logo.
    */
-  Optional<byte[]> logoPng(Long ecoleId, int cote);
+  Optional<byte[]> logoPng(Long ecoleId, int largeurMax, int hauteurMax);
 }

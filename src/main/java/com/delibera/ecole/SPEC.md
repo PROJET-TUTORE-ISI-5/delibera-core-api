@@ -41,7 +41,7 @@ Paquetage : `com.delibera.ecole`.
   3. L'école est active : son administrateur peut paramétrer le référentiel et les paramètres (CU01, CU13), et ses gestionnaires saisir les règles de passage (CU02).
 - **Scénarios alternatifs** :
   - Code déjà utilisé : refus (`CODE_ECOLE_DEJA_UTILISE`).
-  - Logo refusé : mêmes règles et mêmes codes que pour l'administrateur d'école (`LOGO_FORMAT_INVALIDE`, `LOGO_TROP_VOLUMINEUX`, `LOGO_NON_CARRE`). L'école peut être créée sans logo.
+  - Logo refusé : mêmes règles et mêmes codes que pour l'administrateur d'école (`LOGO_FORMAT_INVALIDE`, `LOGO_TROP_VOLUMINEUX`). L'école peut être créée sans logo.
   - École suspendue : motif obligatoire (`MOTIF_OBLIGATOIRE`). Ses utilisateurs ne peuvent plus se connecter et leurs sessions sont révoquées **[Proposition]**. Ses données sont conservées.
   - École réactivée : ses utilisateurs peuvent de nouveau se connecter.
 - **Postcondition** : l'école existe avec son premier administrateur ; ses données sont isolées de celles des autres écoles.
@@ -56,7 +56,7 @@ Paquetage : `com.delibera.ecole`.
   2. Il remplace le logo en déposant un fichier. Le logo apparaît dans la barre supérieure et en tête des PV, des listes et des relevés (M8).
   3. Chaque modification est inscrite au journal d'audit, avec l'ancienne et la nouvelle valeur.
 - **Scénarios alternatifs** :
-  - Logo refusé (422) : ni PNG ni SVG (`LOGO_FORMAT_INVALIDE`), plus de 1 Mo (`LOGO_TROP_VOLUMINEUX`) ou non carré (`LOGO_NON_CARRE`). Le logo actuel reste en place.
+  - Logo refusé (422) : ni PNG, ni JPEG, ni SVG (`LOGO_FORMAT_INVALIDE`), ou plus de 1 Mo (`LOGO_TROP_VOLUMINEUX`). Le logo actuel reste en place.
   - Activation de la double authentification : le client demande une confirmation et indique le nombre de comptes actifs de l'école. Les sessions en cours ne sont pas révoquées. Le code TOTP est demandé à la connexion suivante ; un compte sans secret TOTP passe d'abord par l'enrôlement (M1).
   - Désactivation : le code n'est plus demandé à partir de la connexion suivante. Les secrets TOTP déjà enregistrés sont conservés.
 - **Postcondition** : les nouveaux réglages valent pour tous les utilisateurs de l'école, dès leur requête suivante (nom, sigle, logo, dates affichées) ou leur connexion suivante (double authentification).
@@ -85,8 +85,10 @@ Méthodes :
 - `parametrer(String nom, String sigle, String fuseauHoraire, boolean doubleAuthentification) : void` **[Proposition]**
 - `changerLogo(...)` : porté par le service, qui enregistre `LogoEcole` (décidé, décision 0034)
 
-Règles du logo (décidé, décision 0034 ; un PNG fait aussi 4 096 px de côté au plus, et un logo peut être retiré par `DELETE`) :
-- PNG ou SVG, 1 Mo au plus, carré : largeur égale à la hauteur pour un PNG, `viewBox` carrée pour un SVG. Le type est vérifié sur le contenu du fichier, pas sur son extension.
+Règles du logo (décidé, décisions 0034 et 0052 ; un logo peut être retiré par `DELETE`) :
+- PNG, JPEG ou SVG, 1 Mo au plus, **de toutes proportions** (décision 0052). Le type est vérifié sur le contenu du fichier, pas sur son extension.
+- Une image PNG ou JPEG est réduite à **512 px au plus grand côté**, proportions gardées, et enregistrée en PNG. Elle fait 8 192 px de côté au plus au dépôt. Un SVG reste vectoriel et doit avoir une `viewBox`, ou une largeur et une hauteur.
+- Affichage sans déformation : en-tête des documents dans un cadre de 14 mm de haut et 40 mm de large au plus, e-mails dans 36 px de haut et 108 px de large au plus.
 - Un SVG est nettoyé avant d'être stocké : scripts, attributs `on*`, liens et images externes sont retirés.
 - Le logo est servi avec son type (`image/png` ou `image/svg+xml`). Les PV déjà générés gardent le logo de leur génération, incorporé au PDF.
 
@@ -206,7 +208,7 @@ Appelé par : M1 (état de l'école et double authentification, à chaque connex
 - L'administrateur de la plateforme ne lit aucune donnée académique : 403, ou résultat vide grâce au filtre.
 - Un administrateur d'école reçoit 403 sur `/api/v1/ecoles`.
 - Un administrateur d'école modifie le nom, le sigle, le fuseau et la double authentification de son école par `/api/v1/ecoles/courante`. Il reçoit 403 sur `/api/v1/ecoles/{id}` et ne peut changer ni le code ni le statut.
-- Logo JPG, logo de plus de 1 Mo, logo non carré : refusés, l'ancien logo reste en place. Un SVG qui contient un script est stocké sans le script.
+- Logo de plus de 1 Mo, ou d'un autre format que PNG, JPEG ou SVG : refusé, l'ancien logo reste en place. Un logo non carré est accepté, et réduit à 512 px s'il est plus grand. Un SVG qui contient un script est stocké sans le script.
 - Double authentification activée : les sessions en cours restent ouvertes ; à la connexion suivante, le code est demandé, et un compte sans secret TOTP passe par l'enrôlement.
 - Chaque réglage modifié laisse une entrée `ECOLE_MODIFIEE` avec l'avant et l'après.
 - Création avec sigle et logo, puis création sans logo : les deux sont acceptées ; un sigle manquant est refusé (400).

@@ -88,7 +88,7 @@ public interface GestionEcolesService {
    * Dépose ou remplace le logo de l'école (décision 0034), à la création ou plus tard.
    *
    * @throws com.delibera.commun.erreur.RegleMetierException {@code LOGO_FORMAT_INVALIDE},
-   *     {@code LOGO_TROP_VOLUMINEUX}, {@code LOGO_NON_CARRE} : le logo actuel reste en place
+   *     {@code LOGO_TROP_VOLUMINEUX} : le logo actuel reste en place
    */
   @PreAuthorize("hasAuthority('ECOLE_GERER')")
   EcoleVue changerLogo(Long ecoleId, byte[] contenu, String nomFichier);

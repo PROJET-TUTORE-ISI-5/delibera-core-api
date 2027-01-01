@@ -4,6 +4,8 @@ import com.delibera.audit.service.AuditService;
 import com.delibera.commun.chiffrement.ChiffrementAes;
 import com.delibera.commun.isolation.ContexteEcole;
 import com.delibera.ecole.service.EcoleService;
+import com.delibera.ecole.service.Logo;
+import com.delibera.ecole.service.TailleLogo;
 import com.delibera.notification.config.NotificationProprietes;
 import com.delibera.notification.domaine.Courriel;
 import com.delibera.notification.repository.CourrielRepository;
@@ -38,7 +40,12 @@ class EnvoiCourriels {
 
   private static final Logger LOG = LoggerFactory.getLogger(EnvoiCourriels.class);
   /** 36 px affichés, rendus en double densité. */
-  private static final int TAILLE_LOGO = 72;
+  /**
+   * Logo de l'en-tête : 36 px de haut, 108 px de large au plus, proportions gardées
+   * (décision 0052) ; le PNG joint est au double, pour les écrans haute densité.
+   */
+  private static final int LOGO_HAUTEUR = 36;
+  private static final int LOGO_LARGEUR_MAX = 108;
 
   private final CourrielRepository courriels;
   private final ChiffrementAes chiffrement;
@@ -99,9 +106,11 @@ class EnvoiCourriels {
       @SuppressWarnings("unchecked")
       Map<String, Object> variables = json.readValue(
           chiffrement.dechiffrer(courriel.getVariablesChiffrees()), Map.class);
-      Optional<byte[]> logo = logo(courriel.getEcoleId());
+      Optional<LogoJoint> logo = logo(courriel.getEcoleId());
       if (logo.isPresent()) {
         variables.put("logoEcole", true);
+        variables.put("logoLargeur", logo.get().largeur());
+        variables.put("logoHauteur", logo.get().hauteur());
       }
       RenduCourriel.Corps corps = rendu.rendre(courriel.getType(), variables);
       MimeMessage message = serveurSmtp.createMimeMessage();
@@ -111,7 +120,7 @@ class EnvoiCourriels {
       aide.setSubject(corps.objet());
       aide.setText(corps.texte(), corps.html());
       if (logo.isPresent()) {
-        aide.addInline("logo-ecole", new ByteArrayResource(logo.get()), "image/png");
+        aide.addInline("logo-ecole", new ByteArrayResource(logo.get().png()), "image/png");
       }
       serveurSmtp.send(message);
       courriel.marquerEnvoye(LocalDateTime.now(horloge));
@@ -125,12 +134,17 @@ class EnvoiCourriels {
    * Logo de l'école en PNG, joint au message (décision 0034) ; sans logo ou s'il ne se lit pas,
    * l'en-tête garde le sigle : le courriel part quand même.
    */
-  private Optional<byte[]> logo(Long ecoleId) {
+  private Optional<LogoJoint> logo(Long ecoleId) {
     if (ecoleId == null) {
       return Optional.empty();
     }
     try {
-      return ecoles.logoPng(ecoleId, TAILLE_LOGO);
+      return ecoles.logoPng(ecoleId, 2 * LOGO_LARGEUR_MAX, 2 * LOGO_HAUTEUR).map(png -> {
+        TailleLogo taille = new Logo(png, Logo.PNG).taille()
+            .dans(LOGO_LARGEUR_MAX, LOGO_HAUTEUR);
+        return new LogoJoint(png, Math.max(1, Math.round(taille.largeur())),
+            Math.max(1, Math.round(taille.hauteur())));
+      });
     } catch (RuntimeException e) {
       LOG.warn("Logo de l'école {} illisible ({}) : courriel sans logo", ecoleId,
           e.getClass().getSimpleName());
@@ -158,4 +172,7 @@ class EnvoiCourriels {
       return null;
     });
   }
+
+  /** Logo joint au courriel, et sa taille d'affichage en pixels (décision 0052). */
+  private record LogoJoint(byte[] png, long largeur, long hauteur) {}
 }
