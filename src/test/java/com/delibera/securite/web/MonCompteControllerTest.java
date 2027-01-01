@@ -83,14 +83,15 @@ class MonCompteControllerTest {
     // Étant donné le compte 1, gestionnaire d'un niveau
     when(monCompte.lire(eq(1L))).thenReturn(new CompteCourant(1L, "Awa", "Ndongo",
         "a.ndongo@ecole.test", Instant.parse("2026-09-01T08:00:00Z"),
-        new CompteCourant.Ecole(3L, "École d'exemple", "EDE"), false,
+        new CompteCourant.Ecole(3L, "École d'exemple", "EDE", "EDE",
+            "https://ede.delibera.space"), false,
         List.of(new CompteCourant.Affectation("GESTIONNAIRE_ACADEMIQUE",
             "Gestionnaire académique",
             new CompteCourant.Perimetre(TypePerimetre.NIVEAU, 30L, "Niveau 3 · Cycle A"),
             LocalDate.of(2026, 9, 1), null)),
         List.of("DONNEES_IMPORTER", "STATS_CONSULTER"), List.of(), null,
         new CompteCourant.DoubleAuthentification(true, null),
-        List.of(new CompteCourant.Ecole(4L, "Institut d'exemple", "IDE"))));
+        List.of(new CompteCourant.Ecole(4L, "Institut d'exemple", "IDE", "IDE_X", null))));
 
     // Quand / Alors
     mockMvc.perform(get("/api/v1/moi").with(jeton()))
@@ -99,13 +100,16 @@ class MonCompteControllerTest {
         .andExpect(jsonPath("$.email").value("a.ndongo@ecole.test"))
         .andExpect(jsonPath("$.creeLe").value("2026-09-01T08:00:00Z"))
         .andExpect(jsonPath("$.ecole.sigle").value("EDE"))
+        .andExpect(jsonPath("$.ecole.code").value("EDE"))
+        .andExpect(jsonPath("$.ecole.adresse").value("https://ede.delibera.space"))
         .andExpect(jsonPath("$.roles[0].perimetre.type").value("NIVEAU"))
         .andExpect(jsonPath("$.roles[0].perimetre.libelle").value("Niveau 3 · Cycle A"))
         .andExpect(jsonPath("$.roles[0].dateDebut").value("2026-09-01"))
         .andExpect(jsonPath("$.permissions[1]").value("STATS_CONSULTER"))
         .andExpect(jsonPath("$.jurys").isEmpty())
         .andExpect(jsonPath("$.doubleAuthentification.exigee").value(true))
-        .andExpect(jsonPath("$.autresEcoles[0].sigle").value("IDE"));
+        .andExpect(jsonPath("$.autresEcoles[0].sigle").value("IDE"))
+        .andExpect(jsonPath("$.autresEcoles[0].adresse").doesNotExist());
     verify(verification).verifier(10L, 1L);
   }
 

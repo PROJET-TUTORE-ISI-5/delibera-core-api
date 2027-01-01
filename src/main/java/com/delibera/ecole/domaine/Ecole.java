@@ -24,7 +24,7 @@ import java.util.Objects;
 public class Ecole extends EntiteBase {
 
   /** Code unique sur toute la plateforme, par exemple {@code SJI}. */
-  @Column(nullable = false, updatable = false, length = 20)
+  @Column(nullable = false, length = 20)
   private String code;
 
   @Column(nullable = false, length = 150)
@@ -77,6 +77,14 @@ public class Ecole extends EntiteBase {
     this.nom = nomValide(nom);
     this.fuseauHoraire = fuseauValide(fuseauHoraire);
     this.doubleAuthentification = doubleAuthentification;
+  }
+
+  /**
+   * Remplace un ancien code qui ne peut pas servir d'adresse (décision 0053). Le service vérifie
+   * le nouveau code et son unicité.
+   */
+  public void corrigerCode(String nouveauCode) {
+    this.code = Objects.requireNonNull(nouveauCode, "code");
   }
 
   /**

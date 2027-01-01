@@ -5,6 +5,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -155,6 +156,95 @@ class EcoleIntegrationTest {
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("EMAIL_DEJA_UTILISE"));
     assertThat(ecoles.existsByCode("SJI")).isFalse();
+  }
+
+  @Test
+  void unCodeQuiNePeutPasServirDAdresseEstRefuseALaCreation() throws Exception {
+    // « _ » et « - » au bord : format refusé (400) ; code réservé : 422 (décision 0053)
+    for (String code : new String[] {"SJI_DLA", "-SJI", "SJI-", "S"}) {
+      mockMvc.perform(post("/api/v1/ecoles").with(jeton(plateforme))
+              .contentType(MediaType.APPLICATION_JSON)
+              .content(CREATION.formatted(code, "", "a@sji.test")))
+          .andExpect(status().isBadRequest());
+    }
+    mockMvc.perform(post("/api/v1/ecoles").with(jeton(plateforme))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(CREATION.formatted("api", "", "a@sji.test")))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("CODE_ECOLE_RESERVE"));
+    mockMvc.perform(post("/api/v1/ecoles").with(jeton(plateforme))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(CREATION.formatted("sji-dla", "", "a@sji.test")))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.code").value("SJI-DLA"))
+        .andExpect(jsonPath("$.codeACorriger").value(false));
+  }
+
+  @Test
+  void unAncienCodeAvecSouligneSeCorrigeUneSeuleFois() throws Exception {
+    Long ancienne = ecoles.save(new Ecole("SJM_DLA", "Saint-Jean Douala", "SJD",
+        "Africa/Douala", false, LocalDate.of(2026, 9, 1))).getId();
+    mockMvc.perform(get("/api/v1/ecoles/" + ancienne).with(jeton(plateforme)))
+        .andExpect(jsonPath("$.codeACorriger").value(true));
+    mockMvc.perform(get("/api/v1/ecoles/" + sjm).with(jeton(plateforme)))
+        .andExpect(jsonPath("$.codeACorriger").value(false));
+
+    // Un code qui sert déjà d'adresse ne se modifie pas ; seul la plateforme corrige
+    mockMvc.perform(put("/api/v1/ecoles/" + sjm + "/code").with(jeton(plateforme))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"SJM-2\"}"))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("CODE_ECOLE_NON_MODIFIABLE"));
+    mockMvc.perform(put("/api/v1/ecoles/" + ancienne + "/code").with(jeton(adminSjm))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"SJM-DLA\"}"))
+        .andExpect(status().isForbidden());
+    // Le nouveau code doit être libre, bien formé et non réservé
+    mockMvc.perform(put("/api/v1/ecoles/" + ancienne + "/code").with(jeton(plateforme))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"sjm\"}"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("CODE_ECOLE_DEJA_UTILISE"));
+    mockMvc.perform(put("/api/v1/ecoles/" + ancienne + "/code").with(jeton(plateforme))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"www\"}"))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("CODE_ECOLE_RESERVE"));
+    mockMvc.perform(put("/api/v1/ecoles/" + ancienne + "/code").with(jeton(plateforme))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"SJM_X\"}"))
+        .andExpect(status().isBadRequest());
+
+    mockMvc.perform(put("/api/v1/ecoles/" + ancienne + "/code").with(jeton(plateforme))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"sjm-dla\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.code").value("SJM-DLA"))
+        .andExpect(jsonPath("$.codeACorriger").value(false));
+    assertThat(ecoleService.idParCode("sjm-dla")).contains(ancienne);
+    assertThat(ecoleService.idParCode("SJM_DLA")).isEmpty();
+    mockMvc.perform(get("/api/v1/ecoles/" + ancienne + "/fiche").with(jeton(plateforme)))
+        .andExpect(jsonPath("$.historique[0].action").value("ECOLE_MODIFIEE"));
+
+    // Une seule fois : le nouveau code ne se modifie plus
+    mockMvc.perform(put("/api/v1/ecoles/" + ancienne + "/code").with(jeton(plateforme))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"SJM-DLA-2\"}"))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("CODE_ECOLE_NON_MODIFIABLE"));
+  }
+
+  @Test
+  void laVitrineDUneEcoleEstPubliqueEtDisparaitQuandElleEstSuspendue() throws Exception {
+    mockMvc.perform(get("/api/v1/vitrine/ecoles/sjm"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.code").value("SJM"))
+        .andExpect(jsonPath("$.nom").value("Saint-Jean Management"))
+        .andExpect(jsonPath("$.sigle").value("SJM"))
+        .andExpect(jsonPath("$.logo").value(false))
+        .andExpect(jsonPath("$.comptes").doesNotExist());
+    mockMvc.perform(get("/api/v1/vitrine/ecoles/sjm/logo")).andExpect(status().isNotFound());
+    mockMvc.perform(get("/api/v1/vitrine/ecoles/inconnue"))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("RESSOURCE_INTROUVABLE"));
+
+    mockMvc.perform(post("/api/v1/ecoles/" + sjm + "/suspension").with(jeton(plateforme))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"motif\":\"Contrat échu\"}"))
+        .andExpect(status().isOk());
+    mockMvc.perform(get("/api/v1/vitrine/ecoles/SJM")).andExpect(status().isNotFound());
   }
 
   @Test

@@ -1,6 +1,7 @@
 package com.delibera.ecole.web;
 
 import com.delibera.ecole.domaine.StatutEcole;
+import com.delibera.ecole.service.CodesEcole;
 import com.delibera.ecole.service.VuesEcole;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
@@ -33,12 +34,15 @@ final class EcoleDto {
       @Schema(description = "Comptes de l'école par état : des nombres seulement (BNF13)")
           VuesEcole.Comptes comptes,
       @Schema(description = "Un logo est déposé (décision 0034)", example = "true")
-          boolean logo) {
+          boolean logo,
+      @Schema(description = "Ancien code qui ne peut pas servir d'adresse (« _ », « - » au bord "
+          + "ou code réservé) : à corriger une fois par PUT /ecoles/{id}/code (décision 0053)",
+          example = "false") boolean codeACorriger) {
 
     static EcoleReponse de(VuesEcole.EcoleVue e) {
       return new EcoleReponse(e.id(), e.code(), e.nom(), e.sigle(), e.statut(),
           e.dateAdhesion(), e.fuseauHoraire(), e.doubleAuthentification(), e.comptes(),
-          e.logo());
+          e.logo(), !CodesEcole.utilisableEnAdresse(e.code()));
     }
   }
 
@@ -60,11 +64,12 @@ final class EcoleDto {
 
   @Schema(description = "Création d'une école et de son premier administrateur")
   record CreerEcoleRequete(
-      @Schema(description = "Code unique (lettres, chiffres, - et _), mis en majuscules",
-          example = "SJI")
+      @Schema(description = "Code unique, mis en majuscules : de 2 à 20 lettres, chiffres ou "
+          + "« - », sans « - » au bord ; il donne l'adresse <code>.delibera.space. Codes "
+          + "réservés : WWW, API, UI, APP, ADMIN, MAIL (décision 0053)", example = "SJI")
           @NotBlank(message = "Le code est obligatoire.")
-          @Pattern(regexp = "[A-Za-z0-9_-]{2,20}",
-              message = "Le code compte de 2 à 20 lettres, chiffres, - ou _.") String code,
+          @Pattern(regexp = CodesEcole.FORMAT, message = "Le code compte de 2 à 20 lettres, "
+              + "chiffres ou « - », sans « - » au début ni à la fin.") String code,
       @Schema(description = "Nom", example = "Institut Saint-Jean Ingénieur")
           @NotBlank(message = "Le nom est obligatoire.")
           @Size(max = 150, message = "Le nom compte 150 caractères au plus.") String nom,
@@ -81,6 +86,13 @@ final class EcoleDto {
       @Schema(description = "Premier administrateur de l'école")
           @NotNull(message = "L'administrateur de l'école est obligatoire.")
           @Valid AdministrateurRequete administrateur) {}
+
+  @Schema(description = "Correction d'un ancien code d'école (décision 0053)")
+  record CorrigerCodeRequete(
+      @Schema(description = "Nouveau code, mis en majuscules", example = "SJI-DLA")
+          @NotBlank(message = "Le code est obligatoire.")
+          @Pattern(regexp = CodesEcole.FORMAT, message = "Le code compte de 2 à 20 lettres, "
+              + "chiffres ou « - », sans « - » au début ni à la fin.") String code) {}
 
   @Schema(description = "Modification d'une école ; un champ absent ne change pas. Le code, le "
       + "sigle et la date d'adhésion ne se modifient pas ici.")

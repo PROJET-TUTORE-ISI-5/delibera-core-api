@@ -105,6 +105,12 @@ class LogoEcoleIntegrationTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.logo").value(true));
 
+    // La vitrine publique de l'école le sert aussi, sans jeton (décision 0053)
+    mockMvc.perform(get("/api/v1/vitrine/ecoles/sjm/logo"))
+        .andExpect(status().isOk())
+        .andExpect(content().bytes(png));
+    mockMvc.perform(get("/api/v1/vitrine/ecoles/sjm")).andExpect(jsonPath("$.logo").value(true));
+
     // Tout utilisateur de l'école lit le logo, avec son type et sans cache partagé
     mockMvc.perform(get("/api/v1/ecoles/courante/logo").with(jeton(sansRole)))
         .andExpect(status().isOk())

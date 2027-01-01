@@ -31,6 +31,15 @@ public interface EcoleService {
    */
   Optional<Long> idParCode(String code);
 
+  /**
+   * Vitrine publique d'une école active, par son code sans tenir compte de la casse (décision
+   * 0053) ; vide pour un code inconnu ou une école suspendue.
+   */
+  Optional<VitrineEcole> vitrine(String code);
+
+  /** Logo de la vitrine ; vide si l'école n'a pas de vitrine ou pas de logo. */
+  Optional<Logo> logoVitrine(String code);
+
   /** Code de l'école, à saisir par l'étudiant (décision 0048) ; vide si l'école est inconnue. */
   Optional<String> code(Long ecoleId);
 

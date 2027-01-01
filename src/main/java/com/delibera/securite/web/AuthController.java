@@ -2,6 +2,7 @@ package com.delibera.securite.web;
 
 import com.delibera.commun.erreur.ExceptionMetier;
 import com.delibera.commun.erreur.GestionnaireErreurs;
+import com.delibera.securite.config.OriginesAutorisees;
 import com.delibera.securite.config.SecuriteProprietes;
 import com.delibera.securite.service.AuthService;
 import com.delibera.securite.service.EchecAuthentificationException;
@@ -195,7 +196,7 @@ class AuthController {
 
   /** Seules ces deux routes lisent le cookie : elles exigent une origine autorisée. */
   private void verifierOrigine(String origine) {
-    if (origine == null || !proprietes.originesAutorisees().contains(origine)) {
+    if (!OriginesAutorisees.autorisee(proprietes.originesAutorisees(), origine)) {
       throw EchecAuthentificationException.origineNonAutorisee();
     }
   }

@@ -51,15 +51,14 @@ final class MonCompteDto {
     static MonCompteReponse de(CompteCourant compte) {
       return new MonCompteReponse(compte.id(), compte.prenom(), compte.nom(), compte.email(),
           compte.creeLe(),
-          compte.ecole() == null ? null : new EcoleReponse(compte.ecole().id(),
-              compte.ecole().nom(), compte.ecole().sigle()),
+          compte.ecole() == null ? null : EcoleReponse.de(compte.ecole()),
           compte.administrateurPlateforme(),
           compte.roles().stream().map(AffectationReponse::de).toList(),
           compte.permissions(), compte.jurys(), compte.motDePasseModifieLe(),
           new DoubleAuthentificationReponse(compte.doubleAuthentification().exigee(),
               compte.doubleAuthentification().enregistreeLe()),
           compte.autresEcoles().stream()
-              .map(e -> new EcoleReponse(e.id(), e.nom(), e.sigle())).toList());
+              .map(EcoleReponse::de).toList());
     }
   }
 
@@ -67,7 +66,17 @@ final class MonCompteDto {
   record EcoleReponse(
       @Schema(description = "Identifiant", example = "3") Long id,
       @Schema(description = "Nom", example = "École d'exemple") String nom,
-      @Schema(description = "Sigle", example = "EDE") String sigle) {}
+      @Schema(description = "Sigle", example = "EDE") String sigle,
+      @Schema(description = "Code de l'école, qui donne son adresse (décision 0053)",
+          example = "EDE") String code,
+      @Schema(description = "Adresse de son espace web ; nulle tant qu'aucune adresse par école "
+          + "n'est configurée, ou pour un ancien code à corriger", nullable = true,
+          example = "https://ede.delibera.space") String adresse) {
+
+    static EcoleReponse de(CompteCourant.Ecole e) {
+      return new EcoleReponse(e.id(), e.nom(), e.sigle(), e.code(), e.adresse());
+    }
+  }
 
   @Schema(description = "Rôle affecté sur un périmètre")
   record AffectationReponse(

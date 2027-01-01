@@ -126,15 +126,22 @@ class MonCompteServiceImpl implements MonCompteService {
 
     return new CompteCourant(utilisateur.getId(), utilisateur.getPrenom(), utilisateur.getNom(),
         utilisateur.getEmail(), instant(utilisateur.getCreeLe()),
-        ecole.map(e -> new CompteCourant.Ecole(e.id(), e.nom(), e.sigle())).orElse(null),
+        ecole.map(this::ecoleDuCompte).orElse(null),
         utilisateur.estAdministrateurPlateforme(), roles, permissions,
         jurys.designations(utilisateur.getId()),
         instant(utilisateur.getMotDePasseModifieLe()),
         new DoubleAuthentification(exigee, instant(utilisateur.getTotpEnregistreLe())),
         EcolesAccessibles.liste(utilisateur, ecoles).stream()
             .filter(e -> !e.id().equals(ecoleActive))
-            .map(e -> new CompteCourant.Ecole(e.id(), e.nom(), e.sigle()))
+            .map(this::ecoleDuCompte)
             .toList());
+  }
+
+  /** École du compte, avec son code et l'adresse de son espace web (décision 0053). */
+  private CompteCourant.Ecole ecoleDuCompte(InfosEcole e) {
+    Optional<String> code = ecoles.code(e.id());
+    return new CompteCourant.Ecole(e.id(), e.nom(), e.sigle(), code.orElse(null),
+        LiensClient.adresseEcole(proprietes, code).orElse(null));
   }
 
   // --- Mot de passe ---

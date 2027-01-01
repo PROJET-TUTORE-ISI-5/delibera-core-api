@@ -11,7 +11,7 @@ final class ProprietesDeTest {
       "secret-reserve-aux-tests-automatises-0123456789", Duration.ofMinutes(15),
       Duration.ofMinutes(30), Duration.ofHours(12), Duration.ofSeconds(10),
       Duration.ofMinutes(5), 5, Duration.ofMinutes(15), List.of("http://localhost:5173"),
-      "http://localhost:5173/", "Africa/Douala",
+      "http://localhost:5173/", "", "/app", "Africa/Douala",
       new SecuriteProprietes.MotDePasse(10, 64, true, true, true));
 
   private ProprietesDeTest() {}

@@ -41,6 +41,7 @@ Paquetage : `com.delibera.ecole`.
   3. L'école est active : son administrateur peut paramétrer le référentiel et les paramètres (CU01, CU13), et ses gestionnaires saisir les règles de passage (CU02).
 - **Scénarios alternatifs** :
   - Code déjà utilisé : refus (`CODE_ECOLE_DEJA_UTILISE`).
+  - Code qui ne peut pas servir d'adresse (décision 0053) : de 2 à 20 lettres, chiffres ou « - », sans « - » au début ni à la fin (400) ; codes réservés `WWW`, `API`, `UI`, `APP`, `ADMIN`, `MAIL` refusés (`CODE_ECOLE_RESERVE`).
   - Logo refusé : mêmes règles et mêmes codes que pour l'administrateur d'école (`LOGO_FORMAT_INVALIDE`, `LOGO_TROP_VOLUMINEUX`). L'école peut être créée sans logo.
   - École suspendue : motif obligatoire (`MOTIF_OBLIGATOIRE`). Ses utilisateurs ne peuvent plus se connecter et leurs sessions sont révoquées **[Proposition]**. Ses données sont conservées.
   - École réactivée : ses utilisateurs peuvent de nouveau se connecter.
@@ -69,7 +70,7 @@ Hérite de `EntiteBase`, **et non** de `EntiteEcole` : c'est la racine de l'isol
 
 | Attribut | Type | Règle |
 | --- | --- | --- |
-| `code` | `String` | **Unique sur toute la plateforme** (exemples : `SJI`, `SJM`) |
+| `code` | `String` | **Unique sur toute la plateforme** (exemples : `SJI`, `SJM`). Donne l'adresse de l'espace web de l'école, `<code>.delibera.space` en minuscules (décision 0053). Un ancien code avec « _ » se corrige une seule fois (`PUT /api/v1/ecoles/{id}/code`) |
 | `nom` | `String` | Obligatoire |
 | `statut` | `StatutEcole` | `ACTIVE` ou `SUSPENDUE` |
 | `dateAdhesion` | `LocalDate` | |
@@ -203,6 +204,9 @@ Appelé par : M1 (état de l'école et double authentification, à chaque connex
 
 - Création d'une école et de son premier administrateur : l'administrateur reçoit un lien d'activation.
 - Code d'école en double : refus.
+- Code `SJI_DLA` ou `API` à la création : refusé ; code `sji-dla` : enregistré `SJI-DLA`, adresse `sji-dla.delibera.space` (décision 0053).
+- Ancien code `SJM_DLA` : `codeACorriger` vrai ; corrigé une fois en `SJM-DLA`, puis plus modifiable. Un code qui sert déjà d'adresse ne se corrige pas (`CODE_ECOLE_NON_MODIFIABLE`).
+- Vitrine `GET /api/v1/vitrine/ecoles/{code}` sans jeton : nom, sigle et présence du logo d'une école active ; 404 pour un code inconnu ou une école suspendue.
 - École suspendue : ses utilisateurs ne peuvent plus se connecter, et ses données restent intactes. Après réactivation, ils peuvent de nouveau se connecter.
 - **Test d'isolation de référence** : avec deux écoles A et B, aucune donnée de B n'est visible depuis A, ni en recherche ni en chargement par identifiant. À reproduire pour chaque entité d'école des autres modules.
 - L'administrateur de la plateforme ne lit aucune donnée académique : 403, ou résultat vide grâce au filtre.
