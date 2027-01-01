@@ -363,6 +363,7 @@ class AuthServiceImpl implements AuthService {
       session.revoquer();
       throw EchecAuthentificationException.sessionRevoquee();
     }
+    verifierAdresseConsole(utilisateur, session.getCanal());
     String nouveau = JetonsAleatoires.nouveau();
     session.renouveler(JetonsAleatoires.empreinte(nouveau), maintenant);
     return jetonsSession(utilisateur, session, nouveau);
@@ -451,8 +452,30 @@ class AuthServiceImpl implements AuthService {
 
   private ResultatConnexion poursuivre(Utilisateur utilisateur, EtapeConnexion etape,
       String adresseIp, CanalSession canal) {
+    verifierAdresseConsole(utilisateur, canal);
     return etape == null ? ouvrirSession(utilisateur, adresseIp, canal)
         : emettreJetonEtape(utilisateur, etape);
+  }
+
+  /**
+   * Décision 0054 : avec une console configurée, un compte de la plateforme n'ouvre ou ne renouvelle
+   * de session web que depuis elle (en-tête {@code Origin}), et elle n'en ouvre que pour eux. Le
+   * mobile n'est pas concerné. Vérifié après le mot de passe : le refus ne renseigne pas un tiers.
+   */
+  private void verifierAdresseConsole(Utilisateur utilisateur, CanalSession canal) {
+    String console = LiensClient.origineConsole(proprietes);
+    if (console.isEmpty() || canal != CanalSession.WEB) {
+      return;
+    }
+    boolean depuisConsole = console.equalsIgnoreCase(ContexteRequete.origine());
+    if (utilisateur.estAdministrateurPlateforme() && !depuisConsole) {
+      journaliserSansAuteur(utilisateur, "CONNEXION_ECHOUEE", "Hors de la console");
+      throw EchecAuthentificationException.consoleRequise();
+    }
+    if (!utilisateur.estAdministrateurPlateforme() && depuisConsole) {
+      journaliserSansAuteur(utilisateur, "CONNEXION_ECHOUEE", "Console réservée à la plateforme");
+      throw EchecAuthentificationException.consoleReservee();
+    }
   }
 
   private ResultatConnexion emettreJetonEtape(Utilisateur utilisateur, EtapeConnexion etape) {
@@ -641,7 +664,8 @@ class AuthServiceImpl implements AuthService {
     });
     variables.put("demandeLe", FormatDates.dateHeure(demandeLe, zone));
     variables.put("heureLimite", FormatDates.heure(expireLe, zone));
-    variables.put("lien", LiensClient.vers(proprietes, "/reinitialisation?jeton=" + jeton));
+    variables.put("lien", LiensClient.pour(proprietes, utilisateur.estAdministrateurPlateforme(),
+        Optional.empty(), "/reinitialisation?jeton=" + jeton));
     ContexteEcole.executerPour(ecoleDe(utilisateur), () -> {
       notifications.envoyer(new DemandeCourriel(utilisateur.getEmail(),
           TypeCourriel.REINITIALISATION, variables));

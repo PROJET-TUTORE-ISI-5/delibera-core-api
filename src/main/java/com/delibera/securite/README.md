@@ -133,7 +133,7 @@ Objet de valeur `Cible(ecoleId, cycleId, niveauId, deliberationId)` ; énumérat
 `SecuriteIntegrationTest` (Testcontainers) : V4 et V5 ont été appliquées sur PostgreSQL le 05/12/2026, quand Docker tournait. **V6, le démarrage avec les nouveaux beans et les routes `/auth/**` ne sont pas vérifiés sur PostgreSQL** (Docker arrêté) ; le test attend maintenant 401 pour un jeton sans `sid`.
 
 ## Amorçage (décision 0003)
-`AmorcageAdministrateur` (`ApplicationRunner`, après Flyway) lit `delibera.amorcage.*` (`DELIBERA_ADMIN_EMAIL`, `DELIBERA_ADMIN_PRENOM`, `DELIBERA_ADMIN_NOM`). Le lien d'activation est `DELIBERA_URL_CLIENT` + `DELIBERA_PREFIXE_APPLICATION` (`/app` par défaut) + `/activation?jeton=…`, ou l'adresse de l'école du compte quand `DELIBERA_URL_CLIENT_ECOLE` est renseigné (`https://{code}.delibera.space`, décision 0053 : invitations, activations et liens de jury vont vers l'adresse de l'école ; mot de passe oublié et verrouillage vers l'adresse générale) ; il est émis par `EmissionLienActivation`, qui sert aussi à CU18 et à CU12. Les journaux ne contiennent ni l'adresse ni le jeton.
+`AmorcageAdministrateur` (`ApplicationRunner`, après Flyway) lit `delibera.amorcage.*` (`DELIBERA_ADMIN_EMAIL`, `DELIBERA_ADMIN_PRENOM`, `DELIBERA_ADMIN_NOM`). Le lien d'activation est `DELIBERA_URL_CLIENT` + `DELIBERA_PREFIXE_APPLICATION` (`/app` par défaut) + `/activation?jeton=…`, ou l'adresse de l'école du compte quand `DELIBERA_URL_CLIENT_ECOLE` est renseigné (`https://{code}.delibera.space`, décision 0053 : invitations, activations et liens de jury vont vers l'adresse de l'école ; mot de passe oublié et verrouillage vers l'adresse générale ; pour un compte de la plateforme, tous ces liens vont vers `DELIBERA_URL_CONSOLE`, décision 0054) ; il est émis par `EmissionLienActivation`, qui sert aussi à CU18 et à CU12. Les journaux ne contiennent ni l'adresse ni le jeton.
 
 ## Mot de passe oublié (CU18)
 - `demanderReinitialisation(email)` répond toujours 202 : adresse inconnue ou mal formée, compte désactivé et école suspendue n'envoient rien ; un compte non activé reçoit un nouveau lien d'activation (`EmissionLienActivation`) ; sinon un lien `DELIBERA_URL_CLIENT` + `/app/reinitialisation?jeton=…` (30 min) part et annule les précédents. Un compte verrouillé reçoit le lien.
@@ -211,3 +211,7 @@ Objet de valeur `Cible(ecoleId, cycleId, niveauId, deliberationId)` ; énumérat
 - `PUT /moi/mot-de-passe` et la confirmation de l'application répondent 204 (rien à renvoyer) ; `fermeture-des-autres` renvoie le nombre de sessions fermées.
 - Une session fermée depuis « Mon compte » est journalisée `SESSION_FERMEE` ; un mot de passe actuel ou un code faux est journalisé `CONNEXION_ECHOUEE`, avec « (Mon compte) » dans le résumé.
 - Toutes les routes du module partagent le tag OpenAPI « M1 – Sécurité et accès » (AGENT.md, section 5.1) : `AuthController` utilisait « Authentification ».
+
+### Console de la plateforme (décision 0054)
+
+Avec `DELIBERA_URL_CONSOLE` (`https://admin.delibera.space`), `AuthServiceImpl` refuse d'ouvrir ou de renouveler une session **web** d'un compte de la plateforme si l'en-tête `Origin` n'est pas la console (`CONSOLE_REQUISE`, 403). Il refuse aussi, depuis la console, tout autre compte (`CONSOLE_RESERVEE`, 403). Le contrôle vient après le mot de passe ; le mobile n'est pas concerné.

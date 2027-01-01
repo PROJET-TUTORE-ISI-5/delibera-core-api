@@ -21,6 +21,17 @@ final class ContexteRequete {
     return requete == null ? null : requete.getHeader("User-Agent");
   }
 
+  /** En-tête {@code Origin}, sans barre finale (décision 0054) ; vide sans requête ni en-tête. */
+  static String origine() {
+    HttpServletRequest requete = requete();
+    String origine = requete == null ? null : requete.getHeader("Origin");
+    if (origine == null) {
+      return "";
+    }
+    origine = origine.trim();
+    return origine.endsWith("/") ? origine.substring(0, origine.length() - 1) : origine;
+  }
+
   private static HttpServletRequest requete() {
     return RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes a
         ? a.getRequest() : null;

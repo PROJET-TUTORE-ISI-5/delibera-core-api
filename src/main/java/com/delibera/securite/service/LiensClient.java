@@ -29,6 +29,24 @@ final class LiensClient {
         .orElseGet(() -> vers(proprietes, chemin));
   }
 
+  /** Origine de la console de la plateforme (décision 0054), sans barre finale ; vide sinon. */
+  static String origineConsole(SecuriteProprietes proprietes) {
+    return sansBarreFinale(proprietes.urlConsole().trim());
+  }
+
+  /**
+   * Lien pour un compte : vers la console pour un compte de la plateforme, si elle est configurée
+   * (décision 0054) ; sinon vers l'adresse de son école, ou l'adresse générale.
+   */
+  static String pour(SecuriteProprietes proprietes, boolean comptePlateforme, Optional<String> code,
+      String chemin) {
+    String console = origineConsole(proprietes);
+    if (comptePlateforme && !console.isEmpty()) {
+      return console + proprietes.prefixeApplication() + chemin;
+    }
+    return code.isPresent() ? versEcole(proprietes, code, chemin) : vers(proprietes, chemin);
+  }
+
   /** Adresse de l'espace web d'une école, sans préfixe ; vide si elle n'en a pas. */
   static Optional<String> adresseEcole(SecuriteProprietes proprietes, Optional<String> code) {
     String modele = proprietes.urlClientEcole();
