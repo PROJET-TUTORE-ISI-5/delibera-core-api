@@ -12,10 +12,15 @@ import org.junit.jupiter.api.Test;
 class LiensClientTest {
 
   private static SecuriteProprietes proprietes(String urlClient, String modele, String prefixe) {
+    return proprietes(urlClient, modele, "", prefixe);
+  }
+
+  private static SecuriteProprietes proprietes(String urlClient, String modele, String console,
+      String prefixe) {
     return new SecuriteProprietes("secret-reserve-aux-tests-automatises-0123456789",
         Duration.ofMinutes(15), Duration.ofMinutes(30), Duration.ofHours(12),
         Duration.ofSeconds(10), Duration.ofMinutes(5), 5, Duration.ofMinutes(15), List.of(),
-        urlClient, modele, prefixe, "Africa/Douala",
+        urlClient, modele, console, prefixe, "Africa/Douala",
         new SecuriteProprietes.MotDePasse(10, 64, true, true, true));
   }
 
@@ -43,5 +48,21 @@ class LiensClientTest {
     assertThat(LiensClient.versEcole(p, Optional.of("SJI_DLA"), "/activation?jeton=z"))
         .isEqualTo("https://delibera.space/activation?jeton=z");
     assertThat(LiensClient.adresseEcole(p, Optional.of("SJI_DLA"))).isEmpty();
+  }
+
+  @Test
+  void lesLiensDUnCompteDeLaPlateformeVontVersLaConsole() {
+    SecuriteProprietes p = proprietes("https://delibera.space", "https://{code}.delibera.space",
+        "https://admin.delibera.space/", "/app");
+    assertThat(LiensClient.pour(p, true, Optional.empty(), "/reinitialisation?jeton=a"))
+        .isEqualTo("https://admin.delibera.space/app/reinitialisation?jeton=a");
+    assertThat(LiensClient.pour(p, false, Optional.of("SJI"), "/activation?jeton=b"))
+        .isEqualTo("https://sji.delibera.space/app/activation?jeton=b");
+    assertThat(LiensClient.pour(p, false, Optional.empty(), "/mot-de-passe-oublie"))
+        .isEqualTo("https://delibera.space/app/mot-de-passe-oublie");
+    // Sans console configurée : l'adresse générale
+    SecuriteProprietes sans = proprietes("https://delibera.space", "", "/app");
+    assertThat(LiensClient.pour(sans, true, Optional.empty(), "/mot-de-passe-oublie"))
+        .isEqualTo("https://delibera.space/app/mot-de-passe-oublie");
   }
 }

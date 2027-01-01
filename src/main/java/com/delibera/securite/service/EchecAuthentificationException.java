@@ -101,6 +101,19 @@ public class EchecAuthentificationException extends ExceptionMetier {
         "La session vient d'être renouvelée. Réessayez.");
   }
 
+  /** Décision 0054 : un compte de la plateforme se connecte sur le web depuis la console seule. */
+  public static EchecAuthentificationException consoleRequise() {
+    return new EchecAuthentificationException(HttpStatus.FORBIDDEN, "Connexion refusée",
+        "CONSOLE_REQUISE",
+        "Les comptes de la plateforme se connectent depuis l'adresse de la console.");
+  }
+
+  /** Décision 0054 : la console n'ouvre de session que pour les comptes de la plateforme. */
+  public static EchecAuthentificationException consoleReservee() {
+    return new EchecAuthentificationException(HttpStatus.FORBIDDEN, "Connexion refusée",
+        "CONSOLE_RESERVEE", "Cette adresse est réservée aux comptes de la plateforme.");
+  }
+
   /** En-tête {@code Origin} absent ou hors de la liste des origines autorisées. */
   public static EchecAuthentificationException origineNonAutorisee() {
     return new EchecAuthentificationException(HttpStatus.FORBIDDEN, "Origine refusée",
